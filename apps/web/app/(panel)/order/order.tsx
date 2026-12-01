@@ -1,6 +1,7 @@
 "use client";
 import NextLink from 'next/link';
 import { OrderMissing } from './order-missing';
+import { useGenerateKey } from '../../../components/use-generate-key';
 import { Button, Card, Radio, RadioGroup, Separator, Spinner, toast } from '@heroui/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
@@ -8,7 +9,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { I } from '../../../components/icon';
-import { ButtonLink, CheckboxList, Empty, Notice, NumberInput, PageHeader, Section, SelectInput, StatusChip, TextInput, Loading } from '../../../components/ui';
+import { ButtonLink, CheckboxInput, CheckboxList, Empty, Notice, NumberInput, PageHeader, Section, SelectInput, StatusChip, TextInput, Loading } from '../../../components/ui';
 import { apiFetch, useErrorText, type ApiError } from '../../../lib/api';
 import { hostnameSchema, orderBody, useOrder } from '../../../lib/order-store';
 import { LocationPicker, type OrderLocation } from './locations';
@@ -67,6 +68,10 @@ export default function Order() {
   const hourly = billing?.enabled && billing.hourly?.enabled ? billing.hourly : null;
   const queryClient = useQueryClient();
   const keys = useSshKeys();
+  const generateKey = useGenerateKey();
+  // Nobody has to bring a key: without one, ordering makes it (and saves its file).
+  const [autoKey, setAutoKey] = useState(true);
+  const [makingKey, setMakingKey] = useState(false);
   const tf = useTranslations('Firewalls');
   // Settings → Sign-in security may ask for a verified e-mail address before an order (the API refuses it too).
   const tv = useTranslations('Account.emailVerification');
@@ -206,6 +211,7 @@ export default function Order() {
   const couponError = quote.data?.coupon && 'error' in quote.data.coupon ? quote.data.coupon.error : undefined;
   const nameTaken = !!d.name && taken.has(d.name);
   const nameOk = hostnameSchema.safeParse(d.name).success && !nameTaken;
+  const makesKey = autoKey && !!keysQ.data && keys.length === 0;
   // What still stands between the user and the order, each with the section that fixes it (the API requires all of them).
   const missing = [
     !d.imageId && { key: 'image', at: t('location') },
@@ -213,7 +219,7 @@ export default function Order() {
     // No free address in this location's IP pools (or none for the extra ones): the order would be refused.
     quote.data?.addressAvailable === false && { key: 'address', at: t('location') },
     !nameOk && { key: 'name', at: t('access') },
-    !d.sshKeyIds.length && { key: 'keys', at: t('access') },
+    !d.sshKeyIds.length && !makesKey && { key: 'keys', at: t('access') },
   ].filter((m): m is { key: 'image' | 'plan' | 'address' | 'name' | 'keys'; at: string } => !!m);
   // The quota this order counts against (the project's own, or the account's), as it would stand after the order.
   const projectQuota = quote.data?.quota.scope === 'project';
@@ -231,7 +237,7 @@ export default function Order() {
   const steps = [
     { label: t('steps.location'), done: !!d.poolId && !!d.imageId, at: t('location') },
     { label: t('steps.plan'), done: ready, at: t('kind') },
-    { label: t('steps.access'), done: nameOk && d.sshKeyIds.length > 0, at: t('access') },
+    { label: t('steps.access'), done: nameOk && (d.sshKeyIds.length > 0 || makesKey), at: t('access') },
     { label: t('steps.review'), done: !!canCreate, at: '' },
   ];
   const pkg = catalog.packages.find((p) => p.id === d.packageId);
@@ -258,7 +264,8 @@ export default function Order() {
     if (taken.has(d.name)) { setNameError(field('NAME_TAKEN')); return; }
     setBusy(true);
     try {
-      const out = await apiFetch<{ serverId: string; passwordReplaced?: boolean; invoiceId?: string; awaitingPayment?: boolean }>('/servers', { method: 'POST', body: { ...body, name: d.name, sshKeyIds: d.sshKeyIds, firewallIds: supports(pool, 'firewall') ? firewallIds : [], ...(rootPassword && { rootPassword }) }, headers: { 'idempotency-key': intent.key() } });
+      const sshKeyIds = makesKey ? [await generateKey(d.name, [])] : d.sshKeyIds;
+      const out = await apiFetch<{ serverId: string; passwordReplaced?: boolean; invoiceId?: string; awaitingPayment?: boolean }>('/servers', { method: 'POST', body: { ...body, name: d.name, sshKeyIds, firewallIds: supports(pool, 'firewall') ? firewallIds : [], ...(rootPassword && { rootPassword }) }, headers: { 'idempotency-key': intent.key() } });
       if (out.passwordReplaced) toast.info(t('passwordReplaced'));
       intent.reset(); d.clear(); setRootPassword(''); queryClient.invalidateQueries({ queryKey: ['tasks'] });
       if (out.awaitingPayment && out.invoiceId) { toast.info(t('payToStart')); router.push(`/billing/invoices/${out.invoiceId}`); } else router.push(`/servers/${out.serverId}`);
@@ -366,9 +373,12 @@ export default function Order() {
                 error={nameError ?? (nameTaken ? field('NAME_TAKEN') : d.name && !nameOk ? field('INVALID_HOSTNAME') : undefined) ?? quoteField('name')} autoComplete="off" spellCheck={false}/>
               <Button className="mt-6" variant="secondary" onPress={() => { d.set({ name: suggest() }); setNameError(undefined); }}><I name="sparkles" size={16}/>{t('suggest')}</Button>
             </div>
-            {keys.length === 0 ? <><Notice tone="warning">{t('noKeys')}</Notice><SshKeys/></>
+            {keys.length === 0 ? <><CheckboxInput label={t('autoKey.label')} isSelected={autoKey} onChange={setAutoKey} help={t('autoKey.help')}/>
+                {!autoKey && <><Notice tone="warning">{t('noKeys')}</Notice><SshKeys/></>}</>
               : <CheckboxList label={t('sshKeys')} value={d.sshKeyIds} onChange={(v) => d.set({ sshKeyIds: v })} error={quoteField('sshKeyIds')}
                   options={keys.map((k) => ({ id: k.id, label: k.name }))}/>}
+            {keys.length > 0 && <div><Button size="sm" variant="secondary" isPending={makingKey} onPress={async () => { setMakingKey(true);
+              try { await generateKey(d.name || 'lightning', keys.map((k) => k.name)); } catch (e) { toast.danger(error(e)); } finally { setMakingKey(false); } }}><I name="wand-sparkles" size={14}/>{t('autoKey.generate')}</Button></div>}
             {image?.family === 'esxi' && <Notice tone="default">{t('esxiNote')}</Notice>}
             <div className="flex items-start gap-2">
               <TextInput className="flex-1" label={t('rootPassword')} type="password" revealable value={rootPassword} onChange={setRootPassword} autoComplete="new-password" maxLength={128}

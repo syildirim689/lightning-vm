@@ -146,3 +146,25 @@ test('types: a dedicated package is sold on vCenter, the order page offers it by
     for (const step of undo) await step();
   }
 });
+
+test('keys: the account page makes an SSH key in the browser, saves its private half and adds the public half', async ({ page }) => {
+  await signInAdmin(page);
+  const list = async () => (await getJson(page, '/ssh-keys')).keys as { id: string; name: string }[];
+  const before = (await list()).map((k) => k.id);
+  await page.goto('/account?tab=keys');
+  const sent: string[] = [];
+  page.on('request', (r) => { if (r.method() === 'POST') sent.push(r.postData() ?? ''); });
+  const saved = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Make a new key' }).click();
+  const file = await saved;
+  try {
+    expect(file.suggestedFilename()).toMatch(/^lightning.*\.key$/);
+    expect(readFileSync(await file.path(), 'utf8')).toMatch(/^-----BEGIN OPENSSH PRIVATE KEY-----\n[\s\S]+-----END OPENSSH PRIVATE KEY-----\n$/);
+    await expect(page.getByText(/Your private key was saved as/)).toBeVisible();
+    await expect.poll(async () => (await list()).length).toBe(before.length + 1);
+    expect(sent.join('\n')).not.toContain('PRIVATE KEY');
+    await look(page, 'account-keys');
+  } finally {
+    for (const k of await list()) if (!before.includes(k.id)) await page.request.delete(`/api/ssh-keys/${k.id}`, { headers: csrf });
+  }
+});

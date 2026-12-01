@@ -20,6 +20,8 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
   SHA-256 list, and makes servers from a copy of its disk; cloud-init gets its data through guestinfo. Order, reinstall and
   delete work; dedicated servers, copies of a server, personal images, migration and firewalls do not. Not possible with
   the free ESXi licence (read-only API).
+- **SSH keys are made for you:** an order without a saved key makes one in the browser, saves the private half as a file and
+  adds the public half to the account; the account and order pages have a button for it. The private key is never sent.
 - The order page tells staff what is missing before a server can be ordered (location, image, IP pool), and everyone when
   the location has too few free addresses (`addressAvailable` in the quote); the order was only refused at the end.
 - One migration (`094_esxi_create`); a standalone ESXi that is connected already needs no new discovery.

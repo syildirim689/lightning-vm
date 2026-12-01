@@ -1411,6 +1411,11 @@
     "nameHelp": "Also used as the host name, for example web-1.",
     "sshKeys": "SSH keys",
     "access": "Name and access",
+    "autoKey": {
+      "label": "Make an SSH key for me",
+      "help": "When you order, a key is made in your browser: the private key is saved to your computer as a file and is not sent to the panel, the public key is added to your account. Keep the file; it cannot be made again.",
+      "generate": "Make a new key"
+    },
     "noKeys": "You have no SSH key yet. Add one here (paste it or import it from GitHub); it is ticked for this server at once.",
     "create": "Create server",
     "perMonth": "month",
@@ -2337,6 +2342,10 @@
       "detail": "Detail"
     },
     "keys": {
+      "generate": "Make a new key",
+      "generateHelp": "The key is made in your browser; the private key is saved as a file and is not sent to the panel.",
+      "generated": "Your private key was saved as {file}. It is the only copy: keep it somewhere safe.",
+      "saveAgain": "Save again",
       "title": "SSH keys",
       "explain": "Public keys are installed on the server with cloud-init. SSH password login is created disabled.",
       "name": "Key name",

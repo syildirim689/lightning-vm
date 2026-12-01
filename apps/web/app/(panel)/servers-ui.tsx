@@ -1,5 +1,6 @@
 "use client";
 import dynamic from 'next/dynamic';
+import { useGenerateKey } from '../../components/use-generate-key';
 import { Button, Card, Dropdown, Label, Modal, Popover, ProgressBar, toast } from '@heroui/react';
 import { I } from '../../components/icon';
 import NextLink from 'next/link';
@@ -112,6 +113,10 @@ export function SshKeys() {
   const proposal = keysQ.data ? sshKeyName(f.values.publicKey, fingerprint, keys.map((k) => k.name)) ?? '' : undefined;
   const { proposed, again } = useProposal(proposal, f.values.name, f.set('name'));
   const gh = useApiForm({ username: '' });
+  const generate = useGenerateKey();
+  const { error } = useErrorText();
+  const [making, setMaking] = useState(false);
+  const make = async () => { setMaking(true); try { await generate('lightning', keys.map((k) => k.name)); } catch (e) { toast.danger(error(e)); } finally { setMaking(false); } };
   // Removing a key changes nothing on servers that have it already (it is only left out of new orders): it waits a
   // few seconds behind Undo instead of asking first (components/undo.tsx).
   const tu = useTranslations('Undo');
@@ -130,6 +135,8 @@ export function SshKeys() {
             <I name="trash-2" size={15}/>{t('keys.remove')}</Button>
         </li>)}
       </ul>}
+      <div className="flex flex-wrap items-center gap-3"><Button variant="secondary" isPending={making} isDisabled={!keysQ.data} onPress={() => void make()}><I name="wand-sparkles" size={16}/>{t('keys.generate')}</Button>
+        <span className="max-w-2xl text-sm text-muted">{t('keys.generateHelp')}</span></div>
       <form className="grid gap-4 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] md:items-start" noValidate
         onSubmit={async (e) => { e.preventDefault(); if (await f.submit('POST', '/ssh-keys')) { f.reset(); again(); client.invalidateQueries({ queryKey: ['ssh-keys'] }); toast.success(t('keys.added')); } }}>
         <TextInput maxLength={100} label={t('keys.name')} value={f.values.name} onChange={f.set('name')} error={f.fieldError('name')} proposed={proposed}/>

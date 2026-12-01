@@ -1411,6 +1411,11 @@
     "nameHelp": "Ana bilgisayar adı olarak da kullanılır, örnek: web-1.",
     "sshKeys": "SSH anahtarları",
     "access": "Ad ve erişim",
+    "autoKey": {
+      "label": "SSH anahtarını otomatik üret",
+      "help": "Sipariş verince tarayıcınızda bir anahtar üretilir: özel anahtar dosya olarak bilgisayarınıza iner ve panele gönderilmez, açık anahtar hesabınıza eklenir. Dosyayı saklayın; yeniden oluşturulamaz.",
+      "generate": "Yeni anahtar üret"
+    },
     "noKeys": "Henüz SSH anahtarınız yok. Buradan ekleyin (yapıştırın ya da GitHub’dan alın); bu sunucu için hemen işaretlenir.",
     "create": "Sunucuyu oluştur",
     "perMonth": "ay",
@@ -2337,6 +2342,10 @@
       "detail": "Ayrıntı"
     },
     "keys": {
+      "generate": "Yeni anahtar üret",
+      "generateHelp": "Anahtar tarayıcınızda üretilir; özel anahtar dosya olarak iner ve panele gönderilmez.",
+      "generated": "Özel anahtarınız {file} adıyla indirildi. Tek kopyadır: güvenli bir yerde saklayın.",
+      "saveAgain": "Yeniden indir",
       "title": "SSH anahtarları",
       "explain": "Açık anahtarlar sunucuya cloud-init ile yüklenir. Parola ile SSH girişi kapalı oluşturulur.",
       "name": "Anahtar adı",
