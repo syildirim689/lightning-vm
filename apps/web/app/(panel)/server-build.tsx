@@ -5,7 +5,7 @@
 import { Button, Card } from '@heroui/react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useFormatter, useNow, useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supports } from '../../components/capabilities';
 import { BuildBar, useBuild, useBuildWords } from '../../components/build';
 import { EtaLine } from '../../components/eta';
@@ -28,6 +28,8 @@ const commandOf = (s: Server) => !s.address ? null : /windows/i.test(s.imageName
 // notice with its one next step, and the form that deletes what is left.
 export function ServerBuild({ server: s, op, sshKeys, words, onCancel, failed, remove }: { server: Server; op: Op; sshKeys?: string[]; words: { size: string; price: string; type: React.ReactNode };
   onCancel?: () => Promise<unknown>; failed?: React.ReactNode; remove?: React.ReactNode }) {
+  // The page's other parts come and go with this view: what it says is at the top, at its start and once it is over.
+  useEffect(() => { const top = () => window.scrollTo({ top: 0 }); top(); return top; }, []);
   const t = useTranslations('Build');
   const { build, now } = useBuild(op, { diskGb: s.diskGb, firewall: !!s.firewallCount, every: 1_000 });
   const say = useBuildWords();
