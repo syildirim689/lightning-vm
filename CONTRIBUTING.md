@@ -7,8 +7,8 @@ belge katkıları memnuniyetle karşılanır. Katılan herkes [davranış kurall
 - **Soru ya da fikir:** [GitHub Discussions](https://github.com/syildirim689/lightning-vm/discussions).
 - **Hata:** [issue](https://github.com/syildirim689/lightning-vm/issues/new/choose) açın; sürümü, adımları ve
   gördüğünüzü yazın. Güvenlik açıklarını herkese açık yazmayın: [SECURITY.md](SECURITY.md).
-- **Değişiklik:** depoyu çatallayın (fork), bir dal açın, değişikliği ve nedenini açıklayan bir pull request
-  gönderin. Büyük bir değişiklikten önce Discussions'ta ya da bir issue'da konuşmak boşa emeği önler.
+- **Değişiklik:** depo yalnızca `main` ile yürür, pull request kullanılmaz. Değişikliği ve nedenini bir issue'da anlatın;
+  hazır bir yamanız varsa ekleyin. Kabul edilen değişiklik `main`'e commit olarak girer.
 
 ## Kurallar
 - Sır, `.env` veya gerçek müşteri verisi göndermeyin.
@@ -32,8 +32,8 @@ documentation are welcome. Everyone taking part follows the [code of conduct](CO
 - **Questions and ideas:** [GitHub Discussions](https://github.com/syildirim689/lightning-vm/discussions).
 - **Bugs:** open an [issue](https://github.com/syildirim689/lightning-vm/issues/new/choose) with the version, the
   steps and what you saw. Never report a vulnerability in public: [SECURITY.md](SECURITY.md).
-- **Changes:** fork the repository, make a branch and send a pull request that says what changed and why. For a
-  large change, talk first in Discussions or an issue.
+- **Changes:** the repository runs on `main` alone, without pull requests. Say what should change and why in an issue,
+  with a patch if you have one; an accepted change goes into `main` as a commit.
 
 Rules: no secrets, `.env` files or real customer data. Each app has its own `package-lock.json`; use `npm ci`.
 Tests: `npm test` in `apps/api`; `npm test`, `npm run build` and `npm run test:e2e` in `apps/web`;

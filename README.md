@@ -859,7 +859,7 @@ taşma için denetlenir. Ayrı bir döngü sayfaları 390 / 768 / 1920 px'te aç
 ve yana taşma olmadığına bakar; bu genişliklerde işlev sınanmaz.
 
 CI (`.github/workflows/ci.yaml`): birim işleri (API, web, worker, altı Node adaptörü, Go servisleri) `main`'e her
-gönderimde, pull request'lerde ve elle çalışır. Servis ya da bütün bir Compose kurulumu isteyen işler (API
+gönderimde ve elle çalışır. Servis ya da bütün bir Compose kurulumu isteyen işler (API
 entegrasyon testleri, imaj derlemeleri, kurulum + uçtan uca) yalnızca elle tetiklenir (GitHub Actions → *Run workflow*).
 Adaptör testleri gerçek bir hipervizöre değil, platformu taklit eden sahte sunuculara karşı çalışır. API, web ve
 worker işleri testlerden sonra bağımlılık denetimini de çalıştırır (`scripts/audit.mjs`, `npm audit --omit=dev`

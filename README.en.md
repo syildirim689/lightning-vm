@@ -550,7 +550,7 @@ itself only ever moves forward. A given release: `… | sudo sh -s -- --version 
 
 ## Contributing, support and licence
 
-Issues and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+Issues are welcome: [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 Questions and ideas: [GitHub Discussions](https://github.com/syildirim689/lightning-vm/discussions)
 ([SUPPORT.md](SUPPORT.md)). Security reports go through GitHub's private vulnerability reporting
 ([SECURITY.md](SECURITY.md)). Licence: [Apache-2.0](LICENSE); third-party material: [NOTICE](NOTICE). Docs (mostly

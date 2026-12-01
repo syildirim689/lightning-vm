@@ -1,12 +1,11 @@
 name: CI
 # The unit jobs (API, web, worker, the six Node adapters, the Go services) need nothing but a runner: they run on
-# every push to main, on pull requests and by hand. The jobs that need services or a whole Compose stack
+# every push to main and by hand. The jobs that need services or a whole Compose stack
 # (api-integration, build, compose) stay manual (Actions tab -> CI -> Run workflow): they are slow, and every
 # change is also tried on the demo server. The release workflow calls this file and waits for the unit jobs.
 on:
   push:
     branches: [main]
-  pull_request:
   workflow_dispatch:
   workflow_call:
 permissions:
