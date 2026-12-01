@@ -14,6 +14,21 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-01
+
+Eighth public release, still **beta**. What was found by installing 0.8.0 on a private network without a domain name,
+and by connecting a real standalone ESXi 8.0.3: an access mode for an internal network, an installer and a host agent
+that repair what used to need a terminal, and a standalone ESXi whose operations and console are no longer refused.
+A server can still only be *created* with vCenter or one of the other platforms, not on a standalone ESXi.
+
+### Upgrading from 0.8.0
+
+Update from Admin → System → Updates or with `sudo sh scripts/install.sh update`. No migration, no new dependency and
+no setting to change; the script writes one `.env` variable of its own (`PANEL_AGENT`). The address and the access mode
+of an installed panel stay as they are. This one update still waits two minutes for the old version's worker. After it,
+discover a standalone ESXi connection once again (Admin → Connections) so that its operations are read. Details:
+[docs/upgrade-notes.md](docs/upgrade-notes.md).
+
 ### Added
 - **Internal network mode:** `install.sh lan [--address IP]`, and `--lan` when installing. HTTPS on the server's private
   IPv4 address with a certificate made there, on that address only and for private networks only; no domain name and
@@ -594,7 +609,8 @@ First tagged version.
 - Settings: branding, SMTP, CAPTCHA, SMS providers, payment methods and notification rules.
 - Updates and backups from the panel, monitoring and alerts.
 
-[Unreleased]: https://github.com/syildirim689/lightning-vm/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/syildirim689/lightning-vm/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/syildirim689/lightning-vm/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/syildirim689/lightning-vm/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/syildirim689/lightning-vm/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/syildirim689/lightning-vm/compare/v0.5.1...v0.6.0
