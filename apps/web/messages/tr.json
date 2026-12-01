@@ -5200,7 +5200,7 @@
     "updateQueued": "Güncelleme başladı.",
     "settingsQueued": "Otomatik güncelleme ayarları kaydediliyor…",
     "agentMissingTitle": "Sunucu ajanı yanıt vermiyor",
-    "agentMissing": "Güncellemeleri ve yedekleri sunucudaki ajan uygular. Saatlik bakım, durmuş ajanı kendiliğinden yeniden başlatır; o zamana kadar bu bölüm kullanılamaz. Bir saatten uzun sürerse sunucunun yöneticisine haber verin.",
+    "agentMissing": "Güncellemeleri ve yedekleri sunucudaki ajan çalıştırır. Saatlik bakım, durmuş ajanı kendiliğinden yeniden başlatır; o zamana kadar bu bölüm kullanılamaz. Bir saatten uzun sürerse sunucunun yöneticisine haber verin.",
     "running": "Çalışan sürüm",
     "channel": "Kanal",
     "state": "Durum",
@@ -9056,7 +9056,7 @@
     "check": "Şimdi denetle",
     "checkQueued": "Güncellemeler denetleniyor",
     "agentMissingTitle": "Sunucu ajanı yanıt vermiyor",
-    "agentMissing": "Güncellemeleri sunucudaki ajan uygular. Saatlik bakım, durmuş ajanı kendiliğinden yeniden başlatır; o zamana kadar bu bölüm kullanılamaz. Bir saatten uzun sürerse sunucunun yöneticisine haber verin.",
+    "agentMissing": "Güncellemeleri sunucudaki ajan kurar. Saatlik bakım, durmuş ajanı kendiliğinden yeniden başlatır; o zamana kadar bu bölüm kullanılamaz. Bir saatten uzun sürerse sunucunun yöneticisine haber verin.",
     "unsupported": "Bu sunucuda apt yok (Debian ya da Ubuntu değil); güncellemeleri buradan yönetilemez. Sistemin kendi araçlarını kullanın.",
     "noDetails": "Henüz kayıt yok. İlk denetim yolda.",
     "waiting": "Bekleyen güncelleme",
@@ -9361,7 +9361,7 @@
       "redis": "Redis belleği"
     },
     "agentMissingTitle": "Sunucu ajanı yanıt vermiyor",
-    "agentMissing": "Servis, disk, süreç ve günlük bilgilerini sunucudaki ajan uygular. Saatlik bakım, durmuş ajanı kendiliğinden yeniden başlatır; o zamana kadar bu bölüm kullanılamaz. Bir saatten uzun sürerse sunucunun yöneticisine haber verin.",
+    "agentMissing": "Servis, disk, süreç ve günlük bilgilerini sunucudaki ajan toplar. Saatlik bakım, durmuş ajanı kendiliğinden yeniden başlatır; o zamana kadar bu bölüm kullanılamaz. Bir saatten uzun sürerse sunucunun yöneticisine haber verin.",
     "firstSnapshot": "İlk anlık görüntü alınıyor…",
     "services": "Servisler ({n})",
     "snapshot": "anlık görüntü: {when}",
@@ -9727,7 +9727,7 @@
     "otherTask": "Başka bir bakım işi (yedek, güncelleme ya da bir ayar) sırada ya da çalışıyor; izleme o bittiğinde değiştirilebilir.",
     "lastFailed": "Son değiştirme tamamlanmadı: {code}",
     "agentMissingTitle": "Sunucu ajanı yanıt vermiyor",
-    "agentMissing": "İzlemeyi sunucudaki ajan uygular. Saatlik bakım, durmuş ajanı kendiliğinden yeniden başlatır; o zamana kadar bu bölüm kullanılamaz. Bir saatten uzun sürerse sunucunun yöneticisine haber verin.",
+    "agentMissing": "İzlemeyi sunucudaki ajan açıp kapatır. Saatlik bakım, durmuş ajanı kendiliğinden yeniden başlatır; o zamana kadar bu bölüm kullanılamaz. Bir saatten uzun sürerse sunucunun yöneticisine haber verin.",
     "needsPermission": "İzlemeyi açıp kapatmak için paneli güncelleme izni gerekir."
   },
   "Proposals": {
