@@ -52,17 +52,17 @@ test('quota reports every limit one more server would cross; null is unlimited',
 
 test('what a platform can do: from the connection kind and the operations its service account was found to have', async () => {
   const { capabilitiesOf } = await import('../dist/capacity.js');
-  const all = { console: true, firewall: true };
-  assert.deepEqual(capabilitiesOf('vcenter', all), { console: true, firewall: true, migrate: true, image: true, backup: true, iso: true, metrics: true });
-  assert.deepEqual(capabilitiesOf('vcenter', { console: false, firewall: false }), { console: false, firewall: false, migrate: true, image: true, backup: true, iso: true, metrics: true });
+  const all = { console: true, firewall: true, cloneFromImage: true };
+  assert.deepEqual(capabilitiesOf('vcenter', all), { create: true, console: true, firewall: true, migrate: true, image: true, backup: true, iso: true, metrics: true });
+  assert.deepEqual(capabilitiesOf('vcenter', { console: false, firewall: false }), { create: false, console: false, firewall: false, migrate: true, image: true, backup: true, iso: true, metrics: true });
   // A standalone ESXi host: nowhere to move to and nothing to clone an image with.
-  assert.deepEqual(capabilitiesOf('esxi', { console: true, firewall: false }), { console: true, firewall: false, migrate: false, image: false, backup: true, iso: true, metrics: true });
+  assert.deepEqual(capabilitiesOf('esxi', { console: true, firewall: false, cloneFromImage: true }), { create: false, console: true, firewall: false, migrate: false, image: false, backup: true, iso: true, metrics: true });
   // The other adapters answer PLATFORM_NOT_SUPPORTED for all of these, whatever was stored.
   for (const kind of ['proxmox', 'xcpng', 'ovirt', 'hyperv', 'libvirt', 'incus']) {
     // Performance samples: only Proxmox VE among them returns any.
-    assert.deepEqual(capabilitiesOf(kind, all), { console: false, firewall: false, migrate: false, image: false, backup: false, iso: false, metrics: kind === 'proxmox' });
+    assert.deepEqual(capabilitiesOf(kind, all), { create: true, console: false, firewall: false, migrate: false, image: false, backup: false, iso: false, metrics: kind === 'proxmox' });
   }
-  assert.deepEqual(capabilitiesOf('vcenter', null), { console: false, firewall: false, migrate: true, image: true, backup: true, iso: true, metrics: true });
+  assert.deepEqual(capabilitiesOf('vcenter', null), { create: false, console: false, firewall: false, migrate: true, image: true, backup: true, iso: true, metrics: true });
 });
 
 test('a dedicated server costs its size times the overcommit, a shared one its size; disk is never weighted', () => {
@@ -81,7 +81,8 @@ test('where a dedicated server is guaranteed: reserved by the hypervisor, or not
   for (const kind of ['vcenter', 'hyperv']) {
     for (const p of [even, cpu, memory]) for (const shares of [false, true]) assert.equal(guaranteeOf(kind, p, shares), 'reserved', kind);
   }
-  for (const kind of ['esxi', 'proxmox', 'xcpng', 'ovirt', 'libvirt', 'incus']) {
+  assert.equal(guaranteeOf('esxi', even, false), null, 'esxi: no server can be made there');
+  for (const kind of ['proxmox', 'xcpng', 'ovirt', 'libvirt', 'incus']) {
     assert.equal(guaranteeOf(kind, even, false), 'unshared', kind);
     assert.equal(guaranteeOf(kind, even, true), null, `${kind}: shared hosts`);
     assert.equal(guaranteeOf(kind, cpu, false), null, `${kind}: CPU oversold`);

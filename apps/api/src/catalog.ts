@@ -148,6 +148,11 @@ export async function guaranteesOf(db: Db = pool) {
     WHERE o.connection_id = p.connection_id AND o.compute_moref = p.compute_moref AND o.id <> p.id) AS shares FROM resource_pools p JOIN vmware_connections c ON c.id = p.connection_id`);
   return new Map<string, Guarantee>(rows.map((p) => [p.id, guaranteeOf(p.kind, ratiosOf(p), p.shares)]));
 }
+// Whether servers can be made through this connection at all (capabilitiesOf).
+export async function canCreate(connectionId: string, db: Db = pool) {
+  const { rows: [c] } = await db.query('SELECT kind, operations FROM vmware_connections WHERE id = $1', [connectionId]);
+  return !!c && capabilitiesOf(c.kind, c.operations).create;
+}
 // A pool's guarantee depends on the other pools too, so what relies on one (a dedicated package, rule or order: shared)
 // and what may void one (a new or changed pool: exclusive) take this lock, always after the rows of the pools themselves.
 const lockGuarantees = (client: PoolClient, exclusive = false) => client.query(`SELECT pg_advisory_xact_lock${exclusive ? '' : '_shared'}(hashtext('pool_guarantees'))`);
@@ -293,7 +298,9 @@ export class CatalogAdminController {
     const raw = await pool.query('SELECT * FROM resource_pools');
     const byId = new Map(raw.rows.map((r) => [r.id, r]));
     const guarantees = await guaranteesOf();
-    return { pools: await Promise.all(rows.map(async (p) => ({ ...p, guarantee: guarantees.get(p.id) ?? null, capacity: await capacityOf(byId.get(p.id)) }))) };
+    const { rows: conns } = await pool.query('SELECT id, kind, operations FROM vmware_connections');
+    const can = new Map(conns.map((c) => [c.id, capabilitiesOf(c.kind, c.operations).create]));
+    return { pools: await Promise.all(rows.map(async (p) => ({ ...p, guarantee: guarantees.get(p.id) ?? null, canCreate: can.get(p.connectionId) ?? false, capacity: await capacityOf(byId.get(p.id)) }))) };
   }
 
   @Post('pools') @HttpCode(201) @Can('catalog.manage')
@@ -813,12 +820,12 @@ export class CatalogController {
     if (!rp) throw apiError(404, 'NOT_FOUND', 'Unknown pool');
     // The project the order is for, when it is the caller's: its own quota (if it has one) decides instead of the account's.
     const projectId = project && (await pool.query('SELECT 1 FROM projects WHERE id = $1 AND owner_id = $2', [project, req.user.id]).catch(() => ({ rowCount: 0 }))).rowCount ? project : undefined;
-    const [cap, guarantees, limits, usage, { rows: pkgs }] = await Promise.all([capacityOf(rp), guaranteesOf(), limitsFor(req.user.id, projectId), usageOf(req.user.id, projectId),
+    const [cap, creates, guarantees, limits, usage, { rows: pkgs }] = await Promise.all([capacityOf(rp), canCreate(rp.connection_id), guaranteesOf(), limitsFor(req.user.id, projectId), usageOf(req.user.id, projectId),
       pool.query(`SELECT p.id, p.vcpu, p.memory_mb, p.disk_gb, t.guarantee = 'dedicated' AS dedicated FROM packages p JOIN package_pools pp ON pp.package_id = p.id AND pp.pool_id = $1
         JOIN server_types t ON t.key = p.type_key WHERE p.active AND t.active`, [rp.id])]);
     const packages = Object.fromEntries(pkgs.map((p) => {
       const shape = { vcpu: p.vcpu, memoryMb: p.memory_mb, diskGb: p.disk_gb };
-      const capacity = (!p.dedicated || !!guarantees.get(rp.id)) && fits(cap.available, costOf(shape, p.dedicated, ratiosOf(rp)));
+      const capacity = creates && (!p.dedicated || !!guarantees.get(rp.id)) && fits(cap.available, costOf(shape, p.dedicated, ratiosOf(rp)));
       return [p.id, { capacity, quota: exceededQuota(limits, usage, shape) }];
     }));
     return { packages, available: cap.available };
@@ -844,6 +851,7 @@ export class CatalogController {
     const usage = await usageOf(req.user.id, projectId);
     const over = exceededQuota(limits, usage, shape);
     const cap = await capacityOf(rp);
+    const creates = await canCreate(String(rp.connection_id));
     // The budget after this order, so the page can warn before it is placed (never a block).
     const current = await budgetState(req.user.id);
     const budget = current && price.currency.trim() === current.currency ? await budgetState(req.user.id, Number(price.monthly)) : current;
@@ -856,6 +864,6 @@ export class CatalogController {
         })
       : null;
     // scope: whose quota this is ('project': the chosen project's own; 'account': the caller's). usage: what counts against it now.
-    return { shape, price, quota: { limits, exceeded: over, usage, scope: quotaScope(limits) }, capacityAvailable: fits(cap.available, costOf(shape, !!dedicated, ratiosOf(rp))), type: { key: typeKey, guarantee: dedicated ? 'dedicated' : 'shared' }, budget, coupon };
+    return { shape, price, quota: { limits, exceeded: over, usage, scope: quotaScope(limits) }, capacityAvailable: creates && fits(cap.available, costOf(shape, !!dedicated, ratiosOf(rp))), type: { key: typeKey, guarantee: dedicated ? 'dedicated' : 'shared' }, budget, coupon };
   }
 }

@@ -25,6 +25,11 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
   real vCenter or Hyper-V host.
 - One migration (`093_server_types`). Every existing package, rule and server becomes VPS and keeps working as it did.
 
+### Fixed
+- A location whose connection cannot make servers (a standalone ESXi, or an account without the right to clone) looked as
+  if it could be sold, and the order was refused at the end. It is no longer offered on the order and reseller pages, and
+  the catalog says why. Servers that are already there are managed and resized as before.
+
 ## [0.9.0] - 2026-12-01
 
 Eighth public release, still **beta**. What was found by installing 0.8.0 on a private network without a domain name,

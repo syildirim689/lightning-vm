@@ -5,7 +5,7 @@
 import { useTranslations } from 'next-intl';
 import { I } from './icon';
 
-export type Capability = 'console' | 'firewall' | 'migrate' | 'image' | 'backup' | 'iso' | 'metrics';
+export type Capability = 'create' | 'console' | 'firewall' | 'migrate' | 'image' | 'backup' | 'iso' | 'metrics';
 export type Capabilities = Partial<Record<Capability, boolean>>;
 export type Platformed = { platform?: string | null; capabilities?: Capabilities | null };
 

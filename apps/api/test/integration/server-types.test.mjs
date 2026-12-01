@@ -353,3 +353,22 @@ test('dedicated servers are not sold in a virtual data center', async () => {
   // Its servers live in the allocation: the pool's reserved figure is the allocation alone.
   assert.equal((await poolRow(vc)).capacity.reserved.vcpu, 4);
 });
+
+test('a location whose connection cannot make servers is marked, not sold, and still resizes the servers that are there', async () => {
+  const shown = async () => (await get('/catalog', user)).json().pools.find((p) => p.id === even).capabilities.create;
+  const offer = async () => [(await get(`/catalog/availability?poolId=${even}`, user)).json().packages[vps].capacity,
+    (await post('/catalog/quote', { type: 'package', poolId: even, packageId: vps, imageId: pveImage }, user)).json().capacityAvailable];
+  assert.deepEqual([await shown(), (await poolRow(even)).canCreate, ...await offer()], [true, true, true, true]);
+  // The account lost the right to clone; a standalone ESXi is the same case with nothing to gain back.
+  await pool.query(`UPDATE vmware_connections SET operations = '{"cloneFromImage": false}' WHERE id = $1`, [pveConn]);
+  assert.deepEqual([await shown(), (await poolRow(even)).canCreate, ...await offer()], [false, false, false, false]);
+  const r = await order(even, vps);
+  assert.deepEqual([r.statusCode, r.json().code], [409, 'PROVISIONING_NOT_SUPPORTED']);
+  // The package itself stays in the catalog: a resize chooses from it.
+  assert.ok((await get('/catalog', user)).json().packages.find((p) => p.id === vps).poolIds.includes(even));
+  await pool.query(`UPDATE vmware_connections SET operations = '{"cloneFromImage": true}' WHERE id = $1`, [pveConn]);
+  await pool.query("UPDATE vmware_connections SET kind = 'esxi' WHERE id = $1", [pveConn]);
+  assert.deepEqual([await shown(), (await poolRow(even)).canCreate, (await poolRow(even)).guarantee], [false, false, null], 'whatever was stored');
+  await pool.query("UPDATE vmware_connections SET kind = 'proxmox' WHERE id = $1", [pveConn]);
+  assert.equal(await shown(), true);
+});

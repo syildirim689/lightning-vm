@@ -7,7 +7,7 @@ import { audit, SessionGuard, type AuthedRequest } from './auth';
 import { budgetState } from './budget';
 import { budgetForecast } from './cost-forecast';
 import { paymentsInReview } from './billing';
-import { capacityOf, guaranteesOf, limitsFor, ratiosOf, usageOf } from './catalog';
+import { canCreate, capacityOf, guaranteesOf, limitsFor, ratiosOf, usageOf } from './catalog';
 import { costOf, fits } from './capacity';
 import { pool, redis } from './db';
 import { apiError } from './errors';
@@ -117,8 +117,9 @@ export async function staffInsights(): Promise<Insight[]> {
     FROM packages p JOIN server_types t ON t.key = p.type_key WHERE p.active AND t.active`);
   const ratios = new Map(pools.map((p) => [p.id, ratiosOf(p)]));
   const guarantees = await guaranteesOf();
+  const creating = new Set((await Promise.all(pools.map(async (p) => ((await canCreate(p.connection_id)) ? p.id : null)))).filter(Boolean));
   for (const k of pkgs) {
-    const sellable = k.pools.some((id: string) => { const c = caps.get(id); return c && (!k.dedicated || guarantees.get(id)) && fits(c.available, costOf({ vcpu: k.vcpu, memoryMb: k.memory_mb, diskGb: k.disk_gb }, k.dedicated, ratios.get(id)!)); });
+    const sellable = k.pools.some((id: string) => { const c = caps.get(id); return c && creating.has(id) && (!k.dedicated || guarantees.get(id)) && fits(c.available, costOf({ vcpu: k.vcpu, memoryMb: k.memory_mb, diskGb: k.disk_gb }, k.dedicated, ratios.get(id)!)); });
     if (!sellable) add('PACKAGE_UNSELLABLE', 'warning', { package: k.name }, '/admin/catalog?tab=packages', `pkg:${k.id}`);
   }
 

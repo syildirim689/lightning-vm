@@ -29,6 +29,7 @@ type Capacity = { physical: Layer; headroom: Layer; offered: Layer; used: Layer;
   dedicated?: { vcpu: number; memoryMb: number } }; // dedicated: what dedicated servers add up to, at their own size
 type Pool = { id: string; name: string; location: string; locationId: string | null; connectionName: string; cpuOvercommit: number; memoryOvercommit: number; storageOvercommit: number; capacity: Capacity; customRule: Record<string, unknown> | null;
   extraIpv4Max: number; extraIpv4Price: string; trafficGb: number | null; connectionId: string; computeMoref: string; networkMoref: string; datastoreMorefs: string[];
+  canCreate?: boolean; // whether the connection can make servers at all (a standalone ESXi cannot)
   guarantee?: Guarantee; // what a dedicated type may promise here: reserved on the hypervisor, not oversold (1:1), or null: nothing
   reserveCpuPct: number; reserveMemoryPct: number; reserveStoragePct: number; active: boolean; backupDatastore: string | null; extraDiskPriceGb: string | null; privatePortgroup: string | null; privateVlanMin: number | null; privateVlanMax: number | null };
 type Pkg = { id: string; name: string; vcpu: number; memoryMb: number; diskGb: number; priceMonthly: string; priceHourly: string | null; currency: string; poolIds: string[]; imageIds: string[];
@@ -212,7 +213,8 @@ function PoolCard({ pool, actions }: { pool: Pool; actions: React.ReactNode }) {
       <div className="min-w-0">
         <Card.Title className="text-base font-semibold">{pool.name} <span className="text-sm font-normal text-muted">· {pool.location || '–'} · {pool.connectionName}</span></Card.Title>
         <Card.Description className="text-xs text-muted">{t('pools.ratios', { cpu: pool.cpuOvercommit, memory: pool.memoryOvercommit, storage: pool.storageOvercommit })}</Card.Description>
-        {pool.guarantee !== undefined && <div className="mt-1.5 flex"><PoolGuarantee guarantee={pool.guarantee}/></div>}
+        {pool.canCreate === false && <p className="mt-1.5 flex items-start gap-1.5 text-sm text-warning"><I name="triangle-alert" size={14} className="mt-0.5 shrink-0"/>{t('pools.cannotCreate')}</p>}
+        {pool.guarantee !== undefined && pool.canCreate !== false && <div className="mt-1.5 flex"><PoolGuarantee guarantee={pool.guarantee}/></div>}
       </div>
       {actions}
     </Card.Header>
@@ -663,13 +665,13 @@ function Sellable({ pkg, pools, dedicated }: { pkg: Pkg; pools: Pool[]; dedicate
   const mine = pools.filter((p) => pkg.poolIds.includes(p.id));
   if (!mine.length) return <span className="text-muted">–</span>;
   return <ul className="flex flex-col gap-1">{mine.map((p) => {
-    const r = !dedicated ? sellable(p.capacity.available, pkg) : p.guarantee === null ? { count: 0, limit: 'cpu' as const }
+    const r = p.canCreate === false ? { count: 0, limit: 'cpu' as const } : !dedicated ? sellable(p.capacity.available, pkg) : p.guarantee === null ? { count: 0, limit: 'cpu' as const }
       : sellable(p.capacity.available, { vcpu: Math.ceil(pkg.vcpu * p.cpuOvercommit), memoryMb: Math.ceil(pkg.memoryMb * p.memoryOvercommit), diskGb: pkg.diskGb });
     const tone = r.count === 0 ? 'bg-danger/15 text-danger' : r.count < 5 ? 'bg-warning/15 text-warning' : 'bg-success/15 text-success';
     const limit = t(('packages.limit.' + r.limit) as 'packages.limit.cpu');
-    return <li key={p.id} className="flex items-center gap-2 text-xs" title={t('packages.sellableHint', { limit })}>
+    return <li key={p.id} className="flex items-center gap-2 text-xs" title={p.canCreate === false ? t('pools.cannotCreate') : t('packages.sellableHint', { limit })}>
       <span className={'min-w-8 rounded-full px-2 py-0.5 text-center font-semibold tabular-nums ' + tone}>{r.count}</span>
-      <span className="truncate text-muted">{mine.length > 1 ? p.name + ' · ' : ''}{t('packages.limitBy', { limit })}</span>
+      <span className="truncate text-muted">{mine.length > 1 ? p.name + ' · ' : ''}{p.canCreate === false ? t('packages.cannotCreate') : t('packages.limitBy', { limit })}</span>
     </li>;
   })}</ul>;
 }

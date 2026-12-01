@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useFormatter, useTranslations } from 'next-intl';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { I } from '../../../components/icon';
 import { ButtonLink, CheckboxList, Empty, Notice, NumberInput, PageHeader, Section, SelectInput, StatusChip, TextInput, Loading } from '../../../components/ui';
 import { apiFetch, useErrorText, type ApiError } from '../../../lib/api';
@@ -76,7 +76,13 @@ export default function Order() {
   const setFirewallIds = (v: string[]) => d.set({ firewallIds: v });
   // Not kept in the draft (sessionStorage): a password stays only on this page.
   const [rootPassword, setRootPassword] = useState('');
-  const catalog = useApiQuery<Catalog>(['catalog'], '/catalog').data;
+  const offered = useApiQuery<Catalog>(['catalog'], '/catalog').data;
+  // Only locations a server can be made in: the rest of the catalog is there for the servers that run in them already.
+  const catalog = useMemo(() => {
+    if (!offered) return offered;
+    const pools = offered.pools.filter((p) => p.capabilities?.create !== false);
+    return { ...offered, pools, packages: offered.packages.filter((p) => p.poolIds.some((id) => pools.some((x) => x.id === id))), locations: offered.locations.filter((l) => pools.some((p) => p.locationId === l.id)) };
+  }, [offered]);
   const tt = useTranslations('ServerTypes.order');
   const tg = useTranslations('ServerTypes.guarantee');
   const typeText = useTypeText();

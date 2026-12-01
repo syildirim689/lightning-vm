@@ -20,7 +20,7 @@ type Usage = { servers: number; vcpu: number; memoryMb: number; diskGb: number; 
 type Customer = { id: string; email: string; name: string; createdAt: string; lastSeenAt: string | null; servers: number; monthly: string; currency: string | null };
 type Catalog = { packages: { id: string; name: string; vcpu: number; memoryMb: number; diskGb: number; priceMonthly: string; currency: string; poolIds: string[]; imageIds: string[]; typeKey?: string }[];
   types?: ({ key: string } & TypeNames)[];
-  pools: { id: string; name: string; location: string }[]; images: { id: string; name: string; minDiskGb: number; poolIds?: string[] }[] };
+  pools: { id: string; name: string; location: string; capabilities?: { create?: boolean } }[]; images: { id: string; name: string; minDiskGb: number; poolIds?: string[] }[] };
 
 function Meter({ label, used, max, unit = '' }: { label: string; used: number; max: number | null; unit?: string }) {
   const t = useTranslations('Reseller');
@@ -37,7 +37,8 @@ function OrderForCustomer({ customer, discount, onDone }: { customer: Customer; 
   const t = useTranslations('Reseller');
   const format = useFormatter();
   const { error, field } = useErrorText();
-  const catalog = useApiQuery<Catalog>(['catalog'], '/catalog').data;
+  const offered = useApiQuery<Catalog>(['catalog'], '/catalog').data;
+  const catalog = offered && { ...offered, pools: offered.pools.filter((p) => p.capabilities?.create !== false) }; // where a server can be made
   const typeText = useTypeText();
   const keys = useApiQuery<{ keys: { id: string; name: string; fingerprint: string }[] }>(['ssh-keys'], '/ssh-keys').data?.keys;
   const [picked, setPicked] = useState({ poolId: '', packageId: '', imageId: '', name: '', sshKey: '', sshKeyId: '' });
