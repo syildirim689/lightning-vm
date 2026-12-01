@@ -75,7 +75,7 @@ export default function HostSettings() {
       {d.agent.installed && !h && <Notice tone="default">{t('noDetails')}</Notice>}
 
       {/* The clock: this server's time, ticking, and how far it is from this computer's. */}
-      <div className="grid gap-4 md:grid-cols-[auto_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[auto_minmax(0,1fr)]">
         <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} className="flex flex-col items-center justify-center rounded-3xl border border-border bg-gradient-to-br from-accent/10 to-transparent px-8 py-5 text-center">
           <p className="text-xs uppercase tracking-wider text-muted">{t('serverClock')}</p>
           <p className="text-4xl font-semibold tabular-nums tracking-tight">{format.dateTime(serverNow, { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: h?.timezone || 'UTC' })}</p>
@@ -85,7 +85,7 @@ export default function HostSettings() {
             <StatusChip tone={Math.abs(drift) > 5 ? 'warning' : 'default'}>{Math.abs(drift) <= 1 ? t('driftNone') : t(drift > 0 ? 'driftAhead' : 'driftBehind', { s: Math.abs(drift) })}</StatusChip>
           </div>
         </motion.div>
-        <dl className="grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-3">
+        <dl className="grid grid-cols-[minmax(0,1fr)] gap-3 text-sm sm:grid-cols-2 xl:grid-cols-3">
           <Fact label={t('hostname')}>{h ? <Mono>{h.fqdn || h.hostname}</Mono> : '–'}</Fact>
           <Fact label={t('os')}>{h?.os || '–'}</Fact>
           <Fact label={t('kernel')}>{h?.kernel ? <Mono>{h.kernel}</Mono> : '–'}</Fact>
@@ -119,5 +119,5 @@ export default function HostSettings() {
 }
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div className="rounded-xl border border-border px-3 py-2"><dt className="text-xs text-muted">{label}</dt><dd className="mt-0.5 break-words">{children}</dd></div>;
+  return <div className="min-w-0 rounded-xl border border-border px-3 py-2"><dt className="text-xs text-muted">{label}</dt><dd className="mt-0.5 wrap-anywhere">{children}</dd></div>;
 }
