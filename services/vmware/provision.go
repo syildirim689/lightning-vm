@@ -119,7 +119,7 @@ func networkBacking(ctx context.Context, c *vim25.Client, moref string) (types.B
 
 // cloneVM starts the clone unless a VM with this name already exists, in which case that VM is
 // returned: a retry after a timeout must never create a second machine.
-func cloneVM(ctx context.Context, g *netGuard, r CloneRequest) (map[string]any, error) {
+func cloneVM(ctx context.Context, g *netGuard, r CloneRequest) (out map[string]any, err error) {
 	if !strings.HasPrefix(r.Name, managedPrefix) || r.Template == "" || r.Pool == "" || r.Datastore == "" || r.Network == "" {
 		return nil, &Failure{Code: "INVALID_REQUEST", Message: "name, template, pool, datastore and network are required"}
 	}
@@ -130,7 +130,7 @@ func cloneVM(ctx context.Context, g *netGuard, r CloneRequest) (map[string]any, 
 	if err != nil {
 		return nil, err
 	}
-	defer logout(ctx, sm)
+	defer func() { endSession(ctx, c, sm, out) }()
 	if c.ServiceContent.About.ApiType != "VirtualCenter" {
 		return hostClone(ctx, c, r)
 	}
@@ -304,13 +304,13 @@ type VMRequest struct {
 	Action string `json:"action"`
 }
 
-func withClient(ctx context.Context, g *netGuard, r Request, work func(*vim25.Client) (any, error)) (any, error) {
+func withClient(ctx context.Context, g *netGuard, r Request, work func(*vim25.Client) (any, error)) (out any, err error) {
 	c, sm, err := connect(ctx, g, r)
 	if err != nil {
 		return nil, err
 	}
-	defer logout(ctx, sm)
-	out, err := work(c)
+	defer func() { endSession(ctx, c, sm, out) }()
+	out, err = work(c)
 	if err != nil {
 		return nil, classify(err)
 	}

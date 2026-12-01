@@ -332,6 +332,27 @@ func logout(ctx context.Context, sm *session.Manager) {
 	_ = sm.Logout(ctx)
 }
 
+// How long a session is kept for the task it started (endSession); the worker waits about as long.
+const taskSession = 6 * time.Hour
+
+// endSession logs out once the task the call answered with (if any) has ended. A standalone ESXi runs a task with the
+// rights of the session that started it and fails it with NoPermission when that session logs out (a disk copy, seen on
+// 8.0.3). vCenter does not, so there the session ends at once.
+func endSession(ctx context.Context, c *vim25.Client, sm *session.Manager, out any) {
+	m, _ := out.(map[string]any)
+	moref, _ := m["task"].(string)
+	if moref == "" || c.ServiceContent.About.ApiType != "HostAgent" {
+		logout(ctx, sm)
+		return
+	}
+	go func() {
+		wait, cancel := context.WithTimeout(context.WithoutCancel(ctx), taskSession)
+		defer cancel()
+		defer logout(wait, sm)
+		_, _ = object.NewTask(c, types.ManagedObjectReference{Type: "Task", Value: moref}).WaitForResult(wait, nil)
+	}()
+}
+
 func connect(ctx context.Context, g *netGuard, r Request) (*vim25.Client, *session.Manager, error) {
 	if r.Port == 0 {
 		r.Port = 443

@@ -8,8 +8,10 @@ import (
 	"encoding/hex"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/vmware/govmomi/object"
+	"github.com/vmware/govmomi/property"
 	"github.com/vmware/govmomi/simulator"
 	"github.com/vmware/govmomi/vim25/mo"
 	"github.com/vmware/govmomi/vim25/types"
@@ -235,5 +237,39 @@ func TestImportOVA(t *testing.T) {
 	vm, err := findVM(ctx, e.c, esxImage)
 	if err != nil || vm == nil || out.(map[string]any)["template"] != vm.MoRef {
 		t.Fatalf("imported: %v %v %v", out, vm, err)
+	}
+}
+
+// A standalone ESXi fails a running task with NoPermission when the session that started it logs out.
+func TestHostTaskKeepsItsSession(t *testing.T) {
+	simulator.TaskDelay.MethodDelay = map[string]int{"CopyVirtualDisk": 1500}
+	defer func() { simulator.TaskDelay.MethodDelay = nil }()
+	e := setupESX(t)
+	ctx := context.Background()
+	rename(t, e, esxImage)
+	sessions := func() int {
+		var m mo.SessionManager
+		if err := property.DefaultCollector(e.c).RetrieveOne(ctx, *e.c.ServiceContent.SessionManager, []string{"sessionList"}, &m); err != nil {
+			t.Fatal(err)
+		}
+		return len(m.SessionList)
+	}
+	before := sessions()
+	out, err := cloneVM(ctx, testGuard(), e.clone(false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := taskState(ctx, e.c, out["task"].(string)); s == nil || s.State == "success" {
+		t.Fatalf("the copy should still run: %+v", s)
+	}
+	if got := sessions(); got != before+1 {
+		t.Fatalf("the session of a running copy: %d before, %d now", before, got)
+	}
+	waitTask(t, e, out["task"].(string))
+	for i := 0; sessions() != before; i++ {
+		if i > 100 {
+			t.Fatalf("the session was not ended after its task: %d before, %d now", before, sessions())
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }

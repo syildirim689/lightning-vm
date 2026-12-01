@@ -1545,6 +1545,8 @@ vSphere the port group key equals the port group's id.
 - `POST /v1/vm/clone` on a standalone ESXi copies the disk of an image VM (`lvm-img-<uuid>`, off, no snapshots). Without
   `copied` it answers `{ task, step: "copy" }`; after that task succeeded the same request with `copied: true` answers
   `{ vm }`. `customization` must be `guestinfo`; `reserve` is refused.
+- A session that started a task on a standalone ESXi is kept until that task ended: the host fails a running task with
+  `NoPermission` when its session logs out (seen on 8.0.3).
 - `POST /v1/vm/cleanup` `{ name, datastores }`: removes the folder `lvm-<uuid>` a build left without a VM. `INVALID_STATE`
   while a registered VM uses it.
 - `PUT /v1/image/upload`: an OVA as the body, `X-Upload` = base64 of the target with `name`, `pool`, `datastore`, `network`

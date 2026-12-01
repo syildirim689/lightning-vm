@@ -26,6 +26,10 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
   the location has too few free addresses (`addressAvailable` in the quote); the order was only refused at the end.
 - One migration (`094_esxi_create`); a standalone ESXi that is connected already needs no new discovery.
 
+### Fixed
+- On a standalone ESXi a task that takes longer than its request (a disk copy: a new server, a backup or its restore) failed
+  with `PERMISSION_DENIED`: the host ends it when the session that started it logs out. The session is now kept for it.
+
 ## [0.10.0] - 2026-12-01
 
 Ninth public release, still **beta**. Packages and custom sizes have a type (VPS, VDS or your own), a dedicated type is
