@@ -5,7 +5,7 @@ madde neyin değiştiğini ve işletmecinin yapması gereken bir şey varsa onu 
 davranışı değiştirmeyen işler burada yoktur. Tahsilat çalıştırması API içinde beş dakikada bir çalışır; yani "ilk
 çalıştırma" yükseltmeden birkaç dakika sonradır.
 
-## Yayımlanmamış: sunucu türleri (VPS, VDS ve kendi türleriniz)
+## 0.10.0 (beta): sunucu türleri (VPS, VDS ve kendi türleriniz) (2026-12-01)
 
 Bir migration vardır (`093_server_types`: yeni `server_types` tablosu; `packages`, `custom_rules` ve `servers`
 tablolarına varsayılanlı sütunlar). Yeni `.env` değişkeni ve yeni bağımlılık yoktur.
@@ -17,6 +17,9 @@ tablolarına varsayılanlı sütunlar). Yeni `.env` değişkeni ve yeni bağıml
 - **Eski sürüme dönerseniz:** eski kod yeni şemayla çalışır, ama ayrılmış sunucuları ağırlıksız sayar (konum fazla
   satılabilir) ve yeniden kurulumda ya da boyut değişikliğinde rezervasyonu uygulamaz. Ayrılmış sunucu sattıysanız geri
   dönmeyin ya da dönüşten sonra o konumlarda satışı kapatın.
+- **Sunucu oluşturulamayan konum artık sunulmaz:** tek başına ESXi ya da kopyalama yetkisi olmayan hesap. Sipariş ve bayi
+  sayfalarında görünmez, katalog nedenini yazar; oradaki sunucular eskisi gibi yönetilir. Havuz ve katalog yanıtlarına
+  `canCreate` ve `capabilities.create` eklendi ([catalog.md](catalog.md#sunucu-oluşturulamayan-konum)).
 - Gerçek vCenter ve gerçek Hyper-V ile denenmedi.
 
 ## 0.9.0 (beta): iç ağ modu, kurulum, ajan ve tek başına ESXi düzeltmeleri (2026-12-01)
@@ -189,7 +192,7 @@ otomasyonundan çağıran ya da çıktısını okuyan işletmeci şunlara bakmal
 | `get.sh` seçtiği dili `install.sh`'e her zaman `--lang` ile geçirir; iletileri iki dillidir (uçbirim olmayan İngilizce çıktıda `OK    source at vX.Y.Z` satırı aynı kaldı); `install.sh`'in standart girdisi `/dev/null`'dır | `get.sh` çıktısını okuyanlar | — |
 | Paneldeki sürüm etiketi "Erken sürüm / Early build" yerine "Beta" yazar; paketlerin `package.json` sürümü `0.4.0` | — | — |
 
-**Sürüm numarası.** Yayımlanan sürümler `v0.1.0`, `v0.4.0`, `v0.5.0`, `v0.5.1`, `v0.6.0`, `v0.7.0`, `v0.8.0` ve `v0.9.0`'dır. `0.1.1`-`0.3.0` numaraları yalnızca iç test
+**Sürüm numarası.** Yayımlanan sürümler `v0.1.0`, `v0.4.0`, `v0.5.0`, `v0.5.1`, `v0.6.0`, `v0.7.0`, `v0.8.0`, `v0.9.0` ve `v0.10.0`'dır. `0.1.1`-`0.3.0` numaraları yalnızca iç test
 kurulumlarında kullanıldı ve yayımlanmadı; depoyu GitHub'dan alan bir kurulumda bu etiketler yoktur. `v0.1.0`'dan
 yükseltenler bu sayfanın **tamamını** okumalıdır: aşağıdaki bütün turlar bu sürümün içindedir.
 

@@ -14,6 +14,17 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-01
+
+Ninth public release, still **beta**. Packages and custom sizes have a type (VPS, VDS or your own), a dedicated type is
+sold only where its promise holds, and a location that cannot make servers is no longer offered.
+
+### Upgrading from 0.9.0
+
+Update from Admin → System → Updates or with `sudo sh scripts/install.sh update`. One migration, no new dependency and no
+setting to change. Once dedicated servers are sold, do not go back to 0.9.0: it counts them without their weight and
+drops their reservation on a reinstall or resize. Details: [docs/upgrade-notes.md](docs/upgrade-notes.md).
+
 ### Added
 - **Server types: VPS, VDS and your own** (Settings → Servers → Server types; [docs/catalog.md](docs/catalog.md#sunucu-türleri)).
   A package and a custom size rule belong to a type, with its name and description in both languages, icon, order and
@@ -625,7 +636,8 @@ First tagged version.
 - Settings: branding, SMTP, CAPTCHA, SMS providers, payment methods and notification rules.
 - Updates and backups from the panel, monitoring and alerts.
 
-[Unreleased]: https://github.com/syildirim689/lightning-vm/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/syildirim689/lightning-vm/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/syildirim689/lightning-vm/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/syildirim689/lightning-vm/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/syildirim689/lightning-vm/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/syildirim689/lightning-vm/compare/v0.6.0...v0.7.0

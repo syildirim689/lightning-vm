@@ -142,7 +142,7 @@ What is not the same everywhere (the table under "Platform kapsamı" above has e
   ticket's subject) the field stays empty and the proposal is one click away. Authenticator apps and passkey
   managers now show the installation's own name and the account's e-mail address
   ([docs/proposals.md](docs/proposals.md), Turkish).
-- **Server types (2026-12-01, not yet in a release).** VPS, VDS and your own: a type on packages and custom size rules, a
+- **Server types (2026-12-01, 0.10.0).** VPS, VDS and your own: a type on packages and custom size rules, a
   choice by type on the order page, labels and filters in the lists. A dedicated type (VDS) counts 1:1 against the
   location and is sold only where the promise holds: a hypervisor reservation on vCenter (read back) and Hyper-V,
   elsewhere a location that does not oversell CPU and memory. No pinned cores are promised; not tried on a real vCenter
@@ -545,8 +545,8 @@ each is in [CHANGELOG.md](CHANGELOG.md), and what an operator has to do when upg
 pre-releases on GitHub. Their tags are plain `vX.Y.Z`, so the one-line install picks the newest one and the `stable`
 update channel follows them; `vX.Y.Z-rc.1`-style tags are seen only by the `beta` channel, and `edge` follows a
 branch. The installer and the panel read the repository's git tags, not GitHub's release list, and an update by
-itself only ever moves forward. A given release: `… | sudo sh -s -- --version v0.9.0`; on an installed panel
-`sudo sh scripts/install.sh update --to v0.9.0`.
+itself only ever moves forward. A given release: `… | sudo sh -s -- --version v0.10.0`; on an installed panel
+`sudo sh scripts/install.sh update --to v0.10.0`.
 
 ## Contributing, support and licence
 
