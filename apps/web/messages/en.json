@@ -1695,7 +1695,7 @@
       "title": "IP address history",
       "help": "Which customer had which address, on which server, from when until when. How long they are kept is set in Settings → Servers.",
       "search": "Search address, server or e-mail",
-      "export": "Download CSV",
+      "export": "Save the history",
       "none": "No entries",
       "server": "Server",
       "owner": "Customer",

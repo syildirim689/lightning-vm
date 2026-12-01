@@ -1695,7 +1695,7 @@
       "title": "IP kullanım geçmişi",
       "help": "Hangi adres hangi müşteride, hangi sunucuda, ne zamandan ne zamana kadar kullanıldı. Saklama süresi Ayarlar → Sunucular’dan değişir.",
       "search": "Adres, sunucu veya e-posta ara",
-      "export": "CSV indir",
+      "export": "Geçmişi indir",
       "none": "Kayıt yok",
       "server": "Sunucu",
       "owner": "Müşteri",
