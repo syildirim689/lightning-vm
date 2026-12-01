@@ -14,6 +14,17 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-01
+
+Tenth public release, still **beta**. Servers are made on a standalone ESXi without vCenter, the console works without
+any file to download, SSH keys are made for the customer, and a server being built has a page of its own.
+
+### Upgrading from 0.10.0
+
+Update from Admin → System → Updates or with `sudo sh scripts/install.sh update`. One migration and no setting to change.
+A standalone ESXi whose account can make VMs becomes a location that is for sale; make it inactive if you do not want
+that. Details: [docs/upgrade-notes.md](docs/upgrade-notes.md).
+
 ### Added
 - **The browser console works out of the box.** It now draws the VM screen with noVNC (MPL-2.0), bundled with the panel,
   instead of VMware's HTML Console SDK that had to be downloaded and copied into `console-sdk/` by hand. It connects by
@@ -666,7 +677,8 @@ First tagged version.
 - Settings: branding, SMTP, CAPTCHA, SMS providers, payment methods and notification rules.
 - Updates and backups from the panel, monitoring and alerts.
 
-[Unreleased]: https://github.com/syildirim689/lightning-vm/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/syildirim689/lightning-vm/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/syildirim689/lightning-vm/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/syildirim689/lightning-vm/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/syildirim689/lightning-vm/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/syildirim689/lightning-vm/compare/v0.7.0...v0.8.0

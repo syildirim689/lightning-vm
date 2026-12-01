@@ -5,7 +5,7 @@ madde neyin değiştiğini ve işletmecinin yapması gereken bir şey varsa onu 
 davranışı değiştirmeyen işler burada yoktur. Tahsilat çalıştırması API içinde beş dakikada bir çalışır; yani "ilk
 çalıştırma" yükseltmeden birkaç dakika sonradır.
 
-## Yayımlanmamış: tek başına ESXi'de sunucu oluşturma
+## 0.11.0 (beta): tek başına ESXi'de sunucu oluşturma (2026-12-01)
 
 Bir migration vardır (`094_esxi_create`). Yeni `.env` değişkeni yoktur; web uygulamasına noVNC (MPL-2.0) eklendi.
 
@@ -17,6 +17,10 @@ Bir migration vardır (`094_esxi_create`). Yeni `.env` değişkeni yoktur; web u
   sipariş sayfasında görünür; istemiyorsanız konumu pasif yapın. Önce imaj indirin ve IP havuzu ekleyin.
 - **Uzlaştırma tek başına ESXi'yi de kapsar:** paneldeki sunucusu host'ta bulunmayan VM'ler "bulunamadı" olarak işaretlenir.
 - API'ye yalnızca ekleme yapıldı: `/api/admin/image-imports`, `capabilities.copy`.
+- **Kendinden imzalı sertifikada güncelleme bildiricisi artık kurulur** (LAN modu ya da aynı sunucudaki başka bir web
+  sunucusunun arkası): bildirici yalnızca panelin açık anahtarını kabul eder. LAN sertifikası yenilenirken anahtar korunur;
+  nginx gibi kendi web sunucunuzda anahtarı değiştirirseniz bildiriciyi yeniden kurun. Önceden oluşturulan sunucularda
+  izlemeyi kapatıp açın ve verilen komutu sunucuda çalıştırın.
 
 ## 0.10.0 (beta): sunucu türleri (VPS, VDS ve kendi türleriniz) (2026-12-01)
 
@@ -205,7 +209,7 @@ otomasyonundan çağıran ya da çıktısını okuyan işletmeci şunlara bakmal
 | `get.sh` seçtiği dili `install.sh`'e her zaman `--lang` ile geçirir; iletileri iki dillidir (uçbirim olmayan İngilizce çıktıda `OK    source at vX.Y.Z` satırı aynı kaldı); `install.sh`'in standart girdisi `/dev/null`'dır | `get.sh` çıktısını okuyanlar | — |
 | Paneldeki sürüm etiketi "Erken sürüm / Early build" yerine "Beta" yazar; paketlerin `package.json` sürümü `0.4.0` | — | — |
 
-**Sürüm numarası.** Yayımlanan sürümler `v0.1.0`, `v0.4.0`, `v0.5.0`, `v0.5.1`, `v0.6.0`, `v0.7.0`, `v0.8.0`, `v0.9.0` ve `v0.10.0`'dır. `0.1.1`-`0.3.0` numaraları yalnızca iç test
+**Sürüm numarası.** Yayımlanan sürümler `v0.1.0`, `v0.4.0`, `v0.5.0`, `v0.5.1`, `v0.6.0`, `v0.7.0`, `v0.8.0`, `v0.9.0`, `v0.10.0` ve `v0.11.0`'dır. `0.1.1`-`0.3.0` numaraları yalnızca iç test
 kurulumlarında kullanıldı ve yayımlanmadı; depoyu GitHub'dan alan bir kurulumda bu etiketler yoktur. `v0.1.0`'dan
 yükseltenler bu sayfanın **tamamını** okumalıdır: aşağıdaki bütün turlar bu sürümün içindedir.
 

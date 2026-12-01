@@ -213,6 +213,7 @@ test('a customer cannot open a live wall: the page refuses, nothing is drawn, th
   await customer.getByRole('button', { name: 'Create account' }).click();
   // Signed in as the new customer (the page then goes on to the start page; the walls are what is tried here).
   await expect.poll(async () => (await customer.request.get('/api/auth/me')).status()).toBe(200);
+  await customer.waitForURL((u) => u.pathname !== '/register');
   for (const scene of ['system', 'stats', 'energy']) {
     await customer.goto(`/wall/${scene}`);
     await expect(customer.locator('main [role=alert]')).toContainText('does not have permission for this action.');
