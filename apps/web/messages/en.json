@@ -4453,6 +4453,7 @@
         "acme": "Let's Encrypt",
         "staging": "Let's Encrypt (staging)",
         "custom": "My own certificate",
+        "lan": "Internal network only (self-signed)",
         "none": "No TLS / outer proxy"
       },
       "modeHelp": {

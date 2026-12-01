@@ -31,6 +31,9 @@
 # temporary file that is shown and kept when a step fails and removed otherwise.
 # The software is free and open source under the Apache License 2.0 (LICENSE in the repository).
 set -eu
+# The source is read by containers that are not root: a caller's umask 077 must not close it to them. The log and
+# the access token have their own modes.
+umask 022
 
 LOCALE_MSG=${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}; LOCALE_CTYPE=${LC_ALL:-${LC_CTYPE:-${LANG:-}}}
 REPO=${LVM_REPO:-https://github.com/syildirim689/lightning-vm.git}
@@ -88,6 +91,7 @@ Seçenekler
   --help, -h         bu metin
 "--" işaretinden sonrası scripts/install.sh betiğine gider; en sık kullanılanlar:
   --domain panel.example.com   kendi alan adınız ve HTTPS        --local          dışarıya açma
+  --lan                        yalnızca iç ağ: özel IP'de HTTPS (alan adı gerekmez)
   --admin-email siz@example.com                                  --setup-wizard   yöneticiyi tarayıcıda oluştur
   --no-monitoring              izleme bileşenlerini kurma        --no-schedule    yedek zamanlayıcısını kurma
 Tümü: sh scripts/install.sh help. Belgeler: https://lightningvm.app, https://github.com/syildirim689/lightning-vm
@@ -114,6 +118,7 @@ Options
   --help, -h         this text
 Everything after "--" goes to scripts/install.sh; the ones used most:
   --domain panel.example.com   your own name with HTTPS          --local          no public access
+  --lan                        internal network only: HTTPS on the private IP (no domain name)
   --admin-email you@example.com                                  --setup-wizard   create the admin in the browser
   --no-monitoring              no monitoring components          --no-schedule    no backup timer
 All of them: sh scripts/install.sh help. Docs: https://lightningvm.app, https://github.com/syildirim689/lightning-vm
@@ -152,6 +157,8 @@ say() {
   printf '  %s%s%s %s\n' "$s_c" "$s_m" "$C_0" "$(tx "$2" "$3")"
   if [ "$SPIN_PAUSED" = 1 ]; then SPIN_PAUSED=0; spin_start; fi
 }
+# Seconds since boot: a clock that is set during the installation changes no duration.
+now_s() { if read -r ns_up _ 2>/dev/null < /proc/uptime; then echo "${ns_up%%.*}"; else date +%s; fi; }
 fmt_dur() { if [ "$1" -ge 60 ]; then tx "$(($1 / 60)) dk $(($1 % 60)) sn" "$(($1 / 60))m $(($1 % 60))s"; else tx "$1 sn" "$1s"; fi; }
 # The spinner is the only child process: the commands run in this shell, so their exit codes are theirs. It
 # ends with this script whatever happens (idle, die, the EXIT handler; and it looks for this script every turn).
@@ -169,7 +176,7 @@ spin_start() {
       else
         case $((i % 4)) in 0) f='[|]' ;; 1) f='[/]' ;; 2) f='[-]' ;; *) f='[\]' ;; esac
       fi
-      printf '\r  %s%s%s %s %s%s%s\033[K' "$C_CYA" "$f" "$C_0" "$BUSY" "$C_DIM" "$(fmt_dur $(($(date +%s) - BUSY_T0)))" "$C_0"
+      printf '\r  %s%s%s %s %s%s%s\033[K' "$C_CYA" "$f" "$C_0" "$BUSY" "$C_DIM" "$(fmt_dur $(($(now_s) - BUSY_T0)))" "$C_0"
       sleep "$TICK" & s=$!
       wait "$s"; i=$((i + 1))
     done
@@ -185,7 +192,7 @@ spin_stop() {
 }
 # step "başlık" "title" "ne ve neden" "what and why": one of the three numbered steps begins.
 step() {
-  STEP_N=$((STEP_N + 1)); BUSY=$(tx "$1" "$2"); BUSY_T0=$(date +%s)
+  STEP_N=$((STEP_N + 1)); BUSY=$(tx "$1" "$2"); BUSY_T0=$(now_s)
   if [ "$UI_TTY" = 1 ]; then
     printf '\n%s[%s/3]%s %s%s%s\n' "$C_CYA" "$STEP_N" "$C_0" "$C_B" "$BUSY" "$C_0"
     printf '%s' "$C_DIM"; tx "$3" "$4" | fold -s -w 76 | sed 's/^/      /'; printf '%s' "$C_0"
@@ -199,7 +206,7 @@ step() {
 idle() {
   [ -n "$BUSY" ] || return 0
   spin_stop
-  id_d=$(fmt_dur $(($(date +%s) - BUSY_T0)))
+  id_d=$(fmt_dur $(($(now_s) - BUSY_T0)))
   if [ "$UI_TTY" = 1 ]; then
     if [ "$1" = ok ]; then printf '  %s%s%s %s %s(%s)%s\n' "$C_GRN" "$M_OK" "$C_0" "$(tx "$2" "$3")" "$C_DIM" "$id_d" "$C_0"
     else printf '  %s%s%s %s %s(%s)%s\n' "$C_RED" "$M_FAIL" "$C_0" "$BUSY" "$C_DIM" "$id_d" "$C_0"; fi

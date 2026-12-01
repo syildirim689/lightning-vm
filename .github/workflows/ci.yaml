@@ -139,6 +139,14 @@ jobs:
           # --local: no public name on the runner; --setup-wizard: the E2E suite creates the admin in the browser.
           sudo sh scripts/install.sh --local --setup-wizard
           sudo sh scripts/install.sh check
+          # Internal network mode on the runner's private address, over TLS without a server name, and back.
+          sudo sh scripts/install.sh lan
+          ip=$(sudo sed -n 's/^PANEL_SITE=//p' .env)
+          curl --fail -k "https://$ip/api/ready"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "http://$ip/login")" = 308
+          test -z "$(sudo ss -Htln | awk '$4 ~ /^(0\.0\.0\.0|\*|\[::\]):(80|443)$/')"
+          sudo sh scripts/install.sh check
+          sudo sh scripts/install.sh local-only
           sudo docker compose -f compose.yaml -f compose.simulator.yaml up -d --build --wait
           curl --fail --retry 10 --retry-delay 3 --retry-all-errors http://127.0.0.1:8080/api/ready
           curl --fail --retry 10 --retry-delay 3 --retry-all-errors http://127.0.0.1:8080/login

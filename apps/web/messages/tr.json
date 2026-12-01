@@ -4453,6 +4453,7 @@
         "acme": "Let's Encrypt",
         "staging": "Let's Encrypt (test)",
         "custom": "Kendi sertifikam",
+        "lan": "Yalnızca iç ağ (kendinden imzalı)",
         "none": "TLS yok / dış proxy"
       },
       "modeHelp": {

@@ -12,7 +12,7 @@ import { useApiQuery } from '../../../../lib/query';
 
 type Cert = { subject: string; issuer: string; names: string[]; validFrom: string; validTo: string; daysLeft: number; fingerprint: string; trusted?: boolean; staging?: boolean;
   chainLength?: number; keyType?: string; warnings?: string[] };
-type Current = { site: string | null; tlsMode: 'acme' | 'staging' | 'custom' | 'none'; agent: boolean; certificate: Cert | null; dns: { a: string[]; aaaa: string[] } | null };
+type Current = { site: string | null; tlsMode: 'acme' | 'staging' | 'custom' | 'lan' | 'none'; agent: boolean; certificate: Cert | null; dns: { a: string[]; aaaa: string[] } | null };
 type Check = { domain: string; a: string[]; aaaa: string[]; sameServer: boolean | null };
 type Agent = { agent: { pending: number; status: { id: string; action: string; state: 'running' | 'succeeded' | 'failed' | 'rejected'; code: string } | null; log: string[] } };
 
