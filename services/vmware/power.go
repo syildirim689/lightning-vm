@@ -22,6 +22,28 @@ type PowerHost struct {
 	CPUTotalMhz int64    `json:"cpuTotalMhz"`
 	CoreMhz     int64    `json:"coreMhz"` // one core, for a VM's CPU percentage
 	Connected   bool     `json:"connected"`
+	MemUsedMb   int64    `json:"memUsedMb"`
+	MemTotalMb  int64    `json:"memTotalMb"`
+}
+
+// PowerStore: a datastore's size now. The panel chooses where a new disk goes by it.
+type PowerStore struct {
+	MoRef            string `json:"moref"`
+	CapacityBytes    int64  `json:"capacityBytes"`
+	FreeBytes        int64  `json:"freeBytes"`
+	UncommittedBytes int64  `json:"uncommittedBytes"`
+	Accessible       bool   `json:"accessible"`
+	MaintenanceMode  string `json:"maintenanceMode"`
+}
+
+// PlacedVM: where a managed VM (running or not) is and what it takes there.
+type PlacedVM struct {
+	Name      string `json:"name"`
+	Host      string `json:"host"`
+	Datastore string `json:"datastore"` // the one its configuration is on; empty: unknown
+	Bytes     int64  `json:"bytes"`     // written, and what thin disks may still grow by
+	CPUMhz    int32  `json:"cpuMhz"`
+	MemoryMb  int32  `json:"memoryMb"` // host memory it consumes
 }
 
 type PowerVM struct {
@@ -43,6 +65,9 @@ type PowerReport struct {
 	Time  time.Time   `json:"time"`
 	Hosts []PowerHost `json:"hosts"`
 	VMs   []PowerVM   `json:"vms"`
+	// Both absent when they could not be read: the panel keeps what it knew.
+	Datastores []PowerStore `json:"datastores,omitempty"`
+	Placed     []PlacedVM   `json:"placed,omitempty"`
 }
 
 func powerReport(ctx context.Context, c *vim25.Client) (*PowerReport, error) {
@@ -59,6 +84,7 @@ func powerReport(ctx context.Context, c *vim25.Client) (*PowerReport, error) {
 		if hw := h.Summary.Hardware; hw != nil {
 			p.CPUTotalMhz = int64(hw.CpuMhz) * int64(hw.NumCpuCores)
 			p.CoreMhz = int64(hw.CpuMhz)
+			p.MemUsedMb, p.MemTotalMb = int64(h.Summary.QuickStats.OverallMemoryUsage), hw.MemorySize/(1024*1024)
 		}
 		index[h.Self.Value] = len(out.Hosts)
 		out.Hosts = append(out.Hosts, p)
@@ -66,10 +92,11 @@ func powerReport(ctx context.Context, c *vim25.Client) (*PowerReport, error) {
 			refs = append(refs, h.Self)
 		}
 	}
-	vms, err := retrieve[mo.VirtualMachine](ctx, c, "VirtualMachine", []string{"name", "runtime.host", "runtime.powerState", "summary.quickStats"})
+	vms, err := retrieve[mo.VirtualMachine](ctx, c, "VirtualMachine", []string{"name", "runtime.host", "runtime.powerState", "summary.quickStats", "summary.config.vmPathName", "summary.storage", "datastore"})
 	if err != nil {
 		return nil, err
 	}
+	placement(ctx, c, vms, out)
 	pm := performance.NewManager(c)
 	vmIndex := map[string]int{}
 	var vmRefs []types.ManagedObjectReference
@@ -106,6 +133,37 @@ func powerReport(ctx context.Context, c *vim25.Client) (*PowerReport, error) {
 		}
 	}
 	return out, nil
+}
+
+func placement(ctx context.Context, c *vim25.Client, vms []mo.VirtualMachine, out *PowerReport) {
+	stores, err := retrieve[mo.Datastore](ctx, c, "Datastore", []string{"summary"})
+	if err != nil {
+		return
+	}
+	names := map[string]string{}
+	for _, d := range stores {
+		s := d.Summary
+		names[d.Self.Value] = s.Name
+		out.Datastores = append(out.Datastores, PowerStore{MoRef: d.Self.Value, CapacityBytes: s.Capacity, FreeBytes: s.FreeSpace,
+			UncommittedBytes: s.Uncommitted, Accessible: s.Accessible, MaintenanceMode: s.MaintenanceMode})
+	}
+	for _, v := range vms {
+		if len(v.Name) <= len(managedPrefix) || v.Name[:len(managedPrefix)] != managedPrefix {
+			continue
+		}
+		p := PlacedVM{Name: v.Name, Host: ref(v.Runtime.Host), CPUMhz: v.Summary.QuickStats.OverallCpuUsage, MemoryMb: v.Summary.QuickStats.HostMemoryUsage}
+		// Names repeat across datacenters: only among the VM's own datastores.
+		home := datastoreName(v.Summary.Config.VmPathName)
+		for _, d := range v.Datastore {
+			if home != "" && names[d.Value] == home {
+				p.Datastore = d.Value
+			}
+		}
+		if s := v.Summary.Storage; s != nil {
+			p.Bytes = s.Committed + s.Uncommitted
+		}
+		out.Placed = append(out.Placed, p)
+	}
 }
 
 // vmTraffic fills each VM's recent network samples; without the counters the traffic stays empty (not an error).

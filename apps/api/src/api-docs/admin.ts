@@ -369,6 +369,8 @@ export default {
       { name: 'backups.maxPerServer', type: 'integer', text: { tr: 'Sunucu başına en çok yedek, 1-50. Varsayılan 7.', en: 'Most backups per server, 1-50. Default 7.' } },
       { name: 'deleteGraceHours', type: 'integer', text: { tr: 'Silinen sunucunun gerçekten silinmeden önce beklediği saat, 0-168; 0 hemen siler. Varsayılan 24.', en: 'Hours a deleted server waits before it is really deleted, 0-168; 0 deletes at once. Default 24.' } },
       { name: 'guestUpdates', type: 'boolean', text: { tr: 'Yeni Linux sunucular güncelleme bildiricisini ilk açılışta kendiliğinden kurar. Varsayılan true.', en: 'New Linux servers install the update reporter by themselves on first boot. Default true.' } },
+      { name: 'naming.pattern', type: 'string', text: { tr: 'Yeni sunucu adlarının kalıbı, örn. {brand}-{location}-vm-[a-z0-9]{6}. Boş: adı sipariş veren yazar.', en: 'Pattern for new server names, e.g. {brand}-{location}-vm-[a-z0-9]{6}. Empty: whoever orders types it.' } },
+      { name: 'naming.customerMayChoose', type: 'boolean', text: { tr: 'Müşteri adı değiştirebilir. Varsayılan true.', en: 'Customers may choose the name. Default true.' } },
     ],
     example: { customer: { console: true, iso: false }, traffic: { overLimit: 'throttle', throttleMbps: 20 }, backups: { maxPerServer: 10 }, deleteGraceHours: 48, guestUpdates: true },
     returns: { tr: 'Kaydedilen ayarların tamamı.', en: 'The full saved settings.' },

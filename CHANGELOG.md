@@ -14,6 +14,22 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
 
 ## [Unreleased]
 
+### Added
+
+- Disks of a location (Catalog → Pools): how full each datastore is, what is promised there, the room left for a new
+  disk and which servers are on it. Where a new disk goes is chosen by a rule (most room, best fit, in order); a datastore
+  can be closed for new servers or, on vCenter, emptied while its servers run.
+- Load balancing between the hosts and datastores of a location on vCenter: limits for CPU, memory and disk (90/90/80 %
+  by default); over them a server is moved without stopping it, or the move is only suggested. Off by default.
+- IP address history: which customer had which address, on which server, from when until when.
+- Names for new servers from a pattern, e.g. `{brand}-{location}-vm-[a-z0-9]{6}` (Settings → Servers).
+
+### Changed
+
+- How full VMware datastores are is measured every few minutes instead of only at a discovery, and a location's own disks
+  are not counted twice after a new discovery.
+- An order whose disk fits on no single datastore is refused (`DATASTORE_FULL`) instead of failing while it is built.
+
 ## [0.11.0] - 2026-12-01
 
 Tenth public release, still **beta**. Servers are made on a standalone ESXi without vCenter, the console works without

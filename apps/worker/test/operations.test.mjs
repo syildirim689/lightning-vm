@@ -352,7 +352,7 @@ test('every request about a server names the VM it expects; a copy names its sou
 
   const source = '77777777-7777-4777-8777-777777777777';
   const server = { vm_moref: null, pool_id: 'pool-1', datastore_morefs: ['ds-1'], compute_moref: 'c-1', template_moref: '100', clone_from_moref: '107', clone_from_server_id: source };
-  const inventory = [[/FROM vmware_datastores/, () => [{ moref: 'ds-1' }]], [/FROM vmware_compute/, () => [{ resource_pool: 'rp-1' }]], [/^SELECT 1 FROM servers WHERE id = \$1 AND owner_id/, () => [{}]]];
+  const inventory = [[/FROM pool_datastores/, () => [{ moref: 'ds-1' }]], [/FROM vmware_compute/, () => [{ resource_pool: 'rp-1' }]], [/^SELECT 1 FROM servers WHERE id = \$1 AND owner_id/, () => [{}]]];
   const answers = (path) => (path === '/v1/vm/clone' ? { vm: 'vm-9' } : vmOf('poweredOn', 'vm-9'));
   const copy = fakeDb({ op: { kind: 'create' }, server, routes: inventory });
   calls = fakeAdapter(answers);
@@ -381,7 +381,7 @@ test('what a clone did not do is kept on the operation and logged; a repeated at
   assert.deepEqual(warningCodes({ warnings: ['EXTRA_ADDRESSES_NOT_CONFIGURED', 'EXTRA_ADDRESSES_NOT_CONFIGURED', 'not a code', 7] }), ['EXTRA_ADDRESSES_NOT_CONFIGURED']);
   assert.deepEqual([warningCodes({}), warningCodes({ warnings: 'X' })], [[], []]);
   const db = fakeDb({ op: { kind: 'create' }, server: { vm_moref: null, datastore_morefs: ['ds-1'], compute_moref: 'c-1' },
-    routes: [[/FROM vmware_datastores/, () => [{ moref: 'ds-1' }]], [/FROM vmware_compute/, () => [{ resource_pool: 'rp-1' }]]] });
+    routes: [[/FROM pool_datastores/, () => [{ moref: 'ds-1' }]], [/FROM vmware_compute/, () => [{ resource_pool: 'rp-1' }]]] });
   fakeAdapter((path) => (path === '/v1/vm/clone' ? { task: 'UPID:x|105', existed: false, warnings: ['EXTRA_ADDRESSES_NOT_CONFIGURED'] } : path === '/v1/task' ? fail('TASK_FAILED', 'stopped here') : { vm: null }));
   const logged = [];
   for (let i = 0; i < 2; i++) await processOperation(db, { id: db.op.id, attemptsMade: 0, opts: { attempts: 6 } }, (level, event, fields) => logged.push([level, event, fields.warnings])).catch(() => {});
@@ -392,7 +392,7 @@ test('what a clone did not do is kept on the operation and logged; a repeated at
 test('a copy is built only from its source server as it is now: gone, handed over or on another VM, nothing is cloned', async () => {
   const source = '77777777-7777-4777-8777-777777777777';
   const server = { vm_moref: null, pool_id: 'pool-1', datastore_morefs: ['ds-1'], compute_moref: 'c-1', template_moref: 'tpl-1', clone_from_moref: '107', clone_from_server_id: source };
-  const inventory = [[/FROM vmware_datastores/, () => [{ moref: 'ds-1' }]], [/FROM vmware_compute/, () => [{ resource_pool: 'rp-1' }]]];
+  const inventory = [[/FROM pool_datastores/, () => [{ moref: 'ds-1' }]], [/FROM vmware_compute/, () => [{ resource_pool: 'rp-1' }]]];
   const answers = (path) => (path === '/v1/vm/clone' ? { vm: 'vm-9' } : vmOf('poweredOn', 'vm-9'));
   // The source row no longer matches (another owner, deleted, reinstalled onto another VM): the stand-in answers no row.
   const gone = fakeDb({ op: { kind: 'create' }, server, routes: inventory });
@@ -489,7 +489,7 @@ test('a disk_add cancelled while its task runs ends with the disk it made, not w
 test('only a dedicated server\'s clone and resize carry reserve and cpuReservationMhz; the CPU is vCPUs times the slowest host', async () => {
   const hosts = [/FROM vmware_hosts/, (p) => { assert.deepEqual(p, ['33333333-3333-4333-8333-333333333333', 'c-1']); return [{ mhz: 2400 }]; }];
   const server = { vm_moref: null, vcpu: 3, memory_mb: 4096, disk_gb: 40, pool_id: 'pool-1', datastore_morefs: ['ds-1'], compute_moref: 'c-1', template_moref: '100' };
-  const inventory = [[/FROM vmware_datastores/, () => [{ moref: 'ds-1' }]], [/FROM vmware_compute/, () => [{ resource_pool: 'rp-1' }]], hosts];
+  const inventory = [[/FROM pool_datastores/, () => [{ moref: 'ds-1' }]], [/FROM vmware_compute/, () => [{ resource_pool: 'rp-1' }]], hosts];
   const answers = (path) => (path === '/v1/vm/clone' ? { vm: 'vm-9' } : path === '/v1/vm/resize' ? { task: '' } : path === '/v1/vm/details' ? { cpu: { reservationMhz: 1e9 }, memory: { reservationMb: 1e9 } } : vmOf('poweredOn', 'vm-9'));
   for (const dedicated of [false, true]) {
     const create = fakeDb({ op: { kind: 'create' }, server: { ...server, dedicated }, routes: inventory });
@@ -517,7 +517,7 @@ test('only a dedicated server\'s clone and resize carry reserve and cpuReservati
 
 test('a dedicated server on VMware without a known host CPU speed is not made without its reservation', async () => {
   const server = { vm_moref: null, pool_id: 'pool-1', datastore_morefs: ['ds-1'], compute_moref: 'c-1', template_moref: '100', dedicated: true };
-  const inventory = [[/FROM vmware_datastores/, () => [{ moref: 'ds-1' }]], [/FROM vmware_compute/, () => [{ resource_pool: 'rp-1' }]], [/FROM vmware_hosts/, () => [{ mhz: null }]]];
+  const inventory = [[/FROM pool_datastores/, () => [{ moref: 'ds-1' }]], [/FROM vmware_compute/, () => [{ resource_pool: 'rp-1' }]], [/FROM vmware_hosts/, () => [{ mhz: null }]]];
   const create = fakeDb({ op: { kind: 'create' }, server, routes: inventory });
   const calls = fakeAdapter((path) => (path === '/v1/vm/clone' ? { vm: 'vm-9' } : vmOf('poweredOn', 'vm-9')));
   const e = await attempt(processOperation, create);
@@ -551,7 +551,7 @@ function reserving({ held = false, lose = 0 } = {}) {
   return { st, answer };
 }
 const dedicatedServer = { vm_moref: null, vcpu: 4, memory_mb: 4096, disk_gb: 40, dedicated: true, pool_id: 'pool-1', datastore_morefs: ['ds-1'], compute_moref: 'c-1', template_moref: '100' };
-const hostRoutes = [[/FROM vmware_datastores/, () => [{ moref: 'ds-1' }]], [/FROM vmware_compute/, () => [{ resource_pool: 'rp-1' }]], [/FROM vmware_hosts/, () => [{ mhz: 2400 }]]];
+const hostRoutes = [[/FROM pool_datastores/, () => [{ moref: 'ds-1' }]], [/FROM vmware_compute/, () => [{ resource_pool: 'rp-1' }]], [/FROM vmware_hosts/, () => [{ mhz: 2400 }]]];
 
 test('a dedicated server on vCenter is read back after the clone: present at once, repaired once, or never powered on', async () => {
   // Present: one read, no repair.
@@ -734,7 +734,7 @@ test('after a snapshot revert or a backup restore the reservation is read back o
 });
 
 test('a reinstall of a dedicated server that cannot compute its reservation destroys nothing', async () => {
-  const noSpeed = [[/FROM vmware_datastores/, () => [{ moref: 'ds-1' }]], [/FROM vmware_compute/, () => [{ resource_pool: 'rp-1' }]], [/FROM vmware_hosts/, () => [{ mhz: null }]]];
+  const noSpeed = [[/FROM pool_datastores/, () => [{ moref: 'ds-1' }]], [/FROM vmware_compute/, () => [{ resource_pool: 'rp-1' }]], [/FROM vmware_hosts/, () => [{ mhz: null }]]];
   const db = fakeDb({ op: { kind: 'reinstall', params: { imageId: 'img' } }, server: { ...dedicatedServer, vm_moref: 'vm-1' }, routes: noSpeed });
   const calls = fakeAdapter((path) => (path === '/v1/vm/find' ? vmOf('poweredOn') : {}));
   assert.equal((await attempt(processOperation, db)).message, 'INVENTORY_STALE');
@@ -765,7 +765,7 @@ test('a server that is not dedicated asks vCenter to clear the reservation of a 
 
 const esxiBuild = (over = {}) => ({ op: { kind: 'create', params: {}, ...over }, conn: connection({ kind: 'esxi', compat: { customization: 'guestinfo' } }),
   server: { vm_moref: null, template_moref: '7', datastore_morefs: ['ds-1', 'ds-2'], image_family: 'linux', vcpu: 1, memory_mb: 1024, disk_gb: 20 },
-  routes: [[/^SELECT moref FROM vmware_datastores/, () => [{ moref: 'ds-2' }]], [/^SELECT resource_pool FROM vmware_compute/, () => [{ resource_pool: 'ha-root-pool' }]]] });
+  routes: [[/^SELECT moref FROM pool_datastores/, () => [{ moref: 'ds-2' }]], [/^SELECT resource_pool FROM vmware_compute/, () => [{ resource_pool: 'ha-root-pool' }]]] });
 test('a standalone ESXi is asked twice: the disk copy is waited for, then the VM is made on the same datastore', async () => {
   const db = fakeDb(esxiBuild());
   let vm = null;
@@ -808,7 +808,7 @@ test('a build notes its steps and the task percentage; a write of them that fail
     const steps = [], progress = [];
     const note = (list) => (p) => { if (broken) throw new Error('params write refused'); list.push(p[1]); };
     const db = fakeDb({ op: { kind: 'create' }, server: { vm_moref: null, datastore_morefs: ['ds-1'], compute_moref: 'c-1', firewall_version: 0, firewall_applied_version: 0 },
-      routes: [[/FROM vmware_datastores/, () => [{ moref: 'ds-1' }]], [/FROM vmware_compute/, () => [{ resource_pool: 'rp-1' }]],
+      routes: [[/FROM pool_datastores/, () => [{ moref: 'ds-1' }]], [/FROM vmware_compute/, () => [{ resource_pool: 'rp-1' }]],
         [/^UPDATE operations SET params = \(params - 'progress'\)/, note(steps)],
         [/^UPDATE operations SET params = params \|\| jsonb_build_object\('progress'/, note(progress)]] });
     const polls = [{ progress: 5 }, { progress: 5 }, {}, { progress: 'x' }, { progress: 41.9 }, { progress: 400 }];

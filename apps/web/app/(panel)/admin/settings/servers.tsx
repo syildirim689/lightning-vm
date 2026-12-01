@@ -6,18 +6,19 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import { I } from '../../../../components/icon';
-import { FormActions, FormSection, Notice, NumberInput, SelectInput, SwitchInput, Loading } from '../../../../components/ui';
+import { FormActions, FormSection, Notice, NumberInput, SelectInput, SwitchInput, TextInput, Loading } from '../../../../components/ui';
 import { apiFetch, useErrorText } from '../../../../lib/api';
 import { useApiQuery } from '../../../../lib/query';
 import { keepEdits } from '../../../../lib/latest';
 
 type Doc = { customer: { power: boolean; console: boolean; iso: boolean; rootPassword: boolean; delete: boolean; snapshots: boolean; resize: boolean; reinstall: boolean; backups: boolean };
   backups?: { maxPerServer: number }; hardware: { cpuHotAdd: boolean; memoryHotAdd: boolean; nestedHv: boolean };
-  traffic?: { overLimit: 'notify' | 'throttle'; throttleMbps: number }; deleteGraceHours?: number; guestUpdates?: boolean };
+  traffic?: { overLimit: 'notify' | 'throttle'; throttleMbps: number }; deleteGraceHours?: number; guestUpdates?: boolean; naming?: { pattern: string; customerMayChoose: boolean } };
 
 export default function ServerSettings({ readOnly }: { readOnly: boolean }) {
   const t = useTranslations('Settings.servers');
-  const { error } = useErrorText();
+  const { error, field } = useErrorText();
+  const [fields, setFields] = useState<Record<string, string>>({});
   const client = useQueryClient();
   const q = useApiQuery<Doc>(['settings', 'servers'], '/admin/settings/servers').data;
   const [v, setV] = useState<Doc | null>(null);
@@ -25,11 +26,11 @@ export default function ServerSettings({ readOnly }: { readOnly: boolean }) {
   useEffect(() => { if (q && !v) setV(q); }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!v) return <Loading of={['settings', 'servers']}/>;
   async function save() {
-    setBusy(true);
+    setBusy(true); setFields({});
     // The saved document goes back into the cache: a later visit to this tab starts from it, not from the old one.
     const sent = v;
     try { const r = await apiFetch<Doc>('/admin/settings/servers', { method: 'PUT', body: sent }); client.setQueryData(['settings', 'servers'], r); setV(keepEdits(sent, r)); toast.success(t('saved')); }
-    catch (e) { toast.danger(error(e)); } finally { setBusy(false); }
+    catch (e) { setFields((e as { fields?: Record<string, string> }).fields ?? {}); toast.danger(error(e)); } finally { setBusy(false); }
   }
   const icons = { power: 'power', console: 'square-terminal', iso: 'disc-3', rootPassword: 'key-round', delete: 'trash-2', snapshots: 'camera', resize: 'gauge', reinstall: 'refresh-cw', backups: 'archive' } as const;
   return <Card><Card.Content className="flex flex-col">
@@ -45,6 +46,14 @@ export default function ServerSettings({ readOnly }: { readOnly: boolean }) {
         </div>)}
       </div>
       <p className="text-xs text-muted">{t('rolesNote')}</p>
+    </FormSection>
+    <FormSection title={t('naming.title')} description={t('naming.help')} icon={<I name="tag" size={16}/>}>
+      <TextInput label={t('naming.pattern')} help={t('naming.patternHelp', { six: '[a-z0-9]{6}', four: '\\d{4}', vars: '{brand} {location} {image} {year}', example: '{brand}-{location}-vm-[a-z0-9]{6}' })} value={v.naming?.pattern ?? ''} isDisabled={readOnly} maxLength={120} spellCheck={false} placeholder="{brand}-{location}-vm-[a-z0-9]{6}"
+        onChange={(x) => setV({ ...v, naming: { customerMayChoose: true, ...v.naming, pattern: x } })} error={field(fields['naming.pattern'])}/>
+      <div className="flex items-start justify-between gap-3 rounded-xl border border-border p-3">
+        <div><p className="text-sm font-medium">{t('naming.choose')}</p><p className="text-xs text-muted">{t('naming.chooseHelp')}</p></div>
+        <SwitchInput label={<span className="sr-only">{t('naming.choose')}</span>} isSelected={v.naming?.customerMayChoose !== false} isDisabled={readOnly || !v.naming?.pattern} onChange={(x) => setV({ ...v, naming: { pattern: '', ...v.naming, customerMayChoose: x } })}/>
+      </div>
     </FormSection>
     <FormSection title={t('backupsTitle')} description={t('backupsHelp')} icon={<I name="archive" size={16}/>}>
       <NumberInput className="max-w-xs" label={t('maxBackups')} value={v.backups?.maxPerServer ?? 7} minValue={1} maxValue={50} isDisabled={readOnly} onChange={(x) => setV({ ...v, backups: { maxPerServer: x ?? 7 } })}/>

@@ -56,6 +56,9 @@
     "workerStale": "May be stuck (last signal {time})"
   },
   "errors": {
+    "DATASTORE_FULL": "No datastore in this location has room for a disk of this size.",
+    "NAME_FIXED": "Server names are given from a pattern here and cannot be changed.",
+    "NAME_NOT_MADE": "No free server name could be made from the pattern; tell the administrator.",
     "UNTRANSLATED": "The panel refused this ({code}). Try again; if it keeps happening, send support this code and the time.",
     "SERVER_STATUS": "The panel's server failed to answer properly (HTTP {status}). It may be restarting or updating: try again in a minute.",
     "CLIENT_STATUS": "The request was refused (HTTP {status}). Reload the page and try again; if it keeps happening, tell support.",
@@ -574,6 +577,8 @@
     "registrationClosedHelp": "New accounts are created by an administrator. If you already have one, sign in."
   },
   "fieldErrors": {
+    "NAME_PATTERN_INVALID": "Not a valid pattern: lower-case letters, digits, hyphens, classes such as [a-z0-9] and the known variables; a name has at most 63 characters.",
+    "NAME_PATTERN_NARROW": "The pattern makes too few different names (at least 10,000 are needed); make the random part longer.",
     "ACCOUNTS_NOT_COVERED": "Accounts that sign in through this server hold permissions you do not have. An administrator has to save this.",
     "INVALID_EMAIL": "Enter a valid email address.",
     "PASSWORD_TOO_SHORT": "Password must be at least 12 characters.",
@@ -1353,6 +1358,7 @@
     }
   },
   "Order": {
+    "nameAuto": "The name is given from the pattern when you order.",
     "remembered": {
       "title": "Filled in from your last server, {name}",
       "body": "Taken over where still offered: {what}. Change anything below; nothing is ordered until you confirm.",
@@ -1558,6 +1564,95 @@
     }
   },
   "Catalog": {
+    "storage": {
+      "title": "Disks and load balancing",
+      "saved": "Saved",
+      "policy": "Where a new disk goes",
+      "policies": {
+        "most_free": "Where there is most room",
+        "best_fit": "Best fit (the tightest place it fits)",
+        "in_order": "Fill in order"
+      },
+      "policyHelp": {
+        "most_free": "Of the datastores the disk fits on, the one with the most room.",
+        "best_fit": "The tightest place the disk fits; the wide ones are left for big disks.",
+        "in_order": "The first datastore until it is full, then the next."
+      },
+      "datastores": "Datastores",
+      "datastore": "Datastore",
+      "used": "Used",
+      "room": "Room for a new disk",
+      "servers": "Servers",
+      "takesNew": "Takes new servers",
+      "takesNewOf": "{name} takes new servers",
+      "actions": "Actions",
+      "notAccessible": "Not accessible",
+      "maintenance": "Maintenance",
+      "freeOf": "{free} free of {total}",
+      "promised": "{n} promised",
+      "up": "Move {name} up",
+      "evacuate": "Empty",
+      "evacuateTitle": "Empty {name}?",
+      "evacuateBody": "Its panel servers move, running, to the other datastores of the location. This datastore takes no new servers; you can turn that on again later.",
+      "evacuated": "{started} moves started, {skipped} skipped",
+      "cancel": "Cancel",
+      "roomNote": "The room is what is left after the reserve, the overcommit ratio and what thin disks may still grow by. A disk is not split: it must fit on one datastore. A datastore over the disk limit is chosen last.",
+      "stale": "The figures were not measured for 30 minutes; the last known ones are shown. Discover the connection again.",
+      "balance": "Load balancing",
+      "cannotMove": "This platform cannot move a running server to another host: standalone ESXi hosts cannot hand servers to each other, that takes vCenter. Where a new disk goes is still chosen automatically.",
+      "mode": "When a limit is exceeded",
+      "modes": {
+        "off": "Do nothing",
+        "suggest": "Suggest only",
+        "auto": "Move by itself"
+      },
+      "modeHelp": {
+        "off": "Servers stay where they are.",
+        "suggest": "A fitting move is suggested below; you start it.",
+        "auto": "The server is moved without stopping it; one move at a time in the location."
+      },
+      "cpuPct": "CPU limit (%)",
+      "memoryPct": "Memory limit (%)",
+      "storagePct": "Disk limit (%)",
+      "minutes": "CPU/memory over it for (min)",
+      "drsNote": "The target must stay at least 10 points below the limits after the move. If vCenter DRS is on in the cluster, leave CPU and memory to it and choose “Suggest only” here.",
+      "saveBalance": "Save balancing",
+      "hosts": "Host loads",
+      "host": "Host",
+      "moves": "Latest moves",
+      "when": "When",
+      "server": "Server",
+      "fromTo": "From → to",
+      "outcome": "Outcome",
+      "reasons": {
+        "cpu": "CPU",
+        "memory": "memory",
+        "storage": "disk"
+      },
+      "outcomes": {
+        "failed": "Failed",
+        "suggested": "Suggested",
+        "done": "Moved",
+        "started": "Moving"
+      },
+      "move": "Move",
+      "moving": "The move has started"
+    },
+    "iph": {
+      "title": "IP address history",
+      "help": "Which customer had which address, on which server, from when until when. Ended entries are kept for two years.",
+      "search": "Search address, server or e-mail",
+      "export": "Download CSV",
+      "none": "No entries",
+      "server": "Server",
+      "owner": "Customer",
+      "from": "From",
+      "until": "Until",
+      "span": "For",
+      "current": "In use",
+      "hours": "{n} h",
+      "days": "{n, plural, one {# day} other {# days}}"
+    },
     "eyebrow": "ADMIN · CATALOG",
     "title": "Resource pools and catalog",
     "intro": "Open existing VMware capacity for sale or use; manage packages, rules, images, IP pools and quotas.",
@@ -4573,6 +4668,14 @@
       "log": "Agent log"
     },
     "servers": {
+      "naming": {
+        "title": "Server names",
+        "help": "The pattern for the names of new servers. Empty: whoever orders types the name.",
+        "pattern": "Name pattern",
+        "patternHelp": "Written like a regular expression: {six} is six random letters or digits, {four} four digits. Variables: {vars}. Example: {example}",
+        "choose": "Customers may choose the name",
+        "chooseHelp": "When off, a customer’s server is always named from the pattern and cannot be renamed; staff can."
+      },
       "customer": "What customers may do",
       "customerHelp": "Actions turned off disappear from the customer's server page and the API refuses them too. Staff always may.",
       "actions": {
@@ -8299,6 +8402,7 @@
     "sshKeyPaste": "Paste a key…"
   },
   "Placement": {
+    "onDatastore": "Disk: {name} ({size})",
     "title": "Placement",
     "help": "Staff only: move the server to another host or datastore while it keeps running (vMotion). Placement is from the last inventory refresh.",
     "host": "Host",

@@ -4,8 +4,8 @@
 import { parseAsString, useQueryState } from 'nuqs';
 import { Button, Modal, toast } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useFormatter, useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useFormatter, useNow, useTranslations } from 'next-intl';
+import { useEffect, useState } from 'react';
 import { I } from '../../../../components/icon';
 import { ConfirmButton, DataTable, FieldGroup, FormActions, Mono, NumberInput, SelectInput, StatusChip, TextInput } from '../../../../components/ui';
 import { downloadCsv } from '../../../../lib/csv';
@@ -126,5 +126,33 @@ export function IpAddresses({ ipPools }: { ipPools: IpPoolRow[] }) {
           : a.since ? format.dateTime(new Date(a.since), { dateStyle: 'medium' }) : '–',
         a.state === 'quarantine' ? <ConfirmButton key="r" size="sm" variant="secondary" icon={<I name="unlock" size={14}/>} label={t('release')} title={t('releaseTitle', { address: a.address })}
           body={t('releaseBody')} confirmLabel={t('release')} cancelLabel={t('cancel')} onConfirm={() => release(a.address)}/> : null]}/>
+  </section>;
+}
+
+// Who had an address, on which server and for how long; entries that still run come first.
+type Entry = { id: string; address: string; kind: 'primary' | 'extra' | 'ipv6' | null; serverId: string | null; serverName: string | null; owner: string | null; assignedAt: string; releasedAt: string | null; serverExists: boolean };
+export function IpHistory() {
+  const t = useTranslations('Catalog.iph');
+  const format = useFormatter();
+  const now = useNow({ updateInterval: 60_000 });
+  const [search, setSearch] = useState('');
+  const [asked, setAsked] = useState('');
+  useEffect(() => { const x = setTimeout(() => setAsked(search.trim()), 300); return () => clearTimeout(x); }, [search]);
+  const rows = useApiQuery<{ history: Entry[] }>(['catalog', 'ip-history', asked], `/admin/ip-history${asked ? `?q=${encodeURIComponent(asked)}` : ''}`).data?.history ?? [];
+  const at = (v: string) => format.dateTime(new Date(v), { dateStyle: 'medium', timeStyle: 'short' });
+  const span = (e: Entry) => { const h = Math.max(0, Math.floor(((e.releasedAt ? Date.parse(e.releasedAt) : now.getTime()) - Date.parse(e.assignedAt)) / 3600_000)); return h < 48 ? t('hours', { n: h }) : t('days', { n: Math.floor(h / 24) }); };
+  return <section className="flex flex-col gap-3">
+    <h3 className="font-semibold">{t('title')}</h3>
+    <p className="text-sm text-muted">{t('help')}</p>
+    <div className="flex flex-wrap items-end gap-3">
+      <TextInput transient className="min-w-52 flex-1" label={t('search')} value={search} onChange={setSearch} placeholder="203.0.113.10, web-1, name@example.com"/>
+      {rows.length > 0 && <Button variant="ghost" className="min-h-10" onPress={() => downloadCsv('ip-history', ['address', 'kind', 'server', 'owner', 'from', 'until'],
+        rows.map((e) => [e.address, e.kind ?? '', e.serverName ?? '', e.owner ?? '', e.assignedAt, e.releasedAt ?? '']))}><I name="download" size={15}/>{t('export')}</Button>}
+    </div>
+    <DataTable label={t('title')} rows={rows} rowKey={(e) => e.id} empty={t('none')} minWidth={820}
+      sortBy={{ ip: (e) => e.address, server: (e) => e.serverName, owner: (e) => e.owner, from: (e) => Date.parse(e.assignedAt), until: (e) => (e.releasedAt ? Date.parse(e.releasedAt) : null) }}
+      columns={[{ id: 'ip', label: 'IP' }, { id: 'server', label: t('server') }, { id: 'owner', label: t('owner') }, { id: 'from', label: t('from') }, { id: 'until', label: t('until') }, { id: 'span', label: t('span') }]}
+      cells={(e) => [<Mono key="ip">{e.address}</Mono>, e.serverExists ? <a key="s" className="font-medium hover:underline" href={`/servers/${e.serverId}`}>{e.serverName}</a> : e.serverName ?? '–', e.owner ?? '–', at(e.assignedAt),
+        e.releasedAt ? at(e.releasedAt) : <StatusChip key="u" tone="success">{t('current')}</StatusChip>, span(e)]}/>
   </section>;
 }

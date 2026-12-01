@@ -4,6 +4,7 @@
 import { adapter, connectionTarget } from './operations.mjs';
 import { checkCpu } from './abuse.mjs';
 import { countTraffic } from './traffic.mjs';
+import { savePlacement } from './placement.mjs';
 
 export const defaultProfile = { idle: 120, max: 400 };
 
@@ -36,6 +37,7 @@ export async function samplePower(db, log, notify = async () => {}) {
     catch (e) { log('warn', 'power_sample_failed', { connection: c.id, code: e.code }); continue; }
     // Network traffic of every running server on this connection (its own failure never stops the energy sample).
     await countTraffic(db, report.vms ?? [], notify, log).catch((e) => log('warn', 'traffic_failed', { connection: c.id, error: String(e.message).slice(0, 200) }));
+    await savePlacement(db, c.id, report).catch((e) => log('warn', 'placement_failed', { connection: c.id, error: String(e.message).slice(0, 200) }));
     for (const h of report.hosts.filter((x) => x.connected)) {
       // CPU not measured: the estimate is the profile's idle watts (a floor, marked "estimated") and no utilisation is stored.
       const hostCpu = cpuOf(c.kind, h.cpuUsedMhz);

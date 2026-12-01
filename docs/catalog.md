@@ -34,6 +34,20 @@ Bu öğelerin hepsi bağlantının keşfedilmiş envanterinde bulunmalıdır (`N
 Mevcut VM'ler platform dışında oluşturulmuş olsa da kapasite tüketir; bu yüzden "kalan satılabilir"
 hesabından düşülür. Bu temkinli bir varsayımdır.
 
+### Diskler ve yük dengeleme
+Havuz kartındaki **Diskler ve yük dengeleme** bölümü her datastore'un doluluğunu, ince disklere söz verilmiş miktarı, yeni
+diske kalan yeri ve üzerindeki sunucuları gösterir (VMware'de birkaç dakikada bir ölçülür).
+
+- **Yeni diskin yeri:** en çok boş yeri olan (varsayılan), boyuta en uygun (sığan en dar yer) ya da sırayla. Erişilemeyen,
+  bakımdaki ve yeni sunucuya kapatılmış datastore seçilmez; disk sınırını aşan en son seçilir. Aynı anda kurulan sunucuların
+  diskleri de hesaba katılır. Bir disk bölünmez.
+- **Boşalt** (vCenter): datastore'daki panel sunucuları çalışırken diğerlerine taşınır.
+- **Yük dengeleme** (vCenter; varsayılan kapalı): host CPU veya RAM sınırını seçilen süre boyunca aşarsa ya da datastore disk
+  sınırını aşarsa bir sunucu taşınır veya taşıma önerilir. Hedef host taşımadan sonra sınırların en az 10 puan altında
+  kalmalıdır; konumda aynı anda tek taşıma olur; taşınan sunucu iki saat (diski bir gün) yeniden taşınmaz. Kilitli, meşgul
+  veya borçtan durdurulmuş sunucu taşınmaz. DRS açık kümede CPU/RAM'i DRS'e bırakın.
+- **Tek başına ESXi'ler** çalışan sunucuyu birbirine aktaramaz; orada yalnız yeni diskin yeri seçilir.
+
 ## Özel kaynaklı sunucu kuralları
 Her havuz için en fazla bir kural tanımlanır. Kural şunları belirler:
 - vCPU, RAM ve disk için en az / en çok değerler ve artış adımları;

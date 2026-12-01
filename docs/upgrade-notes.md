@@ -5,6 +5,16 @@ madde neyin değiştiğini ve işletmecinin yapması gereken bir şey varsa onu 
 davranışı değiştirmeyen işler burada yoktur. Tahsilat çalıştırması API içinde beş dakikada bir çalışır; yani "ilk
 çalıştırma" yükseltmeden birkaç dakika sonradır.
 
+## Yayımlanmamış: disk yönetimi, yük dengeleme, IP geçmişi, ad kalıbı
+
+Bir migration vardır (`095_storage_balance_ip_history`). Yeni ayar zorunlu değildir; dengeleme ve ad kalıbı kapalı gelir.
+
+- **Datastore dolulukları artık birkaç dakikada bir ölçülür** (VMware); önceden yalnız keşifte okunurdu. Konumun satılabilir
+  depolaması bu yüzden güncellemeden sonra değişebilir.
+- **Diski hiçbir datastore'a bütünüyle sığmayan sipariş reddedilir** (`409 DATASTORE_FULL`).
+- **IP geçmişi** güncellemeden itibaren tutulur; o an kullanılan adresler başlangıç tarihleriyle eklenir. Biten kayıtlar
+  iki yıl sonra silinir (müşteri verisidir; aydınlatma metninizde belirtin).
+
 ## 0.11.0 (beta): tek başına ESXi'de sunucu oluşturma (2026-12-01)
 
 Bir migration vardır (`094_esxi_create`). Yeni `.env` değişkeni yoktur; web uygulamasına noVNC (MPL-2.0) eklendi.

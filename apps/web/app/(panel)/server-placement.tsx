@@ -10,7 +10,7 @@ import { apiFetch, type ApiError, useErrorText } from '../../lib/api';
 import { useApiQuery } from '../../lib/query';
 
 type Placement = { host: string | null; hosts: { moref: string; name: string; inMaintenance: boolean | null; state: string | null; servers: number }[];
-  datastores: { moref: string; name: string; freeBytes: number; accessible: boolean }[] };
+  datastore?: string | null; bytes?: number | null; datastores: { moref: string; name: string; freeBytes: number; accessible: boolean }[] };
 
 export function ServerPlacement({ id, busy }: { id: string; busy: boolean }) {
   const t = useTranslations('Placement');
@@ -32,7 +32,9 @@ export function ServerPlacement({ id, busy }: { id: string; busy: boolean }) {
     } catch (e) { setFields((e as ApiError).fields ?? {}); toast.danger(error(e)); } finally { setSending(false); }
   }
   const gb = (b: number) => `${format.number(b / 1024 ** 3, { maximumFractionDigits: 0 })} GB`;
+  const on = q.data.datastores.find((d) => d.moref === q.data!.datastore);
   return <Section title={t('title')} description={t('help')}>
+    {on && <p className="mb-3 text-sm text-muted">{t('onDatastore', { name: on.name, size: gb(q.data.bytes ?? 0) })}</p>}
     <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
       <SelectInput label={t('host')} value={host} onChange={setHost} error={field(fields.hostMoref)}
         options={[{ id: '', label: t('keep') }, ...q.data.hosts.map((h) => ({ id: h.moref, label: h.name, isDisabled: h.moref === q.data!.host || !!h.inMaintenance || h.state !== 'connected',

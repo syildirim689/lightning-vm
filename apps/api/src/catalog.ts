@@ -2,10 +2,11 @@ import { Body, Controller, Delete, Get, HttpCode, HttpException, Param, ParseUUI
 import type { PoolClient } from 'pg';
 import { isIP } from 'node:net';
 import { pool } from './db';
+import { nameFor } from './naming-names';
 import { apiError } from './errors';
 import { audit, SessionGuard, type AuthedRequest, TokenOpen } from './auth';
 import { Can, PermissionGuard } from './rbac';
-import { ensureRoles, limitsOf } from './permissions';
+import { can, ensureRoles, limitsOf } from './permissions';
 import { budgetState } from './budget';
 import { checkCoupon } from './coupons';
 import { capabilitiesOf, checkCustom, costOf, exceededQuota, fits, guaranteeOf, poolCapacity, type Capabilities, type Guarantee, type Limits, type Ratios, type Shape } from './capacity';
@@ -136,7 +137,10 @@ export async function capacityOf(p: Record<string, unknown>, db: Db = pool, notG
   const settings = { ...ratiosOf(p), storage_overcommit: Number(p.storage_overcommit),
     reserve_cpu_pct: Number(p.reserve_cpu_pct), reserve_memory_pct: Number(p.reserve_memory_pct), reserve_storage_pct: Number(p.reserve_storage_pct) };
   const { reserved, dedicated } = await reservedFor(String(p.id), settings, db, notGrowing);
-  return poolCapacity(settings, hosts.rows, datastores.rows, vms.rows, reserved, dedicated);
+  // This location's own disks are in `reserved` already: what the datastores show of them is not counted a second time.
+  const { rows: [own] } = await db.query(`SELECT COALESCE(sum(LEAST(sp.bytes, s.disk_gb * 1073741824::bigint)), 0)::float8 AS bytes FROM server_placement sp JOIN servers s ON s.id = sp.server_id
+    WHERE s.pool_id = $1 AND s.state <> 'deleted' AND sp.measured_at IS NOT NULL AND sp.datastore_moref = ANY($2)`, [p.id, p.datastore_morefs]);
+  return poolCapacity(settings, hosts.rows, datastores.rows, vms.rows, reserved, dedicated, own.bytes);
 }
 
 // ---- Server types (server-types.ts) ----
@@ -833,8 +837,13 @@ export class CatalogController {
     const packages2 = packages.rows.map(({ dedicated, ...p }) => ({ ...p, poolIds: dedicated ? p.poolIds.filter((id: string) => guarantees.get(id)) : p.poolIds }));
     const pools2 = (only ? pools.rows.filter((p) => only.includes(p.locationId)) : pools.rows).map(({ platform, dedicated, ...p }) => ({ ...p, guarantee: guarantees.get(p.id) ?? null,
       custom: dedicated && !guarantees.get(p.id) ? null : p.custom, capabilities: capabilitiesOf(platform?.kind ?? '', platform?.operations) }));
-    return { types: types.rows, showTypes: showOnOrder, packages: packages2, pools: pools2, images: images.rows, applications: applications.rows, locations: only ? locations.rows.filter((l) => only.includes(l.id)) : locations.rows };
+    const { naming } = await getSettings('servers');
+    return { naming: { auto: !!naming?.pattern, fixed: !!naming?.pattern && !naming.customerMayChoose && !can(req.user.permissions, 'servers.manage_all') }, types: types.rows, showTypes: showOnOrder, packages: packages2, pools: pools2, images: images.rows, applications: applications.rows, locations: only ? locations.rows.filter((l) => only.includes(l.id)) : locations.rows };
   }
+
+  // A free name for a new server here from the admin's pattern; null without one.
+  @Get('catalog/server-name')
+  async serverName(@Query('poolId') poolId?: string, @Query('imageId') imageId?: string) { return { name: await nameFor(poolId, imageId) }; }
 
   // For the order page: which packages of a location can be ordered right now by this user, and if not, why
   // (no capacity there, over the user's quota). The API checks again on create.

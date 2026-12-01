@@ -25,6 +25,11 @@ Silinen bir sunucunun IP'si spam listelerinde ya da müşterilerin önbellekleri
 olabilir. Karantina süresi IP havuzu başına ayarlanır (0 = kapalı, en fazla 8760 saat). Yönetici bir adresi
 **Adresler** listesinden erken serbest bırakabilir. Karantinadaki adresler kapasite uyarılarında dolu sayılır.
 
+## Kullanım geçmişi
+Katalog → IP sekmesindeki **IP kullanım geçmişi**, hangi adresin hangi müşteride ve sunucuda, ne zamandan ne zamana kadar
+olduğunu gösterir (adres, sunucu ya da e-posta ile aranır, CSV indirilir). Kayıtları veritabanı tetikleyicisi yazar; devir
+yeni bir kayıt açar. Biten kayıtlar iki yıl saklanır.
+
 ## Ters DNS (PTR)
 Konum: Ayarlar → **Ters DNS**.
 - **Sağlayıcı:** PowerDNS HTTP API'si. PowerDNS-Admin kullanan kurulumlarda da panel doğrudan PowerDNS ile konuşur.

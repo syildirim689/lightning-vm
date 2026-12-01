@@ -39,5 +39,15 @@ func TestPowerReport(t *testing.T) {
 	if !found {
 		t.Fatalf("running managed VM missing: %+v", r.VMs)
 	}
+	if len(r.Datastores) == 0 || r.Datastores[0].CapacityBytes <= 0 || r.Hosts[0].MemTotalMb <= 0 {
+		t.Fatalf("datastores: %+v, hosts: %+v", r.Datastores, r.Hosts)
+	}
+	placed := false
+	for _, p := range r.Placed {
+		placed = placed || (p.Name == "lvm-pwr" && p.Datastore == e.store && p.Host != "")
+	}
+	if !placed {
+		t.Fatalf("placement missing: %+v", r.Placed)
+	}
 	t.Logf("simulated host watts reported: %v", r.Hosts[0].Watts != nil)
 }

@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import type { FastifyReply } from 'fastify';
 import type { PoolClient } from 'pg';
 import { pool, redis } from './db';
+import { nameFor } from './naming-names';
 import { apiError } from './errors';
 import { actedOn, actingFor, audit, SessionGuard, type AuthedRequest } from './auth';
 import { Can, PermissionGuard } from './rbac';
@@ -576,7 +577,13 @@ export class ServersController {
     }
 
     const fields: Record<string, string> = {};
-    const name = typeof body.name === 'string' && /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(body.name) ? body.name : (fields.name = 'INVALID_HOSTNAME', '');
+    // With a name pattern, an order without a name gets one; where customers may not choose, every customer's order does.
+    // The outside billing system keeps the name it sends: it shows that one to its customer.
+    const naming = (await getSettings('servers')).naming;
+    const fixed = !!naming?.pattern && !naming.customerMayChoose && !external && !can(req.user.permissions, 'servers.manage_all');
+    const made = naming?.pattern && (fixed || !body.name) ? await nameFor(body.poolId, body.imageId) : null;
+    if (fixed && !made) throw apiError(503, 'NAME_NOT_MADE', 'No name could be made from the pattern');
+    const name = made ?? (typeof body.name === 'string' && /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(body.name) ? body.name : (fields.name = 'INVALID_HOSTNAME', ''));
     if (!body.imageId) fields.imageId = 'REQUIRED';
     const sshKeyIds = Array.isArray(body.sshKeyIds) ? body.sshKeyIds.map(String) : [];
     if (!sshKeyIds.length) fields.sshKeyIds = 'REQUIRED';
@@ -674,6 +681,9 @@ export class ServersController {
           throw apiError(409, 'CAPACITY_EXHAUSTED', 'Not enough capacity in this location');
         }
       }
+      // A disk is never split: one datastore must take it whole (the worker chooses which, placement.mjs).
+      if (!(await client.query(`SELECT 1 FROM pool_datastores WHERE pool_id = $1 AND accessible AND NOT paused AND COALESCE(maintenance_mode, '') IN ('', 'normal')
+        AND (room_bytes >= $2 OR real_bytes >= $2)`, [order.rp.id, order.shape.diskGb * 1024 ** 3])).rowCount) throw apiError(409, 'DATASTORE_FULL', 'No datastore has room for a disk of this size');
       // Under the reseller's lock: two of the reseller's customers each hold only their own account, and in two
       // locations not the same location either.
       if (reseller) await checkResellerRoom(reseller, { servers: 1, ...order.shape }, client, true);
@@ -759,6 +769,8 @@ export class ServersController {
     const name = typeof body?.name === 'string' ? body.name.trim().toLowerCase() : '';
     if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(name)) throw apiError(400, 'VALIDATION_FAILED', 'Invalid input', { name: 'INVALID_HOSTNAME' });
     if (name === s.name) return { name };
+    const { naming } = await getSettings('servers');
+    if (naming?.pattern && !naming.customerMayChoose && !can(req.user.permissions, 'servers.manage_all')) throw apiError(403, 'NAME_FIXED', 'Server names are given here');
     try { await ownerWrite(s, (db) => db.query('UPDATE servers SET name = $2, updated_at = now() WHERE id = $1', [id, name])); }
     catch (err) {
       if ((err as { constraint?: string }).constraint === 'servers_owner_name_key') throw apiError(409, 'VALIDATION_FAILED', 'Name taken', { name: 'NAME_TAKEN' });

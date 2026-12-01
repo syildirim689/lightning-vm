@@ -2,6 +2,7 @@
 // task id, VM moref); every step first checks what already happened, so a retry, a worker restart or
 // a network timeout continues the work instead of repeating it. No transaction is held open while
 // VMware is called.
+import { pickDatastore } from './placement.mjs';
 import { createDecipheriv } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DelayedError, UnrecoverableError } from 'bullmq';
@@ -230,12 +231,16 @@ async function inheritedReservation(db, ctx) {
   return s.image_owner_id ? { clearReservation: true } : {};
 }
 
-async function bestDatastore(db, s) {
-  const { rows: [d] } = await db.query('SELECT moref FROM vmware_datastores WHERE connection_id = $1 AND moref = ANY($2) AND accessible ORDER BY free_bytes DESC LIMIT 1',
-    [s.connection_id, s.datastore_morefs]);
+async function rootPool(db, s) {
   const { rows: [r] } = await db.query('SELECT resource_pool FROM vmware_compute WHERE connection_id = $1 AND moref = $2', [s.connection_id, s.compute_moref]);
-  if (!d || !r?.resource_pool) throw new OperationError('INVENTORY_STALE', 'datastore or resource pool not in inventory; discover again', true);
-  return { datastore: d.moref, pool: r.resource_pool };
+  if (!r?.resource_pool) throw new OperationError('INVENTORY_STALE', 'resource pool not in inventory; discover again', true);
+  return r.resource_pool;
+}
+async function bestDatastore(db, s) {
+  const pool = await rootPool(db, s);
+  const datastore = await pickDatastore(db, s);
+  if (!datastore) throw new OperationError('DATASTORE_FULL', 'no datastore of this location takes new servers and has room for the disk', true);
+  return { datastore, pool };
 }
 
 // Nested ESXi (William Lam's appliance and similar): the host reads its network, password and SSH setting from
@@ -318,13 +323,16 @@ async function ensureVM(db, ctx) {
     // The adapter is told what the source must be (expectName; without it: a template). A VM id alone can name another
     // VM by now: Proxmox hands a freed number out again, to a template's as to a server's.
     const source = s.clone_from_moref ? { template: s.clone_from_moref, expectName: `lvm-${s.clone_from_server_id}` } : { template: s.template_moref };
-    const best = await bestDatastore(db, s);
+    const best = copied && op.params?.cloneDatastore ? { datastore: op.params.cloneDatastore, pool: (await rootPool(db, s)) } : await bestDatastore(db, s);
     // A standalone ESXi is asked twice (copy the disk, make the VM): both times for the datastore the copy went to.
     const datastore = (copied && op.params?.cloneDatastore) || best.datastore, pool = best.pool;
     if (ctx.kind === 'esxi' && op.params?.cloneDatastore !== datastore) {
       await db.query("UPDATE operations SET params = params || jsonb_build_object('cloneDatastore', $2::text) WHERE id = $1", [op.id, datastore]);
       op.params = { ...op.params, cloneDatastore: datastore };
     }
+    // Its room is taken from now on (pool_datastores), before the platform shows the disk.
+    await db.query(`INSERT INTO server_placement (server_id, datastore_moref) VALUES ($1, $2)
+      ON CONFLICT (server_id) DO UPDATE SET datastore_moref = EXCLUDED.datastore_moref, host_moref = NULL, bytes = NULL, cpu_mhz = NULL, memory_mb = NULL, placed_at = now(), measured_at = NULL`, [s.id, datastore]);
     // The adapter looks the name up first, so a retry after a lost response returns the earlier VM.
     // How the guest gets its cloud-init data: the admin's choice, else what discovery found the version supports.
     const customization = ctx.customization === 'auto' ? (ctx.compat?.customization ?? 'cloudinit') : ctx.customization;
@@ -576,6 +584,8 @@ const kinds = {
     // A move that vanished is asked for again: the adapter answers "already there" when it did finish.
     if ((await waitTask(db, ctx, ctx.op.provider_task_id)).code === 'TASK_NOT_FOUND') await lostTask(db, ctx);
     if (ctx.op.params.host) await db.query('UPDATE vmware_vms SET host_moref = $3 WHERE connection_id = $1 AND moref = $2', [ctx.s.connection_id, ctx.s.vm_moref, ctx.op.params.host]);
+    await db.query('UPDATE server_placement SET host_moref = COALESCE($2, host_moref), datastore_moref = COALESCE($3, datastore_moref) WHERE server_id = $1',
+      [ctx.s.id, ctx.op.params.host || null, ctx.op.params.datastore || null]);
   },
   // An extra disk: added beside the system disk; its device key is the new one VMware lists.
   async disk_add(db, ctx) {

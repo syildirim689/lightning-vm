@@ -3,6 +3,7 @@ import { Body, Controller, Get, HttpCode, Param, Post, Put, Req, Res, UseGuards 
 import type { FastifyReply } from 'fastify';
 import { audit, type AuthedRequest } from './auth';
 import { config } from './config';
+import { checkPattern } from './naming';
 import { apiError } from './errors';
 import { assertAdmin, Can, PermissionGuard } from './rbac';
 import { decryptSecret } from './secrets';
@@ -122,7 +123,12 @@ export class SettingsController {
     if (!Number.isInteger(maxBackups) || maxBackups < 1 || maxBackups > 50) throw apiError(400, 'VALIDATION_FAILED', 'Invalid input', { 'backups.maxPerServer': 'OUT_OF_RANGE' });
     const grace = body?.deleteGraceHours === undefined ? current.deleteGraceHours ?? 24 : Number(body.deleteGraceHours);
     if (!Number.isInteger(grace) || grace < 0 || grace > 168) throw apiError(400, 'VALIDATION_FAILED', 'Invalid input', { deleteGraceHours: 'OUT_OF_RANGE' });
-    const value = { customer: pick(body?.customer, current.customer), hardware: pick(body?.hardware, current.hardware), traffic, backups: { maxPerServer: maxBackups }, deleteGraceHours: grace,
+    const asked = (body?.naming ?? {}) as Record<string, unknown>;
+    const naming = { pattern: typeof asked.pattern === 'string' ? asked.pattern.trim() : current.naming?.pattern ?? '',
+      customerMayChoose: typeof asked.customerMayChoose === 'boolean' ? asked.customerMayChoose : current.naming?.customerMayChoose !== false };
+    const wrong = checkPattern(naming.pattern);
+    if (wrong) throw apiError(400, 'VALIDATION_FAILED', 'Invalid name pattern', { 'naming.pattern': wrong });
+    const value = { naming, customer: pick(body?.customer, current.customer), hardware: pick(body?.hardware, current.hardware), traffic, backups: { maxPerServer: maxBackups }, deleteGraceHours: grace,
       guestUpdates: typeof body?.guestUpdates === 'boolean' ? body.guestUpdates : current.guestUpdates !== false };
     await saveSettings('servers', value);
     await audit(req, 'settings.servers', 'success', req.user.id, value);

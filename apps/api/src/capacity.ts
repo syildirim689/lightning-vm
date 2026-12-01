@@ -14,7 +14,7 @@ const GiB = 1024 ** 3;
 const n = (v: number | string | null | undefined) => Number(v ?? 0);
 
 // reserved: in offered units, a dedicated server with its weight (costOf); dedicated: those servers' own sizes.
-export function poolCapacity(p: PoolSettings, hosts: Host[], datastores: Datastore[], vms: Vm[], reserved: Reserved, dedicated: { vcpu: number; memoryMb: number } = { vcpu: 0, memoryMb: 0 }) {
+export function poolCapacity(p: PoolSettings, hosts: Host[], datastores: Datastore[], vms: Vm[], reserved: Reserved, dedicated: { vcpu: number; memoryMb: number } = { vcpu: 0, memoryMb: 0 }, ownBytes = 0) {
   // vCPUs are counted against physical cores (not hyper-threads); CPU overcommit applies on top.
   const physical = {
     cores: hosts.reduce((s, h) => s + n(h.cpu_cores), 0),
@@ -42,7 +42,7 @@ export function poolCapacity(p: PoolSettings, hosts: Host[], datastores: Datasto
   const available = {
     vcpu: Math.max(0, offered.vcpu - used.vcpu - reserved.vcpu),
     memoryMb: Math.max(0, offered.memoryMb - used.memoryMb - reserved.memoryMb),
-    storageGb: Math.max(0, offered.storageGb - used.storageProvisionedGb - reserved.diskGb),
+    storageGb: Math.max(0, offered.storageGb - Math.max(0, used.storageProvisionedGb - Math.floor(ownBytes / GiB)) - reserved.diskGb),
   };
   // Thin provisioning can promise more than exists; real free space must still cover the headroom.
   const realFreeGb = Math.floor(datastores.reduce((s, d) => s + n(d.free_bytes), 0) / GiB);

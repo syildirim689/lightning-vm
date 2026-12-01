@@ -34,7 +34,8 @@ export class PlacementController {
     const { rows: [vm] } = await pool.query(`SELECT v.host_moref AS host FROM vmware_vms v JOIN resource_pools p ON p.connection_id = v.connection_id WHERE p.id = $1 AND v.moref = $2`, [s.pool_id, s.vm_moref]);
     const { rows: datastores } = await pool.query(`SELECT d.moref, d.name, d.free_bytes::float8 AS "freeBytes", d.accessible FROM vmware_datastores d JOIN resource_pools p ON p.connection_id = d.connection_id
       WHERE p.id = $1 ORDER BY d.name`, [s.pool_id]);
-    return { host: vm?.host ?? null, hosts: await hostsOf(s.pool_id), datastores };
+    const { rows: [at] } = await pool.query('SELECT datastore_moref AS datastore, host_moref AS host, bytes::float8 AS bytes FROM server_placement WHERE server_id = $1', [id]);
+    return { host: at?.host ?? vm?.host ?? null, datastore: at?.datastore ?? null, bytes: at?.bytes ?? null, hosts: await hostsOf(s.pool_id), datastores };
   }
 
   @Post('servers/:id/migrate') @HttpCode(202) @Can('servers.manage_all')

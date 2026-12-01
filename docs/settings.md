@@ -45,6 +45,12 @@ satılabileceği: [catalog.md](catalog.md#sunucu-türleri).
 - **Paket ve özel kural formları** (Katalog) bir tür seçimi taşır; boş bırakılırsa varsayılan tür kullanılır. Ayrılmış
   tür seçilince sözü tutulamayan konumlar işaretlenemez, yerine neden yazılır.
 
+## Sunucu adları
+Ayarlar → Sunucular → **Ad kalıbı**: örn. `{brand}-{location}-vm-[a-z0-9]{6}` → `vrege-istanbul-vm-fsef32`. Düz metin, `[a-z0-9]`
+kümeleri, `\d`, `{n}` tekrarı ve `{brand}` `{location}` `{image}` `{year}` kullanılır. "Müşteri adı değiştirebilir" kapalıyken ad hep
+kalıptan gelir. Dış faturalama sistemi kendi gönderdiği adı korur. Hipervizördeki VM adı (`lvm-<id>`) değişmez: panel VM'i
+onunla tanır.
+
 ## Marka
 - **Panel adı:** en fazla 40 karakter. Menüde, giriş sayfasında, sekme başlığında, e-postalarda ve SMS'lerde görünür.
 - **Vurgu rengi:** `#rrggbb`. Düğmelerdeki yazı rengi okunabilirliğe göre otomatik seçilir. Açık veya

@@ -18,7 +18,8 @@ import { ImageImports } from './image-imports';
 import { IsoLibrary } from './iso-ui';
 import { flag, Locations, PoolLocation, useLocations } from './locations-ui';
 import { VdcAdmin } from './vdc-ui';
-import { IpAddresses, IpPoolEdit, PoolIpOptions, type IpPoolRow } from './ip-ui';
+import { IpAddresses, IpHistory, IpPoolEdit, PoolIpOptions, type IpPoolRow } from './ip-ui';
+import { PoolStorage } from './pool-storage';
 import { packageName, uniqueName } from '../../../../lib/proposals';
 import { useProposal } from '../../../../lib/use-proposal';
 import { TypeBadge, useServerTypes, useTypeText, type Guarantee } from '../../server-types-ui';
@@ -175,6 +176,7 @@ export default function Catalog() {
             i.ipv6Prefix ? <Mono key="v6">{i.ipv6Prefix}</Mono> : '–',
             <span key="a" className="flex gap-1"><IpPoolEdit ipPool={i}/>{removeButton(`/admin/ip-pools/${i.id}`, i.name)}</span>]}/>
         <IpAddresses ipPools={ipPools}/>
+        <IpHistory/>
       </Tabs.Panel>
 
       <Tabs.Panel id="isos" className="flex flex-col gap-4 pt-5">
@@ -239,6 +241,7 @@ function PoolCard({ pool, actions }: { pool: Pool; actions: React.ReactNode }) {
         <Disclosure.Heading><Disclosure.Trigger className="flex items-center gap-2 text-sm font-medium text-accent">{t('ipm.extraTitle', { n: pool.extraIpv4Max })}<Disclosure.Indicator/></Disclosure.Trigger></Disclosure.Heading>
         <Disclosure.Content><Disclosure.Body className="pt-3"><PoolIpOptions pool={pool}/></Disclosure.Body></Disclosure.Content>
       </Disclosure>
+      <PoolStorage poolId={pool.id}/>
       <PoolBackupTarget pool={pool}/>
       <PoolDiskPrice pool={pool}/>
       <PoolPrivateNetworks pool={pool}/>

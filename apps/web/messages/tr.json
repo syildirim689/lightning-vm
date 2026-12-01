@@ -56,6 +56,9 @@
     "workerStale": "Yanıt vermiyor olabilir (son sinyal {time})"
   },
   "errors": {
+    "DATASTORE_FULL": "Bu konumdaki hiçbir datastore’da bu boyutta bir diske yer yok.",
+    "NAME_FIXED": "Sunucu adları burada kalıptan verilir, değiştirilemez.",
+    "NAME_NOT_MADE": "Kalıptan boş bir sunucu adı üretilemedi; yöneticiye bildirin.",
     "UNTRANSLATED": "Panel bunu reddetti ({code}). Yeniden deneyin; sürerse bu kodu ve saati desteğe iletin.",
     "SERVER_STATUS": "Panel sunucusu düzgün yanıt veremedi (HTTP {status}). Yeniden başlıyor ya da güncelleniyor olabilir: bir dakika sonra yeniden deneyin.",
     "CLIENT_STATUS": "İstek reddedildi (HTTP {status}). Sayfayı yenileyip yeniden deneyin; sürerse desteğe bildirin.",
@@ -574,6 +577,8 @@
     "registrationClosedHelp": "Yeni hesapları yönetici oluşturur. Hesabınız varsa giriş yapın."
   },
   "fieldErrors": {
+    "NAME_PATTERN_INVALID": "Kalıp geçersiz: küçük harf, rakam, tire, [a-z0-9] gibi kümeler ve bilinen değişkenler kullanılabilir; ad en çok 63 karakterdir.",
+    "NAME_PATTERN_NARROW": "Kalıp çok az farklı ad üretir (en az 10.000 gerekir); rastgele bölümü uzatın.",
     "ACCOUNTS_NOT_COVERED": "Bu sunucu üzerinden giriş yapan hesaplarda sizde olmayan yetkiler var. Bunu bir yönetici kaydetmeli.",
     "INVALID_EMAIL": "Geçerli bir e-posta adresi girin.",
     "PASSWORD_TOO_SHORT": "Parola en az 12 karakter olmalı.",
@@ -1353,6 +1358,7 @@
     }
   },
   "Order": {
+    "nameAuto": "Ad, sipariş verilince kalıptan verilir.",
     "remembered": {
       "title": "Son sunucunuz {name} esas alınarak dolduruldu",
       "body": "Hâlâ sunulanlar alındı: {what}. Aşağıda istediğinizi değiştirin; siz onaylamadan sipariş verilmez.",
@@ -1558,6 +1564,95 @@
     }
   },
   "Catalog": {
+    "storage": {
+      "title": "Diskler ve yük dengeleme",
+      "saved": "Kaydedildi",
+      "policy": "Yeni diskin yeri",
+      "policies": {
+        "most_free": "En çok boş yeri olan",
+        "best_fit": "Boyuta en uygun (sığan en dar yer)",
+        "in_order": "Sırayla doldur"
+      },
+      "policyHelp": {
+        "most_free": "Diskin sığdığı datastore’lardan en çok boş yeri olan seçilir.",
+        "best_fit": "Diskin sığdığı en dar yer seçilir; geniş yerler büyük disklere kalır.",
+        "in_order": "İlk datastore dolana kadar o kullanılır, sonra sıradaki."
+      },
+      "datastores": "Datastore’lar",
+      "datastore": "Datastore",
+      "used": "Dolu",
+      "room": "Yeni diske yer",
+      "servers": "Sunucu",
+      "takesNew": "Yeni sunucu alır",
+      "takesNewOf": "{name} yeni sunucu alır",
+      "actions": "İşlemler",
+      "notAccessible": "Erişilemiyor",
+      "maintenance": "Bakımda",
+      "freeOf": "{total} içinde {free} boş",
+      "promised": "{n} söz verilmiş",
+      "up": "{name} öne al",
+      "evacuate": "Boşalt",
+      "evacuateTitle": "{name} boşaltılsın mı?",
+      "evacuateBody": "Üzerindeki panel sunucuları çalışırken konumun diğer datastore’larına taşınır. Bu datastore yeni sunucu almaz; isterseniz sonra yeniden açarsınız.",
+      "evacuated": "{started} taşıma başladı, {skipped} atlandı",
+      "cancel": "Vazgeç",
+      "roomNote": "Yer; yedek pay, aşırı tahsis oranı ve ince disklerin daha büyüyebileceği miktar düşülerek hesaplanır. Bir disk bölünmez: bütünüyle tek bir datastore’a sığmalıdır. Dolu sınırını aşan datastore en son seçilir.",
+      "stale": "Doluluklar 30 dakikadır ölçülmedi; son bilinen değerler gösteriliyor. Bağlantıyı yeniden keşfedin.",
+      "balance": "Yük dengeleme",
+      "cannotMove": "Bu platformda çalışan sunucu başka hosta taşınamaz: tek başına ESXi’ler sunucuyu birbirine aktaramaz, bunun için vCenter gerekir. Yeni diskin yeri yine otomatik seçilir.",
+      "mode": "Sınır aşılınca",
+      "modes": {
+        "off": "Bir şey yapma",
+        "suggest": "Yalnız öner",
+        "auto": "Kendiliğinden taşı"
+      },
+      "modeHelp": {
+        "off": "Sunucular yerinde kalır.",
+        "suggest": "Uygun taşıma aşağıda önerilir, siz başlatırsınız.",
+        "auto": "Sunucu kapatılmadan taşınır; konumda aynı anda tek taşıma olur."
+      },
+      "cpuPct": "CPU sınırı (%)",
+      "memoryPct": "RAM sınırı (%)",
+      "storagePct": "Disk sınırı (%)",
+      "minutes": "CPU/RAM ne kadar süre aşılınca (dk)",
+      "drsNote": "Hedefin taşımadan sonra sınırların en az 10 puan altında kalması şarttır. Kümede vCenter DRS açıksa CPU ve RAM’i ona bırakıp burada “Yalnız öner” seçin.",
+      "saveBalance": "Dengelemeyi kaydet",
+      "hosts": "Host yükleri",
+      "host": "Host",
+      "moves": "Son taşımalar",
+      "when": "Zaman",
+      "server": "Sunucu",
+      "fromTo": "Nereden → nereye",
+      "outcome": "Sonuç",
+      "reasons": {
+        "cpu": "CPU",
+        "memory": "RAM",
+        "storage": "disk"
+      },
+      "outcomes": {
+        "failed": "Başarısız",
+        "suggested": "Öneri",
+        "done": "Taşındı",
+        "started": "Taşınıyor"
+      },
+      "move": "Taşı",
+      "moving": "Taşıma başladı"
+    },
+    "iph": {
+      "title": "IP kullanım geçmişi",
+      "help": "Hangi adres hangi müşteride, hangi sunucuda, ne zamandan ne zamana kadar kullanıldı. Biten kayıtlar iki yıl saklanır.",
+      "search": "Adres, sunucu veya e-posta ara",
+      "export": "CSV indir",
+      "none": "Kayıt yok",
+      "server": "Sunucu",
+      "owner": "Müşteri",
+      "from": "Başlangıç",
+      "until": "Bitiş",
+      "span": "Süre",
+      "current": "Kullanımda",
+      "hours": "{n} saat",
+      "days": "{n} gün"
+    },
     "eyebrow": "YÖNETİM · KATALOG",
     "title": "Kaynak havuzları ve katalog",
     "intro": "Mevcut VMware kapasitesini satışa veya kullanıma açın; paketleri, kuralları, imajları, IP havuzlarını ve kotaları yönetin.",
@@ -4573,6 +4668,14 @@
       "log": "Ajan kaydı"
     },
     "servers": {
+      "naming": {
+        "title": "Sunucu adları",
+        "help": "Yeni sunuculara verilecek adın kalıbı. Boş bırakılırsa adı sipariş veren yazar.",
+        "pattern": "Ad kalıbı",
+        "patternHelp": "Düzenli ifade biçiminde: {six} altı rastgele harf/rakam, {four} dört rakam. Değişkenler: {vars}. Örnek: {example}",
+        "choose": "Müşteri adı değiştirebilir",
+        "chooseHelp": "Kapalıyken müşterinin adı hep kalıptan gelir ve sonradan değiştirilemez; personel değiştirebilir."
+      },
       "customer": "Müşterinin yapabilecekleri",
       "customerHelp": "Kapalı olan işlemler müşterinin sunucu sayfasında görünmez ve API tarafından da reddedilir. Yöneticiler her zaman yapabilir.",
       "actions": {
@@ -8299,6 +8402,7 @@
     "sshKeyPaste": "Anahtar yapıştır…"
   },
   "Placement": {
+    "onDatastore": "Disk: {name} ({size})",
     "title": "Yerleşim",
     "help": "Yalnızca ekip: sunucuyu çalışırken başka bir host'a ya da datastore'a taşıyın (vMotion). Yerleşim bilgisi son envanter yenilemesinden gelir.",
     "host": "Host",

@@ -8,6 +8,7 @@ import { config } from './config';
 import { pool, redis } from './db';
 import { apiError } from './errors';
 import { logEvent } from './log';
+import type { Naming } from './naming';
 import { decryptSecret, encryptSecret } from './secrets';
 import { mailProviders, readProviderFields } from './mail-providers';
 
@@ -51,7 +52,9 @@ export type ServerSettings = { customer: { power: boolean; console: boolean; iso
   // Hours a deleted server waits (shut down, restorable) before it is really deleted; 0 deletes at once.
   deleteGraceHours: number;
   // New Linux servers install the update reporter on first boot (guest-updates.ts).
-  guestUpdates: boolean };
+  guestUpdates: boolean;
+  // Names of new servers (naming.ts): an empty pattern leaves them to whoever orders.
+  naming?: Naming };
 // Energy report: electricity price, datacenter overhead (PUE) and grid carbon intensity.
 export type EnergySettings = { pricePerKwh: string; currency: string; pue: number; co2GramsPerKwh: number };
 // Abuse monitoring (worker/abuse.mjs keeps the same defaults).
@@ -104,7 +107,7 @@ const defaults = {
   abuse: { portScan: true, scanMinutes: 30, cpu: true, cpuThreshold: 90, cpuHours: 6, notifyCustomer: false,
     ports: [{ port: 23, label: 'Telnet' }, { port: 445, label: 'SMB' }, { port: 1433, label: 'MS SQL' }, { port: 2375, label: 'Docker API' }, { port: 3306, label: 'MySQL' },
       { port: 5432, label: 'PostgreSQL' }, { port: 6379, label: 'Redis' }, { port: 9200, label: 'Elasticsearch' }, { port: 11211, label: 'Memcached' }, { port: 27017, label: 'MongoDB' }] } as AbuseSettings,
-  servers: { customer: { power: true, console: true, iso: true, rootPassword: true, delete: true, snapshots: true, resize: true, reinstall: true, backups: true }, backups: { maxPerServer: 7 }, hardware: { cpuHotAdd: false, memoryHotAdd: false, nestedHv: false }, traffic: { overLimit: 'throttle', throttleMbps: 10 }, deleteGraceHours: 24, guestUpdates: true } as ServerSettings,
+  servers: { customer: { power: true, console: true, iso: true, rootPassword: true, delete: true, snapshots: true, resize: true, reinstall: true, backups: true }, backups: { maxPerServer: 7 }, hardware: { cpuHotAdd: false, memoryHotAdd: false, nestedHv: false }, traffic: { overLimit: 'throttle', throttleMbps: 10 }, deleteGraceHours: 24, guestUpdates: true, naming: { pattern: '', customerMayChoose: true } } as ServerSettings,
   rdns: { provider: 'none', apiUrl: '', apiKeyEnc: null, serverId: 'localhost', template: '', ttl: 3600, customerEdit: true, forwardCheck: true } as RdnsSettings,
   chat: { apps: ['slack', 'discord', 'teams', 'googlechat', 'mattermost', 'rocketchat', 'matrix', 'ntfy', 'gotify', 'webhook'], telegram: { tokenEnc: null, username: '' },
     whatsapp: { tokenEnc: null, phoneNumberId: '', template: '', language: 'tr' }, pushover: { tokenEnc: null } } as ChatSettings,

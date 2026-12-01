@@ -756,13 +756,64 @@ export default {
     errors: ['VALIDATION_FAILED', 'NOT_FOUND'],
   },
 
+  // ---- storage, balancing, address history ----
+  'GET /admin/pools/:id/storage': {
+    tag: 'admin-catalog',
+    summary: { tr: 'Konumun datastore\'larını, host yüklerini ve yük dengelemesini verir.', en: 'Shows a location\'s datastores, host loads and load balancing.' },
+    details: { tr: 'Doluluklar birkaç dakikada bir ölçülür (VMware). `roomBytes`: yedek pay, aşırı tahsis ve söz verilmiş ince diskler düşüldükten sonra yeni diske kalan yer.', en: 'Measured every few minutes (VMware). `roomBytes`: what is left for a new disk after the reserve, overcommit and promised thin disks.' },
+    params: [id('Kaynak havuzu.', 'Resource pool.')],
+    returns: { tr: '{ policy, canMove, balance, datastores: [{ moref, name, type, capacityBytes, freeBytes, uncommittedBytes, pendingBytes, roomBytes, usedPct, accessible, maintenance, paused, refreshedAt, servers }], hosts: [{ moref, name, usable, cpuPct, memoryPct, servers }], moves }', en: '{ policy, canMove, balance, datastores: [{ moref, name, type, capacityBytes, freeBytes, uncommittedBytes, pendingBytes, roomBytes, usedPct, accessible, maintenance, paused, refreshedAt, servers }], hosts: [{ moref, name, usable, cpuPct, memoryPct, servers }], moves }' },
+    errors: ['NOT_FOUND'],
+  },
+  'PUT /admin/pools/:id/storage': {
+    tag: 'admin-catalog',
+    summary: { tr: 'Disk yerleştirme kuralını ve yük dengelemesini kaydeder.', en: 'Saves the disk placement rule and load balancing.' },
+    details: { tr: 'Gönderilmeyen alan değerini korur. Dengeleme, çalışan sunucuyu taşıyabilen bir platform (vCenter) ister.', en: 'A field not sent keeps its value. Balancing needs a platform that moves running servers (vCenter).' },
+    params: [id('Kaynak havuzu.', 'Resource pool.')],
+    body: [
+      { name: 'policy', type: 'string', values: ['most_free', 'best_fit', 'in_order'], text: { tr: 'Yeni disk nereye: en çok boş yer, sığan en dar yer, sırayla. Varsayılan most_free.', en: 'Where a new disk goes: most room, tightest fit, in order. Default most_free.' } },
+      { name: 'paused', type: 'string[]', text: { tr: 'Yeni sunucu almayan datastore\'lar.', en: 'Datastores that take no new servers.' } },
+      { name: 'order', type: 'string[]', text: { tr: 'Konumun bütün datastore\'ları, dolduruldukları sırayla.', en: 'All of the location\'s datastores in the order they are filled.' } },
+      { name: 'mode', type: 'string', values: ['off', 'suggest', 'auto'], text: { tr: 'Yük dengeleme: kapalı, yalnız öner, kendiliğinden taşı. Varsayılan off.', en: 'Load balancing: off, suggest only, move by itself. Default off.' } },
+      { name: 'cpuPct', type: 'integer', text: { tr: 'Host CPU sınırı, 50-100. Varsayılan 90.', en: 'Host CPU limit, 50-100. Default 90.' } },
+      { name: 'memoryPct', type: 'integer', text: { tr: 'Host RAM sınırı, 50-100. Varsayılan 90.', en: 'Host memory limit, 50-100. Default 90.' } },
+      { name: 'storagePct', type: 'integer', text: { tr: 'Datastore doluluk sınırı, 50-100. Varsayılan 80.', en: 'Datastore limit, 50-100. Default 80.' } },
+      { name: 'minutes', type: 'integer', text: { tr: 'CPU/RAM sınırının ne kadar süre aşılması gerektiği, 10-120 dk. Varsayılan 15.', en: 'How long the CPU/memory limit must be exceeded, 10-120 min. Default 15.' } },
+    ],
+    example: { policy: 'most_free', mode: 'suggest', cpuPct: 90, memoryPct: 90, storagePct: 80, minutes: 15 },
+    returns: { tr: 'Kaydedilen değerler.', en: 'The saved values.' },
+    errors: ['NOT_FOUND', 'VALIDATION_FAILED', 'PLATFORM_NOT_SUPPORTED'],
+  },
+  'POST /admin/pools/:id/storage/:datastore/evacuate': {
+    tag: 'admin-catalog',
+    summary: { tr: 'Bir datastore\'daki sunucuları konumun diğer datastore\'larına taşır.', en: 'Moves the servers of a datastore to the location\'s other ones.' },
+    details: { tr: 'Çalışırken (Storage vMotion), en büyükten başlayarak. Datastore yeni sunucu almaz olur. Sığmayan veya meşgul olanlar skipped içinde döner.', en: 'Live (Storage vMotion), the biggest first. The datastore takes no new servers from then on. Servers that do not fit or are busy are listed in skipped.' },
+    params: [id('Kaynak havuzu.', 'Resource pool.'), { name: 'datastore', type: 'string', required: true, text: { tr: 'Boşaltılacak datastore\'un moref\'i.', en: 'Moref of the datastore to empty.' } }],
+    returns: { tr: '{ started: [ad], skipped: [{ name, reason }] } (202).', en: '{ started: [name], skipped: [{ name, reason }] } (202).' },
+    errors: ['NOT_FOUND', 'PLATFORM_NOT_SUPPORTED'],
+  },
+  'GET /admin/ip-history': {
+    tag: 'admin-catalog',
+    summary: { tr: 'Bir IP adresinin kimde, hangi sunucuda, ne zaman olduğunu verir.', en: 'Shows who had an IP address, on which server and when.' },
+    details: { tr: 'En çok 500 kayıt; önce süren kullanımlar. Biten kayıtlar iki yıl saklanır.', en: 'At most 500 entries, current ones first. Ended entries are kept for two years.' },
+    query: [{ name: 'q', type: 'string', text: { tr: 'Adres, sunucu adı veya e-postanın bir parçası.', en: 'Part of an address, server name or e-mail.' } },
+      { name: 'ipPoolId', type: 'uuid', text: { tr: 'Yalnızca bu IP havuzu.', en: 'Only this IP pool.' } }, { name: 'serverId', type: 'uuid', text: { tr: 'Yalnızca bu sunucu.', en: 'Only this server.' } }],
+    returns: { tr: '{ history: [{ id, address, ipPoolId, kind, serverId, serverName, owner, assignedAt, releasedAt, serverExists }] }', en: '{ history: [{ id, address, ipPoolId, kind, serverId, serverName, owner, assignedAt, releasedAt, serverExists }] }' },
+  },
+  'GET /catalog/server-name': {
+    tag: 'catalog',
+    summary: { tr: 'Yöneticinin kalıbından boş bir sunucu adı üretir.', en: 'Makes a free server name from the admin\'s pattern.' },
+    query: [{ name: 'poolId', type: 'uuid', text: { tr: 'Konumun kaynak havuzu.', en: 'The location\'s resource pool.' } }, { name: 'imageId', type: 'uuid', text: { tr: 'İşletim sistemi imajı.', en: 'The operating system image.' } }],
+    returns: { tr: '{ name }; kalıp yoksa null.', en: '{ name }; null without a pattern.' },
+  },
+
   // ---- placement ----
   'GET /admin/servers/:id/placement': {
     tag: 'admin-servers',
     summary: { tr: 'Sunucunun hangi host\'ta olduğunu ve taşınabileceği yerleri verir.', en: 'Shows which host a server is on and where it could go.' },
     details: { tr: 'Son envanter keşfine göre; her host için üzerindeki panel sunucusu sayısı da gelir.', en: 'From the last inventory discovery; each host shows how many panel servers it runs.' },
     params: [id('Sunucu.', 'Server.')],
-    returns: { tr: '{ host, hosts: [{ moref, name, inMaintenance, state, servers }], datastores: [{ moref, name, freeBytes, accessible }] }', en: '{ host, hosts: [{ moref, name, inMaintenance, state, servers }], datastores: [{ moref, name, freeBytes, accessible }] }' },
+    returns: { tr: '{ host, datastore, bytes, hosts: [{ moref, name, inMaintenance, state, servers }], datastores: [{ moref, name, freeBytes, accessible }] }', en: '{ host, datastore, bytes, hosts: [{ moref, name, inMaintenance, state, servers }], datastores: [{ moref, name, freeBytes, accessible }] }' },
     errors: ['NOT_FOUND'],
   },
   'POST /admin/servers/:id/migrate': {

@@ -30,7 +30,7 @@ import { hostName } from '../../../lib/proposals';
 import { lastChoices, type LastServer, type Remembered } from '../../../lib/last-order';
 
 type Custom = { typeKey?: string; cpuMin: number; cpuMax: number; cpuStep: number; memoryMinMb: number; memoryMaxMb: number; memoryStepMb: number; diskMinGb: number; diskMaxGb: number; diskStepGb: number; currency: string };
-type Catalog = { packages: { id: string; name: string; vcpu: number; memoryMb: number; diskGb: number; priceMonthly: string; currency: string; poolIds: string[]; imageIds: string[]; typeKey?: string }[];
+type Catalog = { naming?: { auto: boolean; fixed: boolean }; packages: { id: string; name: string; vcpu: number; memoryMb: number; diskGb: number; priceMonthly: string; currency: string; poolIds: string[]; imageIds: string[]; typeKey?: string }[];
   // types: the active ones (a package's or rule's typeKey names one); showTypes: Settings → Servers → Types lets the order page show them.
   types?: (TypeNames & { key: string; guarantee: 'shared' | 'dedicated'; icon: string })[]; showTypes?: boolean;
   locations: OrderLocation[];
@@ -143,9 +143,17 @@ export default function Order() {
     if (d.type === 'package' && !d.packageId && packagesHere.length === 1) patch.packageId = packagesHere[0].id;
     const img = catalog.images.find((i) => i.id === (patch.imageId ?? d.imageId));
     // A free host name from the image's first word ("ubuntu-1", "debian-2"), lib/proposals.ts.
-    if (!d.name && img && mineQ.data) patch.name = hostName(img.name.split(/\s/)[0] ?? '', mineQ.data.servers.map((m) => m.name));
+    if (!d.name && img && mineQ.data && !catalog.naming?.auto) patch.name = hostName(img.name.split(/\s/)[0] ?? '', mineQ.data.servers.map((m) => m.name));
     if (Object.keys(patch).length) d.set(patch);
   }, [catalog, d.poolId, d.imageId, d.type, mineQ.data, activeType]); // eslint-disable-line react-hooks/exhaustive-deps
+  // With the admin's name pattern the name comes from the API instead.
+  useEffect(() => {
+    if (!catalog?.naming?.auto || d.name || !d.poolId || !d.imageId) return;
+    let left = false;
+    void apiFetch<{ name: string | null }>(`/catalog/server-name?poolId=${encodeURIComponent(d.poolId)}&imageId=${encodeURIComponent(d.imageId)}`)
+      .then((r) => { if (!left && r.name) d.set({ name: r.name }); }, () => undefined);
+    return () => { left = true; };
+  }, [catalog, d.poolId, d.imageId]); // eslint-disable-line react-hooks/exhaustive-deps
   // A package chosen some other way (a shared link, the last order) brings its type tab with it.
   useEffect(() => {
     const k = catalog?.packages.find((p) => p.id === d.packageId)?.typeKey;
@@ -208,6 +216,12 @@ export default function Order() {
   const bestValue = orderable.length > 1 ? orderable.reduce((a, b) => (Number(a.priceMonthly) / a.vcpu <= Number(b.priceMonthly) / b.vcpu ? a : b)).id : null;
   const taken = new Set(mine.map((m) => m.name));
   const suggest = () => hostName(image?.name.split(/\s/)[0] ?? '', taken);
+  // The admin's name pattern (Settings → Servers): the API makes the name, and staff alone may change a fixed one.
+  const auto = !!catalog?.naming?.auto, fixedName = !!catalog?.naming?.fixed;
+  async function pickName() {
+    const made = auto ? (await apiFetch<{ name: string | null }>(`/catalog/server-name?poolId=${encodeURIComponent(d.poolId)}&imageId=${encodeURIComponent(d.imageId)}`).catch(() => null))?.name : null;
+    d.set({ name: made ?? suggest() }); setNameError(undefined);
+  }
   const couponOk = quote.data?.coupon && 'code' in quote.data.coupon ? quote.data.coupon : null;
   const couponError = quote.data?.coupon && 'error' in quote.data.coupon ? quote.data.coupon.error : undefined;
   const nameTaken = !!d.name && taken.has(d.name);
@@ -373,9 +387,9 @@ export default function Order() {
         <Section title={t('access')}>
           <div className="flex flex-col gap-4">
             <div className="flex items-start gap-2">
-              <TextInput format="serverName" className="flex-1" label={t('name')} value={d.name} onChange={(v) => { d.set({ name: v.toLowerCase() }); setNameError(undefined); }} help={t('nameHelp')}
+              <TextInput format="serverName" className="flex-1" label={t('name')} value={d.name} onChange={(v) => { d.set({ name: v.toLowerCase() }); setNameError(undefined); }} help={t(fixedName ? 'nameAuto' : 'nameHelp')} isDisabled={fixedName}
                 error={nameError ?? (nameTaken ? field('NAME_TAKEN') : d.name && !nameOk ? field('INVALID_HOSTNAME') : undefined) ?? quoteField('name')} autoComplete="off" spellCheck={false}/>
-              <Button className="mt-6" variant="secondary" onPress={() => { d.set({ name: suggest() }); setNameError(undefined); }}><I name="sparkles" size={16}/>{t('suggest')}</Button>
+              <Button className="mt-6" variant="secondary" isDisabled={fixedName} onPress={() => void pickName()}><I name="sparkles" size={16}/>{t('suggest')}</Button>
             </div>
             {keys.length === 0 ? <><CheckboxInput label={t('autoKey.label')} isSelected={autoKey} onChange={setAutoKey} help={t('autoKey.help')}/>
                 {!autoKey && <><Notice tone="warning">{t('noKeys')}</Notice><SshKeys/></>}</>
