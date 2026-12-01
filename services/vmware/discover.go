@@ -507,6 +507,10 @@ func discover(ctx context.Context, g *netGuard, r Request) (*Result, error) {
 		// The vCenter Automation REST API (/api) exists only on vCenter, never on a standalone ESXi.
 		"automationApi": res.Product.Kind == "vcenter",
 	}
+	// A standalone ESXi copies the image's disk and makes a VM around it (esxi.go): what that takes is creating VMs.
+	if res.Product.Kind == "esxi" {
+		res.Operations["cloneFromImage"] = res.Operations["createVm"]
+	}
 
 	hosts, err := retrieve[mo.HostSystem](ctx, c, "HostSystem", []string{"name", "summary", "parent", "config.network.portgroup"})
 	if err != nil {

@@ -762,3 +762,42 @@ test('a server that is not dedicated asks vCenter to clear the reservation of a 
   assert.equal(dedicatedBody.reserve, true);
   assert.equal('clearReservation' in (await run({ ...base, image_owner_id: 'owner-1' }, false, connection({ kind: 'hyperv' }))), false, 'Hyper-V needs nothing');
 });
+
+const esxiBuild = (over = {}) => ({ op: { kind: 'create', params: {}, ...over }, conn: connection({ kind: 'esxi', compat: { customization: 'guestinfo' } }),
+  server: { vm_moref: null, template_moref: '7', datastore_morefs: ['ds-1', 'ds-2'], image_family: 'linux', vcpu: 1, memory_mb: 1024, disk_gb: 20 },
+  routes: [[/^SELECT moref FROM vmware_datastores/, () => [{ moref: 'ds-2' }]], [/^SELECT resource_pool FROM vmware_compute/, () => [{ resource_pool: 'ha-root-pool' }]]] });
+test('a standalone ESXi is asked twice: the disk copy is waited for, then the VM is made on the same datastore', async () => {
+  const db = fakeDb(esxiBuild());
+  let vm = null;
+  const calls = fakeAdapter((path, body) => {
+    if (path === '/v1/vm/clone') { if (!body.copied) return { task: 'copy-1', step: 'copy' }; vm = '9'; return { vm }; }
+    if (path === '/v1/task') return { state: 'success' };
+    if (path === '/v1/vm/find') return vm ? vmOf('poweredOn', vm) : { vm: null };
+    return {};
+  });
+  await attempt(processOperation, db);
+  const asked = calls.to('/v1/vm/clone').map((c) => c.body);
+  assert.deepEqual(asked.map((b) => [b.copied ?? false, b.datastore, b.customization]), [[false, 'ds-2', 'guestinfo'], [true, 'ds-2', 'guestinfo']]);
+  assert.deepEqual(db.ran(/^UPDATE servers SET vm_moref = \$2/).map((q) => q.params), [[ids.server, '9']]);
+});
+
+test('a worker restarted during the copy resumes with the datastore of the copy; a copy whose result is unknown is made again', async () => {
+  const run = async (task) => {
+    const db = fakeDb(esxiBuild({ provider_task_id: 'copy-1', step: 'clone', params: { cloneDatastore: 'ds-1' } }));
+    const calls = fakeAdapter((path, body) => (path === '/v1/task' ? (body.task === 'copy-1' ? task : { state: 'success' }) : path === '/v1/vm/find' ? { vm: null }
+      : path === '/v1/vm/clone' ? (body.copied ? { vm: '9' } : { task: 'copy-2', step: 'copy' }) : {}));
+    await attempt(processOperation, db);
+    return calls.to('/v1/vm/clone').map((c) => [c.body.copied ?? false, c.body.datastore]);
+  };
+  assert.deepEqual((await run({ state: 'success' }))[0], [true, 'ds-1']);
+  assert.deepEqual((await run({ state: 'unknown', code: 'TASK_NOT_FOUND' })).slice(0, 2), [[false, 'ds-2'], [true, 'ds-2']]);
+});
+
+test('deleting a server on a standalone ESXi removes what a build without a VM left; other platforms are not asked', async () => {
+  for (const [kind, n] of [['esxi', 1], ['vcenter', 0]]) {
+    const db = fakeDb({ op: { kind: 'delete' }, conn: connection({ kind }), server: { vm_moref: null, datastore_morefs: ['ds-1'] } });
+    const calls = fakeAdapter((path) => (path === '/v1/vm/find' ? { vm: null } : {}));
+    await attempt(processOperation, db);
+    assert.deepEqual(calls.to('/v1/vm/cleanup').map((c) => [c.body.name, c.body.datastores]), Array(n).fill([`lvm-${ids.server}`, ['ds-1']]));
+  }
+});

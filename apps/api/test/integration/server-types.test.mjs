@@ -359,7 +359,7 @@ test('a location whose connection cannot make servers is marked, not sold, and s
   const offer = async () => [(await get(`/catalog/availability?poolId=${even}`, user)).json().packages[vps].capacity,
     (await post('/catalog/quote', { type: 'package', poolId: even, packageId: vps, imageId: pveImage }, user)).json().capacityAvailable];
   assert.deepEqual([await shown(), (await poolRow(even)).canCreate, ...await offer()], [true, true, true, true]);
-  // The account lost the right to clone; a standalone ESXi is the same case with nothing to gain back.
+  // The account lost the right to clone.
   await pool.query(`UPDATE vmware_connections SET operations = '{"cloneFromImage": false}' WHERE id = $1`, [pveConn]);
   assert.deepEqual([await shown(), (await poolRow(even)).canCreate, ...await offer()], [false, false, false, false]);
   const r = await order(even, vps);
@@ -368,7 +368,7 @@ test('a location whose connection cannot make servers is marked, not sold, and s
   assert.ok((await get('/catalog', user)).json().packages.find((p) => p.id === vps).poolIds.includes(even));
   await pool.query(`UPDATE vmware_connections SET operations = '{"cloneFromImage": true}' WHERE id = $1`, [pveConn]);
   await pool.query("UPDATE vmware_connections SET kind = 'esxi' WHERE id = $1", [pveConn]);
-  assert.deepEqual([await shown(), (await poolRow(even)).canCreate, (await poolRow(even)).guarantee], [false, false, null], 'whatever was stored');
+  assert.deepEqual([await shown(), (await poolRow(even)).canCreate, (await poolRow(even)).guarantee], [true, true, null], 'a standalone ESXi makes shared servers only');
   await pool.query("UPDATE vmware_connections SET kind = 'proxmox' WHERE id = $1", [pveConn]);
   assert.equal(await shown(), true);
 });

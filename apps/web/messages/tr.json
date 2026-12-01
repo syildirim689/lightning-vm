@@ -121,6 +121,9 @@
     "NOT_MANAGED": "Bu VM platform tarafından oluşturulmamış; dokunulmadı.",
     "VM_MISMATCH": "Bu sunucu için kayıtlı VM kimliği artık platformda başka bir VM'ye ait; hiçbir şeye dokunulmadı. Bir yönetici sunucular sayfasında “Şimdi uzlaştır”ı çalıştırır; bu, sunucunun VM'sini adından yeniden bulur.",
     "TASK_NOT_FOUND": "VMware görevi artık bulunamıyor; sonuç VM'nin kendisinden kontrol edildi.",
+    "IMAGE_INVALID": "Dosya kullanılabilir bir imaj değil.",
+    "IMAGE_CHECKSUM_MISMATCH": "İndirilen imaj, yayıncısının listelediği dosya değil; hiçbir şey saklanmadı. Yeniden deneyin.",
+    "IMAGE_DOWNLOAD_FAILED": "İmaj indirilemedi. Panel sunucusunun internete çıkabildiğini denetleyip yeniden deneyin.",
     "TEMPLATE_HAS_NO_NIC": "Şablonda ağ kartı yok.",
     "TEMPLATE_NOT_FOUND": "Şablon VMware'de bulunamadı.",
     "TOOLS_NOT_RUNNING": "Düzgün kapatma için sunucunun içinde misafir ajanı (VMware Tools, QEMU guest agent…) çalışmalı. Zorla kapatmayı kullanabilirsiniz.",
@@ -1356,6 +1359,15 @@
       "invalid": "Bağlantıdaki yapılandırma artık sunulmuyor; seçimleriniz değişmedi."
     },
     "title": "Yeni sunucu",
+    "notReady": {
+      "title": "Sunucu sipariş edilebilmesi için eksikler",
+      "open": "Aç",
+      "pool": "Henüz kaynak havuzu (konum) yok.",
+      "create": "Hiçbir bağlantı sunucu oluşturamıyor: hesabın yetkisi yok ya da lisansı salt okunur. Değiştirdikten sonra bağlantıyı yeniden keşfedin.",
+      "hidden": "Etkin ve herkese açık bir konum yok.",
+      "image": "Henüz işletim sistemi imajı yok.",
+      "ip": "Henüz IP havuzu yok: yeni sunucu adresini oradan alır."
+    },
     "nothingOffered": "Şu anda sunulan bir konum yok.",
     "location": "Konum",
     "image": "İşletim sistemi",
@@ -1559,7 +1571,7 @@
       "needConnection": "Önce bir ESXi/vCenter bağlantısı ekleyin.",
       "new": "Yeni kaynak havuzu",
       "create": "Havuz oluştur",
-      "cannotCreate": "Bu bağlantıdan sunucu oluşturulamaz: tek başına ESXi kopyalama yapamaz (vCenter gerekir) ya da hesabın yetkisi yoktur. Bu konum müşterilere sunulmaz. Orada zaten olan sunucular yönetilebilir.",
+      "cannotCreate": "Bu bağlantıdan sunucu oluşturulamaz: hesabın yetkisi yoktur ya da lisans API’yi salt okunur yapar. Bu konum müşterilere sunulmaz. Orada zaten olan sunucular yönetilebilir.",
       "ratios": "Fazla tahsis: CPU {cpu}x, RAM {memory}x, depolama {storage}x",
       "storageNote": "Depolama: {written} GB yazılmış, {provisioned} GB tahsis edilmiş (thin), gerçek boş alan {free} GB.",
       "location": "Konum",
@@ -1879,6 +1891,22 @@
       },
       "keyRemoveTitle": "…{hint} ile biten lisans anahtarı silinsin mi?",
       "keyRemoveBody": "Anahtar havuzdan kalıcı olarak çıkar ve yeni sunuculara verilmez. Elinizde kopyası yoksa geri getirilemez."
+    },
+    "imageImports": {
+      "title": "Hazır imaj indir",
+      "explain": "Tek başına ESXi’de şablon yoktur. Panel, yayıncının bulut imajını indirir, denetler ve host’a kapalı bir VM olarak koyar; yeni sunucular onun kopyasıdır. O VM’i kapalı tutun ve değiştirmeyin.",
+      "image": "İmaj",
+      "location": "Konum",
+      "download": "İndir",
+      "started": "İndirme başladı.",
+      "progress": "İlerleme: {name}",
+      "remove": "Kaldır",
+      "cancel": "Vazgeç",
+      "removeConfirm": "Süren indirme durdurulur; ondan bir şey kalmaz.",
+      "states": {
+        "copying": "İndiriliyor",
+        "failed": "Başarısız"
+      }
     },
     "isos": {
       "title": "ISO kütüphanesi",

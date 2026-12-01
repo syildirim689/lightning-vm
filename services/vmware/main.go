@@ -106,7 +106,7 @@ func handler(token string, guard *netGuard) http.Handler {
 	newVM := func() any { return &VMRequest{} }
 	// Network discovery: anonymous ServiceContent per address, no credentials (scan.go).
 	handle("/v1/scan", 120*time.Second, func() any { return &ScanRequest{} }, func(ctx context.Context, r any) (any, error) { return scan(ctx, guard, *r.(*ScanRequest)) })
-	handle("/v1/vm/clone", 60*time.Second, func() any { return &CloneRequest{} }, func(ctx context.Context, r any) (any, error) { return cloneVM(ctx, guard, *r.(*CloneRequest)) })
+	handle("/v1/vm/clone", 110*time.Second, func() any { return &CloneRequest{} }, func(ctx context.Context, r any) (any, error) { return cloneVM(ctx, guard, *r.(*CloneRequest)) })
 	handle("/v1/vm/find", 30*time.Second, newVM, func(ctx context.Context, r any) (any, error) {
 		q := r.(*VMRequest)
 		return withClient(ctx, guard, q.Request, func(c *vim25.Client) (any, error) {
@@ -231,7 +231,12 @@ func handler(token string, guard *netGuard) http.Handler {
 		q := r.(*VMRequest)
 		return withClient(ctx, guard, q.Request, func(c *vim25.Client) (any, error) { return powerReport(ctx, c) })
 	})
+	handle("/v1/vm/cleanup", 110*time.Second, func() any { return &CleanupRequest{} }, func(ctx context.Context, r any) (any, error) {
+		q := r.(*CleanupRequest)
+		return withClient(ctx, guard, q.Request, func(c *vim25.Client) (any, error) { return cleanupVM(ctx, c, *q) })
+	})
 	mux.HandleFunc("PUT /v1/iso/upload", uploadHandler(guard))
+	mux.HandleFunc("PUT /v1/image/upload", imageUploadHandler(guard))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/healthz" {
 			got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")

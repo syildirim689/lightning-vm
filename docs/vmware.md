@@ -52,7 +52,7 @@ Keşif, sürümden şu sonuçları çıkarır (`services/vmware/compat.go`):
 |---|---|---|---|
 | vCenter 7.0 U3 ve üstü (8.x, 9.x) | var | yerleşik cloud-init (`CustomizationCloudinitPrep`) | şablonda VMware Tools 11.3+ ve cloud-init 21.3+ |
 | vCenter 6.0 – 7.0 U2 | var | guestinfo (`guestinfo.metadata` / `guestinfo.userdata`, base64) | şablonda cloud-init 21.3+ ve VMware datasource |
-| Tek başına ESXi | yok (klonlama vCenter ister) | — | envanter, konsol ve metrikler çalışır |
+| Tek başına ESXi | var (imaj diskinin kopyası, [provisioning.md](provisioning.md#tek-başına-esxi)) | guestinfo | şablon yok: imaj panelden indirilir |
 | Ücretsiz ESXi | yok | — | API salt okunur |
 
 Uyarılar:

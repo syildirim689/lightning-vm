@@ -88,7 +88,7 @@ export type Guarantee = 'reserved' | 'unshared' | null;
 export type Ratios = { cpu_overcommit: number; memory_overcommit: number };
 export function guaranteeOf(kind: string, p: Ratios, sharesCompute: boolean): Guarantee {
   if (reservingKinds.includes(kind)) return 'reserved';
-  if (kind === 'esxi') return null; // no server can be made there, so there is nothing to promise
+  if (kind === 'esxi') return null; // servers there are shared ones: nothing is reserved for them
   return p.cpu_overcommit === 1 && p.memory_overcommit === 1 && !sharesCompute ? 'unshared' : null;
 }
 // What a server takes of the pool's offered (oversold) units: a dedicated one its size times the ratios, so that it is
@@ -120,15 +120,17 @@ export function exceededQuota(limits: Limits, usage: Usage, s: Shape): string[] 
 // kind and the operations discovery stored for its service account. The console and firewalls depend on privileges
 // (firewalls also on vCenter with a distributed switch); moving a server and saving it as an image need vCenter; backups
 // and ISOs work on any VMware connection. The other adapters answer PLATFORM_NOT_SUPPORTED to all of these (their `later` lists).
-// create: whether a server can be made here at all: the adapter copies a template for the stored account. A standalone ESXi
-// cannot (cloning needs vCenter), whatever was stored; servers that are there already are managed as everywhere.
+// create: whether a server can be made here at all: the adapter copies a template (on a standalone ESXi the disk of an
+// image the panel imported) for the stored account. Servers that are there already are managed all the same.
+// copy: whether a server can be copied into a new one; a standalone ESXi copies only images.
 // metrics: whether the adapter returns performance samples (the charts); the others answer with none.
-export type Capabilities = { create: boolean; console: boolean; firewall: boolean; migrate: boolean; image: boolean; backup: boolean; iso: boolean; metrics: boolean };
+export type Capabilities = { create: boolean; copy: boolean; console: boolean; firewall: boolean; migrate: boolean; image: boolean; backup: boolean; iso: boolean; metrics: boolean };
 // Platforms whose adapter cannot measure a server's CPU (it reported 0): nothing is concluded about idle or oversized servers there.
 export const noCpuKinds = ['xcpng', 'ovirt', 'libvirt', 'incus'];
-const creatingKinds = ['vcenter', 'proxmox', 'xcpng', 'ovirt', 'hyperv', 'libvirt', 'incus'];
+const creatingKinds = ['vcenter', 'esxi', 'proxmox', 'xcpng', 'ovirt', 'hyperv', 'libvirt', 'incus'];
 export function capabilitiesOf(kind: string, operations: Record<string, boolean> | null | undefined): Capabilities {
   const vmware = kind === 'vcenter' || kind === 'esxi';
-  return { create: creatingKinds.includes(kind) && !!operations?.cloneFromImage, console: vmware && !!operations?.console, firewall: vmware && !!operations?.firewall, migrate: kind === 'vcenter', image: kind === 'vcenter', backup: vmware, iso: vmware,
+  const create = creatingKinds.includes(kind) && !!operations?.cloneFromImage;
+  return { create, copy: create && kind !== 'esxi', console: vmware && !!operations?.console, firewall: vmware && !!operations?.firewall, migrate: kind === 'vcenter', image: kind === 'vcenter', backup: vmware, iso: vmware,
     metrics: vmware || kind === 'proxmox' };
 }

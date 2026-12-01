@@ -12,6 +12,7 @@ import { capabilitiesOf, checkCustom, costOf, exceededQuota, fits, guaranteeOf, 
 import { locationColumns } from './locations';
 import { getSettings } from './settings-store';
 import type { Application } from './applications';
+import { callAdapter, storedTarget } from './vmware';
 
 type Input = Record<string, unknown>;
 
@@ -256,7 +257,7 @@ async function readImage(body: Input) {
   const v = { name: f.text('name'), family: ['linux', 'windows', 'esxi'].includes(String(body.family)) ? String(body.family) : (f.errors.family = 'INVALID_VALUE', ''),
     connectionId: f.text('connectionId', 36), templateMoref: f.text('templateMoref', 80), minDiskGb: f.int('minDiskGb', 1, 65536, 10), cloudInit: body.cloudInit !== false };
   f.done();
-  const { rows: [t] } = await pool.query('SELECT template FROM vmware_vms WHERE connection_id = $1 AND moref = $2', [v.connectionId, v.templateMoref]).catch(() => ({ rows: [] }));
+  const { rows: [t] } = await pool.query("SELECT (template OR name LIKE 'lvm-img-%') AS template FROM vmware_vms WHERE connection_id = $1 AND moref = $2", [v.connectionId, v.templateMoref]).catch(() => ({ rows: [] }));
   if (!t) throw apiError(400, 'VALIDATION_FAILED', 'Not in inventory', { templateMoref: 'NOT_IN_INVENTORY' });
   if (!t.template) throw apiError(400, 'VALIDATION_FAILED', 'Not a template', { templateMoref: 'NOT_A_TEMPLATE' });
   return v;
@@ -409,8 +410,18 @@ export class CatalogAdminController {
 
   @Delete('images/:id') @HttpCode(204) @Can('catalog.manage')
   async deleteImage(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
-    const { rowCount } = await guarded(() => pool.query('DELETE FROM os_images WHERE id = $1', [id]));
-    if (!rowCount) throw apiError(404, 'NOT_FOUND', 'Unknown image');
+    const gone = await guarded(() => inTransaction(async (client) => {
+      const { rows: [i] } = await client.query('DELETE FROM os_images WHERE id = $1 RETURNING connection_id', [id]);
+      if (!i) return false;
+      // An image the panel downloaded (image-imports.ts) takes its VM with it; the row stays when the host refuses.
+      if ((await client.query('DELETE FROM image_imports WHERE id = $1', [id])).rowCount) {
+        const { rows: [c] } = await client.query('SELECT * FROM vmware_connections WHERE id = $1', [i.connection_id]);
+        await callAdapter('/v1/image/delete', { ...storedTarget(c), name: `lvm-img-${id}` }, 120_000);
+        await client.query('DELETE FROM vmware_vms WHERE connection_id = $1 AND name = $2', [i.connection_id, `lvm-img-${id}`]);
+      }
+      return true;
+    }));
+    if (!gone) throw apiError(404, 'NOT_FOUND', 'Unknown image');
     await audit(req, 'catalog.image_deleted', 'success', req.user.id, { id });
   }
 

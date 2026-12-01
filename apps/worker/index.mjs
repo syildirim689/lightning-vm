@@ -74,6 +74,12 @@ async function recover() {
         await notify('admin.iso_failed', 'staff:catalog.manage', { name: i.name, pool: i.pool, error: i.error });
       }
     }
+    // An image import likewise.
+    const { rows: lost } = await pool.query("SELECT id FROM image_imports WHERE state = 'copying' AND updated_at < now() - interval '10 minutes'");
+    if (lost.length) {
+      const live = new Set((await isos.getJobs(['waiting', 'active', 'delayed', 'prioritized', 'paused'])).filter((j) => j?.name === 'image').map((j) => j.data?.importId));
+      for (const { id } of lost.filter((r) => !live.has(r.id))) await pool.query("UPDATE image_imports SET state = 'failed', error = 'IMAGE_DOWNLOAD_FAILED: the copy stopped before it finished', updated_at = now() WHERE id = $1 AND state = 'copying'", [id]);
+    }
   } catch (e) { log('error', 'recovery_failed', { code: e.code, error: String(e.message).slice(0, 200) }); }
 }
 const recoveryTimer = setInterval(recover, (Number(process.env.RECOVERY_SECONDS) || 60) * 1000);

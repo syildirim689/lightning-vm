@@ -15,7 +15,7 @@ import (
 )
 
 // Provisioning uses vCenter's CloneVM_Task with cloud-init guest customization
-// (CustomizationCloudinitPrep, vSphere 7.0 U3+). Standalone ESXi cannot clone through the API.
+// (CustomizationCloudinitPrep, vSphere 7.0 U3+). A standalone ESXi has neither: esxi.go.
 
 type CloneRequest struct {
 	Request
@@ -46,6 +46,8 @@ type CloneRequest struct {
 	// The source VM may carry a reservation (a dedicated server's, or a template made from one) that vCenter's clone
 	// takes over: true sets both reservations to 0 and unlocks the memory one. Not with Reserve.
 	ClearReservation bool `json:"clearReservation"`
+	// Standalone ESXi: the disk was copied by the task an earlier call answered with (hostClone).
+	Copied bool `json:"copied"`
 }
 
 type VMState struct {
@@ -130,7 +132,7 @@ func cloneVM(ctx context.Context, g *netGuard, r CloneRequest) (map[string]any, 
 	}
 	defer logout(ctx, sm)
 	if c.ServiceContent.About.ApiType != "VirtualCenter" {
-		return nil, &Failure{Code: "PROVISIONING_NOT_SUPPORTED", Message: "cloning needs vCenter"}
+		return hostClone(ctx, c, r)
 	}
 	if existing, err := findVM(ctx, c, r.Name); err != nil {
 		return nil, classify(err)

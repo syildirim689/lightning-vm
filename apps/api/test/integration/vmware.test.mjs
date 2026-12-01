@@ -78,7 +78,7 @@ test('vCenter and standalone ESXi are told apart and stored with an encrypted pa
   vcId = vc.json().id;
   const esx = await send('POST', '/admin/vmware/connections', { name: 'Sim ESXi', host: esxi, port: 8989, ...esxCreds, tls: { mode: 'pinned', sha256: esxPin } });
   assert.equal(esx.statusCode, 201, esx.body);
-  assert.deepEqual([esx.json().product.kind, esx.json().operations.automationApi, esx.json().operations.cloneFromImage], ['esxi', false, false]);
+  assert.deepEqual([esx.json().product.kind, esx.json().operations.automationApi, esx.json().operations.cloneFromImage], ['esxi', false, esx.json().operations.createVm]);
   esxId = esx.json().id;
 
   const { rows } = await pool.query('SELECT password_enc FROM vmware_connections');

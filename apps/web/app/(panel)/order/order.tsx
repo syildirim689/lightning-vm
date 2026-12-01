@@ -1,5 +1,6 @@
 "use client";
 import NextLink from 'next/link';
+import { OrderMissing } from './order-missing';
 import { Button, Card, Radio, RadioGroup, Separator, Spinner, toast } from '@heroui/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
@@ -185,7 +186,7 @@ export default function Order() {
   });
 
   if (!catalog) return <Loading of={['catalog']}/>;
-  if (!catalog.pools.length) return <><PageHeader title={t('title')}/><Empty icon={<I name="map-pin" size={28}/>} title={t('nothingOffered')}/></>;
+  if (!catalog.pools.length) return <><PageHeader title={t('title')}/><OrderMissing locations={0}/><Empty icon={<I name="map-pin" size={28}/>} title={t('nothingOffered')}/></>;
   const packages = catalog.packages.filter((p) => p.poolIds.includes(d.poolId) && (!activeType || p.typeKey === activeType));
   const image = catalog.images.find((i) => i.id === d.imageId);
   // Why a package cannot be ordered right now, if it cannot (the API checks again on create).
@@ -280,6 +281,7 @@ export default function Order() {
     </ol>
     {mustVerify && <div className="mb-6"><Notice tone="warning" title={tv('orderNotice')}>{tv('orderNoticeBody')}{' '}
       <NextLink href="/account?tab=profile" className="font-medium text-accent hover:underline">{tv('orderNoticeLink')}</NextLink></Notice></div>}
+    <OrderMissing locations={catalog.pools.length}/>
     {remembered && !d.cloneFrom && <div className="mb-6" data-remembered><Notice tone="default" title={t('remembered.title', { name: remembered.from })}>
       {t('remembered.body', { what: remembered.picked.map((k) => t(`remembered.what.${k}`)).join(', ') })}{' '}
       <button type="button" className="min-h-11 font-medium text-accent hover:underline sm:min-h-0" onClick={startFresh}>{t('remembered.fresh')}</button></Notice></div>}

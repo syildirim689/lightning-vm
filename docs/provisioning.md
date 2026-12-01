@@ -231,8 +231,19 @@ tabloya bakın; burada yalnızca VMware dışında olmayanlar işaretlendi.
 - **IPv6:** IP havuzunda önek varsa sunucuya o önekten bir adres de verilir ([ip-management.md](ip-management.md)).
 - **Grafikler ve ölçümler:** VMware ve Proxmox'ta kullanım geçmişi gösterilir; diğer platformlarda grafikler boş gelir.
 
+## Tek başına ESXi
+vCenter yoksa klonlama ve şablon da yoktur; panel kendi yolunu kullanır (`services/vmware/esxi.go`):
+- **İmaj:** Katalog → İşletim sistemi imajları → *Hazır imaj indir*. Panel, Ubuntu bulut imajını (OVA) indirir, yayıncının
+  SHA-256 listesine göre denetler ve host'a `lvm-img-<imaj kimliği>` adlı kapalı bir VM olarak koyar. Bu VM açılmamalı,
+  snapshot alınmamalı ve değiştirilmemelidir; imaj silinince VM de silinir.
+- **Sunucu:** imajın diski `[datastore] lvm-<sunucu kimliği>/` klasörüne kopyalanır, VM bu diskin çevresinde oluşturulur,
+  disk istenen boyuta büyütülür, misafir cloud-init verisini `guestinfo` üzerinden alır (cloud-init 21.3+).
+- **Yarıda kalma:** kopyanın sonucu bilinmiyorsa disk baştan kopyalanır; VM oluşmuşsa o kullanılır. VM'i hiç oluşmamış bir
+  sunucu silinince klasörü de silinir; klasörü kullanan kayıtlı bir VM varsa silinmez.
+- **Yok:** ayrılmış (VDS) sunucu, sunucudan kopya, kişisel imaj, taşıma, firewall. Ücretsiz ESXi lisansında API salt
+  okunur olduğu için oluşturma da yoktur.
+
 ## Henüz yok
-- Standalone ESXi üzerinde oluşturma (API ile kopyalama yok; `PROVISIONING_NOT_SUPPORTED`).
 - Çalışan bir sunucuya sonradan ek IP ekleme.
 - VMware dışındaki platformlarda konsol, firewall, yedek, ISO, özel ağ ve taşıma.
 

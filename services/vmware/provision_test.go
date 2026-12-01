@@ -145,15 +145,6 @@ func TestDestroyOnlyTouchesManagedVMs(t *testing.T) {
 	}
 }
 
-func TestStandaloneESXiCannotClone(t *testing.T) {
-	host, port, srv := startSim(t, simulator.ESX())
-	_, err := cloneVM(context.Background(), testGuard(), CloneRequest{Request: Request{Host: host, Port: port, Username: "u", Password: "p",
-		TLS: TLSSettings{Mode: "pinned", SHA256: fingerprint(srv.Certificate().Raw)}}, Name: "lvm-x", Template: "vm-1", Pool: "p", Datastore: "d", Network: "n"})
-	if classify(err).Code != "PROVISIONING_NOT_SUPPORTED" {
-		t.Fatalf("got %v", err)
-	}
-}
-
 // Before vCenter 7.0U3 there is no native cloud-init customization: the same metadata and user data go
 // into guestinfo.* extraConfig for cloud-init's VMware datasource, and no customization spec is sent.
 func TestCloneWithGuestinfo(t *testing.T) {

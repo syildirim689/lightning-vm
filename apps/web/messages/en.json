@@ -121,6 +121,9 @@
     "NOT_MANAGED": "This VM was not created by the platform; it was not touched.",
     "VM_MISMATCH": "The VM id recorded for this server now belongs to another VM on the platform; nothing was touched. An administrator runs “Reconcile now” on the servers page, which finds the server's VM again by its name.",
     "TASK_NOT_FOUND": "The VMware task is no longer known; the result was checked on the VM itself.",
+    "IMAGE_INVALID": "The file is not a usable image.",
+    "IMAGE_CHECKSUM_MISMATCH": "The downloaded image is not the one its publisher lists; nothing was kept. Try again.",
+    "IMAGE_DOWNLOAD_FAILED": "The image could not be downloaded. Check that the panel server reaches the internet and try again.",
     "TEMPLATE_HAS_NO_NIC": "The template has no network adapter.",
     "TEMPLATE_NOT_FOUND": "The template was not found in VMware.",
     "TOOLS_NOT_RUNNING": "A clean shutdown needs the guest agent (VMware Tools, QEMU guest agent…) running in the server. You can force it off instead.",
@@ -1356,6 +1359,15 @@
       "invalid": "The configuration in the link is no longer offered; your choices were left as they were."
     },
     "title": "New server",
+    "notReady": {
+      "title": "What is missing before a server can be ordered",
+      "open": "Open",
+      "pool": "There is no resource pool (location) yet.",
+      "create": "No connection can create servers: its account lacks the rights, or its licence is read-only. Discover the connection again after changing them.",
+      "hidden": "No location is active and public.",
+      "image": "There is no operating system image yet.",
+      "ip": "There is no IP pool yet: a new server gets its address from one."
+    },
     "nothingOffered": "No location is offered right now.",
     "location": "Location",
     "image": "Operating system",
@@ -1559,7 +1571,7 @@
       "needConnection": "Add an ESXi/vCenter connection first.",
       "new": "New resource pool",
       "create": "Create pool",
-      "cannotCreate": "Servers cannot be created through this connection: a standalone ESXi cannot clone (vCenter is needed), or the account lacks the right. Customers are not offered this location. Servers that are already there can be managed.",
+      "cannotCreate": "Servers cannot be created through this connection: the account lacks the rights, or the licence makes the API read-only. Customers are not offered this location. Servers that are already there can be managed.",
       "ratios": "Overcommit: CPU {cpu}x, RAM {memory}x, storage {storage}x",
       "storageNote": "Storage: {written} GB written, {provisioned} GB provisioned (thin), real free space {free} GB.",
       "location": "Location",
@@ -1879,6 +1891,22 @@
       },
       "keyRemoveTitle": "Delete the license key ending in …{hint}?",
       "keyRemoveBody": "The key leaves the pool for good and is not given to new servers. Without a copy of it you cannot get it back."
+    },
+    "imageImports": {
+      "title": "Download a ready image",
+      "explain": "A standalone ESXi has no templates. The panel downloads the publisher’s cloud image, checks it and puts it on the host as a powered-off VM; new servers are copies of it. Keep that VM off and unchanged.",
+      "image": "Image",
+      "location": "Location",
+      "download": "Download",
+      "started": "The download has started.",
+      "progress": "Progress: {name}",
+      "remove": "Remove",
+      "cancel": "Cancel",
+      "removeConfirm": "A running download is stopped; nothing of it is kept.",
+      "states": {
+        "copying": "Downloading",
+        "failed": "Failed"
+      }
     },
     "isos": {
       "title": "ISO library",

@@ -10,7 +10,7 @@ import (
 type Compat struct {
 	APIVersion    string `json:"apiVersion"`
 	Customization string `json:"customization"` // "cloudinit" (native, vCenter 7.0U3+), "guestinfo" (cloud-init VMware datasource), "none"
-	Clone         bool   `json:"clone"`         // template cloning needs vCenter
+	Clone         bool   `json:"clone"`         // servers can be made: vCenter clones a template, a standalone ESXi copies an image's disk
 	ConsoleURL    bool   `json:"consoleUrl"`    // AcquireTicket returns a ready URL (API 7.0+); older ones are built by the adapter
 	Support       string `json:"support"`       // "supported", "end-of-support" (6.7, 7.0) or "legacy" (below 7.0)
 }
@@ -32,16 +32,16 @@ func apiAtLeast(v, min string) bool {
 }
 
 func compatFor(kind, apiVersion, writeAPI string) Compat {
-	c := Compat{APIVersion: apiVersion, Clone: kind == "vcenter", ConsoleURL: apiAtLeast(apiVersion, "7.0"), Support: "supported", Customization: "none"}
+	c := Compat{APIVersion: apiVersion, Clone: kind == "vcenter" || writeAPI != "restricted", ConsoleURL: apiAtLeast(apiVersion, "7.0"), Support: "supported", Customization: "none"}
 	switch {
 	case !apiAtLeast(apiVersion, "7.0"):
 		c.Support = "legacy"
 	case !apiAtLeast(apiVersion, "8.0"):
 		c.Support = "end-of-support"
 	}
-	if kind == "vcenter" && writeAPI != "restricted" {
+	if writeAPI != "restricted" {
 		c.Customization = "guestinfo"
-		if apiAtLeast(apiVersion, "7.0.3") {
+		if kind == "vcenter" && apiAtLeast(apiVersion, "7.0.3") {
 			c.Customization = "cloudinit"
 		}
 	}

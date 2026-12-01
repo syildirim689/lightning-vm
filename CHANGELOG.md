@@ -14,6 +14,15 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
 
 ## [Unreleased]
 
+### Added
+- **Servers on a standalone ESXi, without vCenter** ([docs/provisioning.md](docs/provisioning.md#tek-başına-esxi)). The panel
+  downloads an Ubuntu cloud image into the host (Catalog → Operating system images), checks it against the publisher's
+  SHA-256 list, and makes servers from a copy of its disk; cloud-init gets its data through guestinfo. Order, reinstall and
+  delete work; dedicated servers, copies of a server, personal images, migration and firewalls do not. Not possible with
+  the free ESXi licence (read-only API).
+- The order page tells staff what is missing before a server can be ordered (location, image, IP pool).
+- One migration (`094_esxi_create`); a standalone ESXi that is connected already needs no new discovery.
+
 ## [0.10.0] - 2026-12-01
 
 Ninth public release, still **beta**. Packages and custom sizes have a type (VPS, VDS or your own), a dedicated type is

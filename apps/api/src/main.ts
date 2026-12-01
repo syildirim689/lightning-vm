@@ -36,6 +36,7 @@ import { PlacementController } from './placement';
 import { DiskPriceController, DisksController } from './disks';
 import { PrivateNetworksController, PrivateNetworkSettingsController } from './privnet';
 import { ImagesController } from './images';
+import { ImageImportsController } from './image-imports';
 import { ensureRoles, watchRoles } from './permissions';
 import { AttentionController, InsightsController, startInsightAlerts, StaffInsightsController } from './insights';
 import { startHostLive } from './host-live';
@@ -107,7 +108,7 @@ export const controllers = [HealthController, SavedViewsController, ApiAdminCont
   InsightsController, StaffInsightsController, AttentionController, ApplicationsController, ApplicationCallbackController, UserSecurityController, ServerUpdatesController, GuestUpdatesController, AdminServerUpdatesController, IsoAdminController, ServerIsoController, DomainController, LocationsController, TopologyAdminController, TopologyController, PowerController, AbuseController, VdcAdminController, VdcController, SmartController, OnboardingController, DigestController, AccountExportController, TimeZoneController, MySessionsController, EmailVerificationController, SchedulesController, AuditController, ActivityController, AnnouncementController, AnnouncementAdminController, SnapshotsController, AlertsController, TerminalController, ChatController, ChatSettingsController, LiveController, DirectorySettingsController, StatusController, StatusPageSettingsController, UserSummaryController, IncidentsController, SupportController, SupportAdminController, StatsController, SignInMethodsController,
   // Rule-based helpers (docs/smart-features.md), on their own line so that the long one above is not touched for them.
   AnomaliesController, AnomaliesAdminController, ServerHintsController, ScheduleSuggestionController, MaintenanceHoursController, PeriodicDigestController, PaymentRiskController, SupportSimilarController, SupportSuggestController,
-  BillingController, BillingCallbackController, BillingAdminController, BillingSettingsController, EinvoiceSettingsController, EinvoiceDocumentController, DeveloperController, ImportController, DisputesController, DisputesAdminController, ExternalController, BackupsController, BackupsAdminController, ResellerController, ResellersAdminController, PlacementController, DisksController, DiskPriceController, PrivateNetworksController, PrivateNetworkSettingsController, ImagesController, CouponsAdminController, TransfersController, TransfersAdminController];
+  BillingController, BillingCallbackController, BillingAdminController, BillingSettingsController, EinvoiceSettingsController, EinvoiceDocumentController, DeveloperController, ImportController, DisputesController, DisputesAdminController, ExternalController, BackupsController, BackupsAdminController, ResellerController, ResellersAdminController, PlacementController, DisksController, DiskPriceController, PrivateNetworksController, PrivateNetworkSettingsController, ImagesController, ImageImportsController, CouponsAdminController, TransfersController, TransfersAdminController];
 reference.controllers = controllers;
 @Module({ controllers })
 class AppModule {}

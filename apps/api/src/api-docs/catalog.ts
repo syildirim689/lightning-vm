@@ -286,6 +286,30 @@ export default {
     returns: { tr: 'İçerik yok (204).', en: 'No content (204).' },
     errors: ['NOT_FOUND', 'IN_USE'],
   },
+  'GET /admin/image-imports': {
+    tag: 'admin-catalog',
+    summary: { tr: 'Tek başına ESXi için indirilebilecek imajları ve süren indirmeleri verir.', en: 'Returns the images that can be downloaded for a standalone ESXi, and the downloads in progress.' },
+    returns: { tr: '{ presets, pools, imports }; biten indirmeler imaj listesindedir.', en: '{ presets, pools, imports }; finished downloads are in the image list.' },
+  },
+  'POST /admin/image-imports': {
+    tag: 'admin-catalog',
+    summary: { tr: 'Bir bulut imajını indirip ESXi konumuna yükler.', en: 'Downloads a cloud image into a standalone ESXi location.' },
+    details: { tr: 'Arka planda çalışır; dosya, yayıncının SHA-256 listesine göre denetlenir.', en: 'Runs in the background; the file is checked against the list of SHA-256 sums its publisher keeps.' },
+    body: [
+      { name: 'preset', type: 'string', required: true, text: { tr: 'İmaj anahtarı (listeden).', en: 'Image key (from the list).' } },
+      { name: 'poolId', type: 'uuid', required: true, text: { tr: 'Konum.', en: 'Location.' } },
+    ],
+    example: { preset: 'ubuntu-noble', poolId: '0b8e5c1a-7d2f-4e61-8a3b-5c6d7e8f9a0b' },
+    returns: { tr: '{ id }', en: '{ id }' },
+    errors: ['VALIDATION_FAILED', 'PLATFORM_NOT_SUPPORTED', 'PROVISIONING_NOT_SUPPORTED', 'IN_USE'],
+  },
+  'DELETE /admin/image-imports/:id': {
+    tag: 'admin-catalog',
+    summary: { tr: 'Süren indirmeyi durdurur ya da başarısız olanı listeden kaldırır.', en: 'Stops a running download or dismisses a failed one.' },
+    params: [id('İndirme.', 'Download.')],
+    returns: { tr: 'İçerik yok (204).', en: 'No content (204).' },
+    errors: ['NOT_FOUND'],
+  },
   'GET /admin/packages': {
     tag: 'admin-catalog',
     summary: { tr: 'Paketleri listeler.', en: 'Lists packages.' },

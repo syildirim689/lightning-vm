@@ -4,7 +4,7 @@
 import { spawn } from 'node:child_process';
 import { request } from 'node:http';
 import { readFileSync } from 'node:fs';
-import { Transform } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import { adapter, adapterBase, connectionTarget, decrypt, OperationError } from './operations.mjs';
 
 // rclone stores these options obscured; everything else is passed as given.
@@ -133,8 +133,79 @@ async function deleteIso(db, data) {
   await db.query('DELETE FROM isos WHERE id = $1', [iso.id]);
 }
 
+// An operating system image for a standalone ESXi: the publisher's OVA, streamed into a VM of the panel's own
+// ("lvm-img-<id>", powered off) that new servers copy their disk from. The checksum comes from the publisher's list and
+// is checked by the adapter over the whole file before the VM is kept. Nothing is stored here.
+export const listedSum = (text, file) => String(text).split('\n').map((l) => /^([0-9a-f]{64}) [ *](.+)$/i.exec(l.trim())).find((m) => m?.[2] === file)?.[1].toLowerCase() ?? null;
+async function importImage(db, data, log) {
+  const { rows: [im] } = await db.query(`SELECT i.*, p.connection_id, p.datastore_morefs, p.compute_moref, p.network_moref FROM image_imports i JOIN resource_pools p ON p.id = i.pool_id WHERE i.id = $1`, [data.importId]);
+  if (!im || im.state !== 'copying') return;
+  const name = `lvm-img-${im.id}`;
+  const stop = new AbortController();
+  let copied = 0, cancelled = false, timer;
+  try {
+    const get = async (url, signal) => {
+      const res = await fetch(url, { signal }).catch(() => { throw new OperationError('IMAGE_DOWNLOAD_FAILED', new URL(url).hostname); });
+      if (!res.ok) throw new OperationError('IMAGE_DOWNLOAD_FAILED', `${new URL(url).hostname}: HTTP ${res.status}`);
+      return res;
+    };
+    const sha256 = listedSum(await (await get(im.sums_url, AbortSignal.timeout(30_000))).text(), im.url.split('/').pop());
+    if (!sha256) throw new OperationError('IMAGE_DOWNLOAD_FAILED', 'the publisher lists no checksum for the file');
+    const { rows: [ds] } = await db.query('SELECT moref FROM vmware_datastores WHERE connection_id = $1 AND moref = ANY($2) AND accessible ORDER BY free_bytes DESC LIMIT 1', [im.connection_id, im.datastore_morefs]);
+    const { rows: [cp] } = await db.query('SELECT resource_pool FROM vmware_compute WHERE connection_id = $1 AND moref = $2', [im.connection_id, im.compute_moref]);
+    if (!ds || !cp?.resource_pool) throw new OperationError('INVENTORY_STALE', 'datastore or resource pool not in inventory');
+    const { rows: [c] } = await db.query('SELECT * FROM vmware_connections WHERE id = $1', [im.connection_id]);
+    const target = connectionTarget(c);
+    const res = await get(im.url, stop.signal);
+    const size = Number(res.headers.get('content-length'));
+    if (!(size > 0)) throw new OperationError('IMAGE_DOWNLOAD_FAILED', 'the publisher does not report the file size');
+    await db.query('UPDATE image_imports SET size_bytes = $2, copied_bytes = 0, updated_at = now() WHERE id = $1', [im.id, size]);
+    timer = setInterval(async () => { // progress; an import removed meanwhile stops
+      if (copyStopped(await db.query('UPDATE image_imports SET copied_bytes = $2, updated_at = now() WHERE id = $1 RETURNING state', [im.id, copied]).catch(() => null))) { cancelled = true; stop.abort(); }
+    }, 3000);
+    const token = readFileSync(process.env.VMWARE_SERVICE_TOKEN_FILE ?? '/run/secrets/vmware_token', 'utf8').trim();
+    const header = Buffer.from(JSON.stringify({ ...target, name, pool: cp.resource_pool, datastore: ds.moref, network: im.network_moref, sha256 })).toString('base64');
+    const out = await new Promise((resolve, reject) => {
+      const req = request(new URL('/v1/image/upload', adapterBase(target.platform)), { method: 'PUT', headers: { authorization: `Bearer ${token}`, 'x-upload': header, 'content-length': size, 'content-type': 'application/octet-stream' } }, (r) => {
+        let text = '';
+        r.on('data', (d) => { text += d; });
+        r.on('end', () => {
+          const j = (() => { try { return JSON.parse(text); } catch { return null; } })();
+          if (r.statusCode === 200 && j?.template) resolve(j); else reject(new OperationError(j?.code ?? 'VMWARE_ERROR', j?.message, true));
+        });
+      });
+      req.on('error', () => reject(new OperationError('VMWARE_SERVICE_UNAVAILABLE', 'adapter unreachable')));
+      const body = Readable.fromWeb(res.body);
+      body.on('error', () => { req.destroy(); reject(new OperationError('IMAGE_DOWNLOAD_FAILED', 'the download broke off')); });
+      body.pipe(new Transform({ transform(chunk, _e, cb) { copied += chunk.length; cb(null, chunk); } })).pipe(req);
+    });
+    const client = await db.connect();
+    let kept = false;
+    try {
+      await client.query('BEGIN');
+      kept = (await client.query("UPDATE image_imports SET state = 'ready', copied_bytes = $2, error = NULL, updated_at = now() WHERE id = $1 AND state = 'copying'", [im.id, copied])).rowCount > 0;
+      if (kept) {
+        await client.query(`INSERT INTO os_images (id, name, family, connection_id, template_moref, min_disk_gb, cloud_init) VALUES ($1, $2, 'linux', $3, $4, $5, true)`,
+          [im.id, im.name, im.connection_id, out.template, Math.max(1, out.diskGb || 10)]);
+        // Listed at once, without another discovery (the name is what tells an image from a server).
+        await client.query(`INSERT INTO vmware_vms (connection_id, moref, name, power_state, template) VALUES ($1, $2, $3, 'poweredOff', false) ON CONFLICT (connection_id, moref) DO UPDATE SET name = EXCLUDED.name, template = false`, [im.connection_id, out.template, name]);
+      }
+      await client.query('COMMIT');
+    } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
+    if (!kept) await adapter('/v1/image/delete', { ...target, name });
+    log('info', 'image_imported', { image: im.id, bytes: copied, kept });
+  } catch (e) {
+    stop.abort();
+    if (cancelled) return;
+    const error = `${/^[A-Z_]+$/.test(e.code ?? '') ? e.code : 'VMWARE_ERROR'}${e.detail ? `: ${e.detail}` : ''}`.slice(0, 400);
+    await db.query("UPDATE image_imports SET state = 'failed', error = $2, updated_at = now() WHERE id = $1 AND state = 'copying'", [im.id, error]);
+    log('warn', 'image_import_failed', { image: im.id, code: e.code, detail: String(e.detail ?? e.message ?? '').slice(0, 200) });
+  } finally { clearInterval(timer); }
+}
+
 export async function processIso(db, job, log, notify = async () => {}) {
   if (job.name === 'browse') return browse(db, job.data);
   if (job.name === 'import') return importIso(db, job.data, log, notify);
+  if (job.name === 'image') return importImage(db, job.data, log);
   if (job.name === 'delete') return deleteIso(db, job.data);
 }

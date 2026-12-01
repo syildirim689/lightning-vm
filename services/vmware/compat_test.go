@@ -13,7 +13,8 @@ func TestCompat(t *testing.T) {
 		{"vcenter", "7.0.3.0", "available", "cloudinit", "end-of-support", true, true},
 		{"vcenter", "8.0.3.0", "available", "cloudinit", "supported", true, true},
 		{"vcenter", "9.0.0.0", "available", "cloudinit", "supported", true, true},
-		{"esxi", "8.0.3.0", "available", "none", "supported", false, true},
+		{"esxi", "8.0.3.0", "available", "guestinfo", "supported", true, true},
+		{"esxi", "8.0.3.0", "restricted", "none", "supported", false, true},
 		{"vcenter", "8.0.2.0", "restricted", "none", "supported", true, true},
 	}
 	for _, c := range cases {

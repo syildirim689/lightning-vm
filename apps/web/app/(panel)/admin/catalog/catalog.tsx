@@ -14,6 +14,7 @@ import { downloadCsv } from '../../../../lib/csv';
 import { useApiAction, useApiQuery } from '../../../../lib/query';
 import { sellable } from '../../../../lib/sizing';
 import { Applications } from './apps-ui';
+import { ImageImports } from './image-imports';
 import { IsoLibrary } from './iso-ui';
 import { flag, Locations, PoolLocation, useLocations } from './locations-ui';
 import { VdcAdmin } from './vdc-ui';
@@ -151,6 +152,7 @@ export default function Catalog() {
           {connections.length > 0 && <FormModal title={t('images.new')} label={t('images.new')}>{(close) => <ImageForm connections={connections} taken={images.map((x) => x.name)} onSaved={close}/>}</FormModal>}
         </div>
         {!connections.length && needConnection}
+        <ImageImports/>
         {search(images.length)}
         <DataTable label={t('images.title')} rows={shownImages} rowKey={(i) => i.id} empty={find ? t('noMatch') : t('images.empty')}
           sortBy={{ name: (i) => i.name, family: (i) => i.family, disk: (i) => i.minDiskGb }}
@@ -426,7 +428,7 @@ function ImageForm({ connections, image, taken = [], onSaved }: { connections: C
   const saved = useSaved(onSaved);
   const f = useApiForm(image ? { name: image.name, family: image.family, connectionId: image.connectionId, templateMoref: image.templateMoref, minDiskGb: String(image.minDiskGb) }
     : { name: '', family: 'linux', connectionId: connections[0]?.id ?? '', templateMoref: '', minDiskGb: '20' });
-  const vms = useApiQuery<Inventory>(['vmware', 'connection', f.values.connectionId], f.values.connectionId ? `/admin/vmware/connections/${f.values.connectionId}` : null).data?.vms.filter((v) => v.template) ?? [];
+  const vms = useApiQuery<Inventory>(['vmware', 'connection', f.values.connectionId], f.values.connectionId ? `/admin/vmware/connections/${f.values.connectionId}` : null).data?.vms.filter((v) => v.template || /^lvm-img-/.test(v.name)) ?? [];
   // A new image is named after the template chosen, until a name is typed.
   const template = vms.find((v) => v.moref === f.values.templateMoref);
   const { proposed: nameProposed } = useProposal(image ? undefined : template ? uniqueName(template.name, taken, { max: 100 }) : '', f.values.name, f.set('name'));

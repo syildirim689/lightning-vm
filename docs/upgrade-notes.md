@@ -5,6 +5,15 @@ madde neyin değiştiğini ve işletmecinin yapması gereken bir şey varsa onu 
 davranışı değiştirmeyen işler burada yoktur. Tahsilat çalıştırması API içinde beş dakikada bir çalışır; yani "ilk
 çalıştırma" yükseltmeden birkaç dakika sonradır.
 
+## Yayımlanmamış: tek başına ESXi'de sunucu oluşturma
+
+Bir migration vardır (`094_esxi_create`). Yeni `.env` değişkeni ve yeni bağımlılık yoktur.
+
+- **Tek başına ESXi artık satılabilir bir konumdur** (hesap VM oluşturabiliyorsa). Güncellemeden sonra o konumdaki paketler
+  sipariş sayfasında görünür; istemiyorsanız konumu pasif yapın. Önce imaj indirin ve IP havuzu ekleyin.
+- **Uzlaştırma tek başına ESXi'yi de kapsar:** paneldeki sunucusu host'ta bulunmayan VM'ler "bulunamadı" olarak işaretlenir.
+- API'ye yalnızca ekleme yapıldı: `/api/admin/image-imports`, `capabilities.copy`.
+
 ## 0.10.0 (beta): sunucu türleri (VPS, VDS ve kendi türleriniz) (2026-12-01)
 
 Bir migration vardır (`093_server_types`: yeni `server_types` tablosu; `packages`, `custom_rules` ve `servers`

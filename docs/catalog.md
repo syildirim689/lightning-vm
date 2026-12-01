@@ -126,10 +126,10 @@ Gerçekte ne uygulandığı, platform platform:
 | vCenter | `reserved` | VM'e CPU rezervasyonu (MHz) ve belleğin tamamı için bellek rezervasyonu (`MemoryReservationLockedToMax`) yazılır. Kopyadan, boyut değişikliğinden, geri dönüşten ve geri yüklemeden sonra vCenter'dan **okunup doğrulanır** ([provisioning.md](provisioning.md#ayrılmış-sunucunun-ayırması), [vmware.md](vmware.md#ayrılmış-sunucular)) | yok |
 | Hyper-V | `reserved` | `Set-VMProcessor -Reserve 100` (sanal işlemcilerin tamamı için yüzde 100 rezerv); bellek her sunucuda zaten sabittir (statik). **Okunup doğrulanmaz** ([hyperv.md](hyperv.md#ayrılmış-sunucular)) | yok |
 | Proxmox VE, XCP-ng, oVirt, libvirt (KVM), Incus | `unshared` | VM'e hiçbir şey yazılmaz: adaptör `reserve` alanını yok sayar. Söz yalnızca konumun fazla satış yapmamasıdır | CPU ve RAM oranı 1; işlemci kaynağı başka havuzla paylaşılmıyor |
-| Tek başına ESXi | yok (`null`) | Bu bağlantıda sunucu oluşturulamaz (kopyalama vCenter ister): konum sipariş sayfasında sunulmaz, ayrılmış paket bağlanamaz. Orada zaten olan ve içe aktarılan sunucular yönetilir | – |
+| Tek başına ESXi | yok (`null`) | Paylaşımlı (VPS) sunucu satılır; ayrılmış paket bağlanamaz, çünkü burada rezervasyon yapılmaz | – |
 
 ### Sunucu oluşturulamayan konum
-Konumun bağlantısı sunucu oluşturamıyorsa (tek başına ESXi, ya da hesabın kopyalama yetkisi yok: `cloneFromImage`)
+Konumun bağlantısı sunucu oluşturamıyorsa (hesabın yetkisi yok ya da lisans salt okunur: `cloneFromImage`)
 konum ve yalnızca orada satılan paketler sipariş ve bayi sayfalarında sunulmaz, uygunluk ve teklif "yer yok" der,
 sipariş eskisi gibi `409 PROVISIONING_NOT_SUPPORTED` ile reddedilir. Yönetici katalogda konumun kartında ve paketin
 "Satılabilir" sütununda nedenini görür; içgörü `PACKAGE_UNSELLABLE` bunu da sayar. `GET /api/catalog` konumu ve paketleri

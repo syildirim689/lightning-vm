@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { I } from '../../components/icon';
+import { supports } from '../../components/capabilities';
 import { Mono, Section, TextInput } from '../../components/ui';
 import { useApiForm } from '../../lib/form';
 import { apiFetch, type ApiError, useErrorText } from '../../lib/api';
@@ -132,7 +133,7 @@ export function CloneServer({ server, names }: { server: Server; names: string[]
   const t = useTranslations('Extras');
   const router = useRouter();
   const set = useOrder((s) => s.set);
-  if (server.vdcId || server.state !== 'ready') return null;
+  if (server.vdcId || server.state !== 'ready' || !supports(server, 'copy')) return null;
   // "web-1-copy", "web-1-copy2": always a valid host name, also for a 63-character original.
   const name = uniqueName(`${hostLabel(server.name, 58)}-copy`, names, { max: 63, sep: '' });
   return <Button variant="ghost" onPress={() => {

@@ -104,7 +104,7 @@ func TestDiscoverESXi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Product.Kind != "esxi" || res.Product.APIType != "HostAgent" || res.Operations["automationApi"] || res.Operations["cloneFromImage"] {
+	if res.Product.Kind != "esxi" || res.Product.APIType != "HostAgent" || res.Operations["automationApi"] || res.Operations["cloneFromImage"] != res.Operations["createVm"] {
 		t.Fatalf("standalone ESXi misdetected: %+v %+v", res.Product, res.Operations)
 	}
 	if len(res.Hosts) != 1 || res.Hosts[0].HardwareUUID == "" || len(res.Datastores) == 0 || len(res.Networks) == 0 {
@@ -137,7 +137,7 @@ func TestESXiPrivilegesFromRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if slices.Contains(res.Warnings, "PRIVILEGES_UNREADABLE") || !res.Operations["inventory"] || !res.Operations["console"] || !res.Operations["power"] || res.Operations["cloneFromImage"] {
+	if slices.Contains(res.Warnings, "PRIVILEGES_UNREADABLE") || !res.Operations["inventory"] || !res.Operations["console"] || !res.Operations["power"] || res.Operations["cloneFromImage"] != res.Operations["createVm"] {
 		t.Fatalf("privileges from the role: %v %v", res.Warnings, res.Operations)
 	}
 }

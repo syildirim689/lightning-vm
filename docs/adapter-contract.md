@@ -1541,6 +1541,15 @@ vSphere the port group key equals the port group's id.
 
 ---
 
+### 6.37 Standalone ESXi (VMware adapter only)
+- `POST /v1/vm/clone` on a standalone ESXi copies the disk of an image VM (`lvm-img-<uuid>`, off, no snapshots). Without
+  `copied` it answers `{ task, step: "copy" }`; after that task succeeded the same request with `copied: true` answers
+  `{ vm }`. `customization` must be `guestinfo`; `reserve` is refused.
+- `POST /v1/vm/cleanup` `{ name, datastores }`: removes the folder `lvm-<uuid>` a build left without a VM. `INVALID_STATE`
+  while a registered VM uses it.
+- `PUT /v1/image/upload`: an OVA as the body, `X-Upload` = base64 of the target with `name`, `pool`, `datastore`, `network`
+  and `sha256`. Answers `{ template, diskGb }`; codes `IMAGE_INVALID`, `IMAGE_CHECKSUM_MISMATCH`.
+
 ## 7. How the callers use it
 
 Two callers exist. Both read the token file on every call and send `POST` with `content-type:

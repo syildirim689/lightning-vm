@@ -274,10 +274,11 @@ async function ensureVM(db, ctx) {
   const { op, s } = ctx;
   if (s.vm_moref) return s.vm_moref;
   await setStep(db, op, 'clone');
-  let vm = null;
+  let vm = null, copied = false;
   if (op.provider_task_id) {
     const t = await waitTask(db, ctx, op.provider_task_id).catch((e) => { if (e.code === 'DUPLICATE_NAME') return {}; throw e; });
     vm = t.vm || (await find(ctx))?.moref || null;
+    copied = ctx.kind === 'esxi' && t.state === 'success'; // there the task only copied the disk (below)
     if (!vm) await saveTask(db, op, null); // the old task left nothing behind; a new clone is safe
   }
   if (!vm) {
@@ -292,7 +293,13 @@ async function ensureVM(db, ctx) {
     // The adapter is told what the source must be (expectName; without it: a template). A VM id alone can name another
     // VM by now: Proxmox hands a freed number out again, to a template's as to a server's.
     const source = s.clone_from_moref ? { template: s.clone_from_moref, expectName: `lvm-${s.clone_from_server_id}` } : { template: s.template_moref };
-    const { datastore, pool } = await bestDatastore(db, s);
+    const best = await bestDatastore(db, s);
+    // A standalone ESXi is asked twice (copy the disk, make the VM): both times for the datastore the copy went to.
+    const datastore = (copied && op.params?.cloneDatastore) || best.datastore, pool = best.pool;
+    if (ctx.kind === 'esxi' && op.params?.cloneDatastore !== datastore) {
+      await db.query("UPDATE operations SET params = params || jsonb_build_object('cloneDatastore', $2::text) WHERE id = $1", [op.id, datastore]);
+      op.params = { ...op.params, cloneDatastore: datastore };
+    }
     // The adapter looks the name up first, so a retry after a lost response returns the earlier VM.
     // How the guest gets its cloud-init data: the admin's choice, else what discovery found the version supports.
     const customization = ctx.customization === 'auto' ? (ctx.compat?.customization ?? 'cloudinit') : ctx.customization;
@@ -300,8 +307,18 @@ async function ensureVM(db, ctx) {
     const { rows: [st] } = await db.query("SELECT value FROM settings WHERE key = 'servers'");
     const hw = { cpuHotAdd: false, memoryHotAdd: false, nestedHv: false, ...st?.value?.hardware };
     const guest = s.image_family === 'esxi' ? { customization: 'appliance', nestedHv: true, vappProperties: esxiProperties(s) } : { customization, ...cloudInit(s) };
-    const out = await adapter('/v1/vm/clone', { ...ctx.target, name: ctx.vmName, serverId: s.id, ...source, pool, datastore,
-      network: s.network_moref, vcpu: s.vcpu, memoryMb: s.memory_mb, diskGb: s.disk_gb, ...hw, ...guest, ...(await reservation(db, ctx, s.vcpu)), ...(await inheritedReservation(db, ctx)) });
+    const ask = { ...ctx.target, name: ctx.vmName, serverId: s.id, ...source, pool, datastore,
+      network: s.network_moref, vcpu: s.vcpu, memoryMb: s.memory_mb, diskGb: s.disk_gb, ...hw, ...guest, ...(await reservation(db, ctx, s.vcpu)), ...(await inheritedReservation(db, ctx)) };
+    op.provider_task_id = null; // waited for above; a retry after a failure here starts from the disk again
+    let out = await adapter('/v1/vm/clone', copied ? { ...ask, copied: true } : ask);
+    if (out.step === 'copy') {
+      await saveTask(db, op, out.task);
+      const t = await waitTask(db, ctx, out.task);
+      await saveTask(db, op, null);
+      if (t.state !== 'success') throw new OperationError('CLONE_RESULT_MISSING', 'the platform forgot the disk copy before its result was read');
+      await guard(db, op);
+      out = await adapter('/v1/vm/clone', { ...ask, copied: true });
+    }
     await saveWarnings(db, ctx, out);
     if (out.vm) vm = out.vm;
     else {
@@ -374,6 +391,8 @@ async function removeVM(db, ctx) {
   }
   await setStep(db, ctx.op, 'verify_gone');
   if (await find(ctx)) throw new OperationError('VM_STILL_PRESENT', 'VMware still lists the VM');
+  // A build on a standalone ESXi that stopped between its disk and its VM left the disk in the server's folder.
+  if (ctx.kind === 'esxi') await adapter('/v1/vm/cleanup', { ...ctx.target, name: ctx.vmName, datastores: ctx.s.datastore_morefs ?? [] });
   await saveTask(db, ctx.op, null);
   ctx.op.provider_task_id = null;
 }
@@ -881,7 +900,7 @@ async function undo(db, ctx, status, code) {
 export async function reconcile(db, log) {
   // Restored from an older backup: the findings are what staff review; the server rows are left as they are.
   const held = await restoreHold(db);
-  const { rows: conns } = await db.query("SELECT DISTINCT c.* FROM vmware_connections c JOIN resource_pools p ON p.connection_id = c.id WHERE c.kind IN ('vcenter', 'proxmox', 'xcpng', 'ovirt', 'hyperv', 'libvirt', 'incus')");
+  const { rows: conns } = await db.query("SELECT DISTINCT c.* FROM vmware_connections c JOIN resource_pools p ON p.connection_id = c.id WHERE c.kind IN ('vcenter', 'esxi', 'proxmox', 'xcpng', 'ovirt', 'hyperv', 'libvirt', 'incus')");
   for (const c of conns) {
     const target = connectionTarget(c);
     let vms;
