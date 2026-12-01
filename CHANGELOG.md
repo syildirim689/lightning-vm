@@ -14,6 +14,32 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
 
 ## [Unreleased]
 
+### Added
+- **Internal network mode:** `install.sh lan [--address IP]`, and `--lan` when installing. HTTPS on the server's private
+  IPv4 address with a certificate made there, on that address only and for private networks only; no domain name and
+  nothing in front of the panel is needed ([docs/domain-https.md](docs/domain-https.md#4-yalnızca-iç-ağ-lan)).
+- `check` and the installation's summary name services that keep restarting (`W_SERVICES_UNSTABLE`). A service without
+  a health check counted as started, so an installation could say "ready" with Grafana, Loki, Prometheus and
+  Alertmanager down.
+
+### Fixed
+- Installing under a restrictive umask (077, common on hardened servers) left the source unreadable to the containers.
+  Both scripts now set their own umask, and `install` and `update` repair a checkout made that way; `.env`, `secrets/`,
+  `backups/` and `data/` stay closed.
+- The panel said "agent not installed" although it was: `settings.json`, written under umask 077, could not be read by
+  the API. Its mode is now set every time, also on existing installations.
+- The hourly maintenance starts an agent again that was on and got lost (an agent switched off stays off), and the
+  panel's notices no longer ask for a command on the server. Admin → System shows this server's details from the
+  first visit on, and sets time servers where chrony keeps the time.
+- Durations in the output no longer turn negative when the clock is set during an installation.
+- A standalone ESXi (seen on 8.0.3) refuses `HasPrivilegeOnEntity`: every operation was shown as unavailable. The
+  privileges are then read from the account's effective role, and a failure is logged with its reason.
+- The console of a standalone ESXi uses the connection's own address. The address in the ticket of a host named
+  `localhost.localdomain` was refused by the gateway (`CONSOLE_ENDPOINT_BLOCKED`).
+- The effective memory of a standalone ESXi, which it reports in bytes, is stored in megabytes.
+- The warning about an unsynchronised clock no longer suggests `timedatectl set-ntp true` where that is already on: it
+  names outgoing UDP 123 and says where an internal time server goes (chrony or systemd-timesyncd).
+
 ## [0.8.0] - 2026-11-24
 
 Seventh public release, still **beta**. One piece of work is new since 0.7.0: a second usability round, stability and

@@ -71,7 +71,7 @@ export default function Updates() {
       <Button size="sm" variant="secondary" isDisabled={blocked} onPress={() => ask({ action: 'backup' }, t('backupQueued'))}><I name="archive" size={14}/>{t('backupNow')}</Button>
     </div>}>
     <div className="flex flex-col gap-5">
-      {!data.agent.installed && <Notice tone="warning" title={t('agentMissingTitle')}>{t('agentMissing')} <Mono>sudo sh scripts/install.sh agent on</Mono></Notice>}
+      {!data.agent.installed && <Notice tone="warning" title={t('agentMissingTitle')}>{t('agentMissing')}</Notice>}
 
       <dl className="grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
         <Fact label={t('running')}><Mono>{data.version}</Mono>{r?.commit && <span className="ml-1 text-xs text-muted">({r.commit})</span>}</Fact>

@@ -192,7 +192,7 @@ export class SetupController {
   @Post('monitoring') @HttpCode(202) @UseGuards(SetupGuard)
   async monitoring(@Req() req: FastifyRequest & { user?: User }, @Body() body: unknown) {
     const enabled = (body as { enabled?: unknown })?.enabled === true;
-    if (hostSettings().agent !== 'on' || pendingRequests() < 0) throw apiError(409, 'MAINTENANCE_AGENT_MISSING', 'The host agent is not installed (sudo sh scripts/install.sh agent on)');
+    if (hostSettings().agent !== 'on' || pendingRequests() < 0) throw apiError(409, 'MAINTENANCE_AGENT_MISSING', 'The host agent is not running');
     const status = agentStatus();
     if (pendingRequests() > 0 || (status?.state === 'running' && Date.now() - Date.parse(status.startedAt) < 3 * 3600_000)) throw apiError(409, 'MAINTENANCE_BUSY', 'Another maintenance task is queued or running');
     const id = queueRequest({ action: 'monitoring', switch: enabled ? 'on' : 'off', by: req.user?.id ?? '' });

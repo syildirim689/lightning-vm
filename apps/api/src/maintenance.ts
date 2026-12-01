@@ -40,7 +40,7 @@ export const releases = () => readJson<{ checkedAt: string; channel: string; bra
 export const agentStatus = () => readJson<AgentStatus>('status.json');
 // This server's name, clock, time and DNS servers as the agent last recorded them (scripts/install.sh host).
 export type HostInfo = { checkedAt: string; time: number; hostname: string; fqdn: string; timezone: string; ntp: string; ntpSynced: string; ntpServers: string; dnsServers: string;
-  resolvers: string; timesyncd: boolean; resolved: boolean; os: string; kernel: string; uptime: number };
+  resolvers: string; chrony?: boolean; timesyncd: boolean; resolved: boolean; os: string; kernel: string; uptime: number };
 export const hostInfo = () => readJson<HostInfo>('host.json');
 
 // This server's operating system updates as the agent last recorded them (scripts/install.sh os).

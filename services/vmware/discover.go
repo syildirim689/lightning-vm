@@ -8,8 +8,10 @@ import (
 	"encoding/hex"
 	"encoding/pem"
 	"errors"
+	"log/slog"
 	"net"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -18,6 +20,7 @@ import (
 	"github.com/vmware/govmomi/fault"
 	"github.com/vmware/govmomi/license"
 	"github.com/vmware/govmomi/object"
+	"github.com/vmware/govmomi/property"
 	"github.com/vmware/govmomi/session"
 	"github.com/vmware/govmomi/task"
 	"github.com/vmware/govmomi/view"
@@ -390,6 +393,47 @@ func ref(r *types.ManagedObjectReference) string {
 	return r.Value
 }
 
+// rolePrivileges is what the account's effective roles on the root folder grant. Not asked for first: a vCenter
+// answers for the entity itself, propagation and group membership included.
+func rolePrivileges(ctx context.Context, c *vim25.Client) (map[string]bool, error) {
+	if c.ServiceContent.AuthorizationManager == nil {
+		return nil, errors.New("no authorization manager")
+	}
+	pc := property.DefaultCollector(c)
+	var root mo.Folder
+	if err := pc.RetrieveOne(ctx, c.ServiceContent.RootFolder, []string{"effectiveRole"}, &root); err != nil {
+		return nil, err
+	}
+	var auth mo.AuthorizationManager
+	if err := pc.RetrieveOne(ctx, *c.ServiceContent.AuthorizationManager, []string{"roleList"}, &auth); err != nil {
+		return nil, err
+	}
+	held := map[string]bool{}
+	known := false
+	for _, role := range auth.RoleList {
+		if !slices.Contains(root.EffectiveRole, role.RoleId) {
+			continue
+		}
+		known = true
+		for _, p := range role.Privilege {
+			held[p] = true
+		}
+	}
+	if !known {
+		return nil, errors.New("no known effective role on the root folder")
+	}
+	return held, nil
+}
+
+// effectiveMemoryMB: the API says megabytes, but a standalone ESXi answers in bytes (seen on 8.0.3). A host cannot
+// offer more memory than it has, so a larger number is not megabytes.
+func effectiveMemoryMB(value, hostBytes int64) int64 {
+	if hostBytes > 0 && value > hostBytes>>20 {
+		return value >> 20
+	}
+	return value
+}
+
 // shortcut: whole inventory in one response without paging; add paging for very large vCenters.
 func discover(ctx context.Context, g *netGuard, r Request) (*Result, error) {
 	c, sm, err := connect(ctx, g, r)
@@ -430,7 +474,13 @@ func discover(ctx context.Context, g *netGuard, r Request) (*Result, error) {
 			for i, p := range privilegeChecks {
 				res.Privileges[p] = granted[i]
 			}
+		} else if held, roleErr := rolePrivileges(ctx, c); roleErr == nil {
+			// A standalone ESXi refuses HasPrivilegeOnEntity ("not supported on the object", seen on 8.0.3).
+			for _, p := range privilegeChecks {
+				res.Privileges[p] = held[p]
+			}
 		} else {
+			slog.Warn("privileges_unreadable", "error", err.Error(), "role_error", roleErr.Error())
 			res.Warnings = append(res.Warnings, "PRIVILEGES_UNREADABLE")
 		}
 	}
@@ -544,6 +594,13 @@ func discover(ctx context.Context, g *netGuard, r Request) (*Result, error) {
 		if cr.Summary != nil {
 			s := cr.Summary.GetComputeResourceSummary()
 			item.Hosts, item.EffectiveCPU, item.EffectiveMemMB = s.NumHosts, s.EffectiveCpu, s.EffectiveMemory
+			if res.Product.Kind == "esxi" {
+				var bytes int64
+				for _, h := range res.Hosts {
+					bytes += h.MemoryBytes
+				}
+				item.EffectiveMemMB = effectiveMemoryMB(s.EffectiveMemory, bytes)
+			}
 		}
 		res.Compute = append(res.Compute, item)
 	}

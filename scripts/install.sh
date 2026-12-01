@@ -4,7 +4,8 @@
 #                                        does everything: Docker (if missing), services, HTTPS (your domain, or
 #                                        <public-ip>.sslip.io when the server has a public IPv4), monitoring,
 #                                        the first admin, daily backups; ends with a summary. Safe to run again.
-#                                        --local (no public access), --setup-wizard (create the admin in the
+#                                        --local (no public access), --lan (this server's private address, for
+#                                        the internal network only), --setup-wizard (create the admin in the
 #                                        browser with a token), --no-monitoring, --no-schedule
 #   sh scripts/install.sh check          read-only: host pre-checks and state of an existing install
 #   sh scripts/install.sh recover-setup  reopen the browser setup wizard (accounts and data are kept)
@@ -44,6 +45,9 @@
 #                                        --public-url is the address people open (scheme and host, no path): mailed
 #                                        links use it (PANEL_PUBLIC_URL); required unless one is already stored.
 #                                        --trusted-cidr: the proxy's address or network (several: "a b")
+#   sh scripts/install.sh lan [--address 10.0.0.5]
+#                                        HTTPS on this server's private IPv4 address with a self-signed certificate,
+#                                        for private networks only (no domain name, nothing opened to the internet)
 #   sh scripts/install.sh local-only     plain HTTP on 127.0.0.1:8080 only (SSH tunnel)
 #   sh scripts/install.sh host [--hostname NAME] [--timezone Area/City] [--ntp a,b|default] [--dns ip,ip|default]
 #                                        this server's name, time zone, time servers (systemd-timesyncd) and DNS
@@ -72,11 +76,16 @@
 # It never changes firewall, SSH or other web server settings, and never prints secrets.
 # shellcheck disable=SC1091 # /etc/os-release exists only on the target host
 set -eu
+# What is made here is readable unless it says otherwise (every secret has its own umask 077 and mode). Under a
+# caller's umask 077 the containers, which are not root, could not read the configuration they mount.
+umask 022
 # The caller's locale, read before it is replaced below: it decides the default language and whether the terminal
 # takes UTF-8. Handed on in the environment, because `update` starts this script again after LC_ALL is set.
 LVM_LOCALE_MSG=${LVM_LOCALE_MSG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}; LVM_LOCALE_CTYPE=${LVM_LOCALE_CTYPE:-${LC_ALL:-${LC_CTYPE:-${LANG:-}}}}
 export LVM_LOCALE_MSG LVM_LOCALE_CTYPE
-UI_T0=$(date +%s)
+# Seconds for measuring how long something took: since boot, so that a clock that is set meanwhile changes nothing.
+now_s() { if read -r ns_up _ 2>/dev/null < /proc/uptime; then echo "${ns_up%%.*}"; else date +%s; fi; }
+UI_T0=$(now_s)
 # Patterns mean the same on every server: [a-z] and [0-9] are ASCII whatever locale systemd or the shell passes on.
 LC_ALL=C; export LC_ALL
 cd "${LVM_ROOT:-$(dirname "$0")/..}"
@@ -89,14 +98,14 @@ esac; fi
 
 MODE=install INSTALL_DOCKER=0 ALLOW_OS=0 DOMAIN="" ACME_STAGING=0 PROXY_PORT=8080 TRUSTED_CIDR="" TLS_MODE="" CERT_FILE="" KEY_FILE=""
 RESTORE_FILE="" YES=0 TO="" AUTO=0 SWITCH="" CHANNEL="" WINDOW="" BRANCH="" PURGE=0 NO_SAFETY=0 ALLOW_UNSIGNED=0 NO_HOLD=0
-PUBLIC_URL=""
+PUBLIC_URL="" LAN=0 LAN_IP="" LAN_ADDRESS=""
 HOST_NAME="" HOST_TZ="" HOST_NTP="" HOST_DNS="" OS_ACT="" SVC_ACT="" SVC_NAME=""
 LOCAL=0 WIZARD=0 MONITORING=1 SCHEDULE=1 ADMIN_EMAIL="" RESET_EMAIL="" DISABLE_2FA=""
 CONFIRMED=0 PLAIN=0 LANG_GIVEN=0 NEED_DOCKER=0 STATE=new
 case "$LVM_LOCALE_MSG" in tr*) UI="tr" ;; *) UI="en" ;; esac
 while [ $# -gt 0 ]; do
   case "$1" in
-    install|check|recover-setup|update|behind-proxy|local-only|backup|maintenance|releases|run-requests|state|uninstall) MODE=$1 ;;
+    install|check|recover-setup|update|behind-proxy|local-only|lan|backup|maintenance|releases|run-requests|state|uninstall) MODE=$1 ;;
     help|--help|-h) MODE=help ;;
     --yes|-y) CONFIRMED=1 ;;
     --plain) PLAIN=1 ;;
@@ -132,6 +141,8 @@ while [ $# -gt 0 ]; do
     --key) shift; KEY_FILE=${1:-} ;;
     --domain) shift; DOMAIN=${1:-} ;;
     --local) LOCAL=1 ;;
+    --lan) LAN=1 ;;
+    --address) shift; LAN_ADDRESS=${1:-} ;;
     --admin-email) shift; ADMIN_EMAIL=${1:-} ;;
     --setup-wizard) WIZARD=1 ;;
     --no-monitoring) MONITORING=0 ;;
@@ -258,7 +269,7 @@ ui_log_open() {
 # whenever it changes.
 busy() {
   ui_log_open
-  BUSY=$(tx "$1" "$2"); BUSY_PROBE=${3:-}; BUSY_T0=$(date +%s)
+  BUSY=$(tx "$1" "$2"); BUSY_PROBE=${3:-}; BUSY_T0=$(now_s)
   BUSY_MARK=0; [ "$UI_LOG" = /dev/null ] || BUSY_MARK=$(wc -l < "$UI_LOG")
   printf '== %s %s\n' "$(date -u +%H:%M:%SZ)" "$BUSY" >> "$UI_LOG"
   spin_start
@@ -269,7 +280,7 @@ idle() {
   spin_stop
   if [ "$UI_TTY" = 1 ]; then
     id_t=$BUSY; [ $# -lt 3 ] || id_t=$(tx "$2" "$3")
-    id_d=$(fmt_dur $(($(date +%s) - BUSY_T0)))
+    id_d=$(fmt_dur $(($(now_s) - BUSY_T0)))
     if [ "${1:-ok}" = ok ]; then printf '  %s%s%s %s %s(%s)%s\n' "$C_GRN" "$M_OK" "$C_0" "$id_t" "$C_DIM" "$id_d" "$C_0"
     else printf '  %s%s%s %s %s(%s)%s\n' "$C_RED" "$M_FAIL" "$C_0" "$id_t" "$C_DIM" "$id_d" "$C_0"; fi
   fi
@@ -317,7 +328,7 @@ ticker() {
       else
         case $((tk_i % 4)) in 0) tk_f='[|]' ;; 1) tk_f='[/]' ;; 2) tk_f='[-]' ;; *) tk_f='[\]' ;; esac
       fi
-      printf '\r  %s%s%s %s %s%s%s%s\033[K' "$C_CYA" "$tk_f" "$C_0" "$BUSY" "$C_DIM" "$(fmt_dur $(($(date +%s) - BUSY_T0)))" "${tk_detail:+ $M_SEP $tk_detail}" "$C_0"
+      printf '\r  %s%s%s %s %s%s%s%s\033[K' "$C_CYA" "$tk_f" "$C_0" "$BUSY" "$C_DIM" "$(fmt_dur $(($(now_s) - BUSY_T0)))" "${tk_detail:+ $M_SEP $tk_detail}" "$C_0"
     elif [ -n "$tk_detail" ] && [ "$tk_detail" != "$tk_last" ]; then
       printf '%-5s %-22s %s\n' INFO PROGRESS "$tk_detail"; tk_last=$tk_detail
     fi
@@ -363,7 +374,7 @@ step() {
 }
 # step_ok ["sonuç" "result"]
 step_ok() {
-  so_d=$(fmt_dur $(($(date +%s) - BUSY_T0)))
+  so_d=$(fmt_dur $(($(now_s) - BUSY_T0)))
   if [ $# -ge 2 ]; then idle ok "$1" "$2"; else idle ok "Tamamlandı" "Done"; fi
   [ "$UI_TTY" = 1 ] || msg OK STEP_DONE "[$STEP_N/$STEP_TOTAL] $STEP_TITLE ($so_d)" "[$STEP_N/$STEP_TOTAL] $STEP_TITLE ($so_d)"
 }
@@ -496,7 +507,9 @@ load_settings
 local_get() {
   case "$SITE" in
     :*) curl -fsS --max-time 5 "http://127.0.0.1:$PORT$1" ;;
-    *) curl -fsS --max-time 5 -k --resolve "$SITE:$TLS_PORT:127.0.0.1" "https://$SITE:$TLS_PORT$1" ;;
+    *[!0-9.]*) curl -fsS --max-time 5 -k --resolve "$SITE:$TLS_PORT:127.0.0.1" "https://$SITE:$TLS_PORT$1" ;;
+    # Private-network mode: Caddy listens on that address only.
+    *) curl -fsS --max-time 5 -k --noproxy '*' "https://$SITE:$TLS_PORT$1" ;;
   esac
 }
 
@@ -748,6 +761,8 @@ write_settings() {
   site=$(env_value PANEL_SITE); tlsm=$(env_value PANEL_TLS_MODE)
   printf '{"schedule":"%s","backupSchedule":"%s","backupKeep":"%s","backupCopy":"%s","autoUpdate":"%s","updateChannel":"%s","updateWindow":"%s","updateBranch":"%s","agent":"%s","site":"%s","tlsMode":"%s"}\n' \
     "$timer" "${b:-daily}" "${k:-7}" "$copy" "${a:-off}" "${c:-stable}" "${w:-03:00-05:00}" "${br:-main}" "$agent" "${site:-:80}" "${tlsm:-}" > data/maintenance/settings.json
+  # The API reads it; a file made under an older version's umask 077 keeps its mode when it is rewritten.
+  chmod 644 data/maintenance/settings.json
   request_dir
 }
 
@@ -760,11 +775,40 @@ request_dir() {
 # JSON string from stdin: escapes \ and ", turns newlines into \n and drops other control characters.
 json_str() { awk 'BEGIN { ORS = "" } { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/[[:cntrl:]]/, " "); if (NR > 1) print "\\n"; print }'; }
 
+# A checkout made under a restrictive umask (077): the containers, which are not root, cannot read the
+# configuration mounted from it, and images get files their user cannot open. Only what git tracks, all of it
+# published source, is opened for reading; .env, secrets/, backups/ and data/ are not tracked and stay as they are.
+readable_source() {
+  git rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
+  rs=$(find deploy apps services -name node_modules -prune -o \( -type f ! -perm -004 -o -type d ! -perm -005 \) -print 2>/dev/null | head -n 1)
+  [ -n "$rs" ] || return 0
+  git ls-files -z | xargs -0 chmod go+rX 2>> "$UI_LOG" || true
+  git ls-tree -rdz --name-only HEAD | xargs -0 chmod go+rx 2>> "$UI_LOG" || true
+  msg INFO SOURCE_MODES "Kaynak dosyaların okuma izinleri düzeltildi (kısıtlı bir umask ile indirilmiş)" "Read permissions of the source files were corrected (downloaded under a restrictive umask)"
+}
+
+# The services that do not stay up: waiting to be started again, or started again while this looks. Names, or
+# nothing. Compose counts a service without a health check as up the moment it runs, so --wait does not see this.
+service_restarts() {
+  docker compose ps -aq 2>/dev/null | xargs -r docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}} {{.RestartCount}} {{.State.Restarting}}' 2>/dev/null
+}
+unstable_services() {
+  us_a=$(service_restarts || true)
+  [ -n "$us_a" ] || return 0
+  sleep 5
+  us_b=$(service_restarts || true)
+  { printf '%s\n' "$us_a" | sed 's/^/a /'; printf '%s\n' "$us_b" | sed 's/^/b /'; } | awk '
+    $1 == "a" { was[$2] = $3; next }
+    $4 == "true" || (($2 in was) && $3 + 0 > was[$2] + 0) { printf "%s%s", (n++ ? ", " : ""), $2 }'
+}
+
 # Operator-owned monitoring settings live in data/observability, outside git, so editing them never
 # blocks an update. Existing files are kept.
 write_observability() {
   (umask 022; mkdir -p data/observability)
   [ -f data/observability/alertmanager.yml ] || cp deploy/observability/alertmanager.example.yml data/observability/alertmanager.yml
+  # Alertmanager is not root. A file of the operator's own (it may hold a password) keeps the mode they gave it.
+  if cmp -s data/observability/alertmanager.yml deploy/observability/alertmanager.example.yml; then chmod 644 data/observability/alertmanager.yml; fi
 }
 
 # COMPOSE_PROFILES in .env lists every profile that is on (observability,terminal): this is the list without one.
@@ -1261,6 +1305,7 @@ do_update() {
     msg WARN UPDATE_ROLLED_BACK "Güncelleme yapılmadı; $current_name yeniden başlatıldı (çalışıyor: $rb). Veritabanı değişmedi" "Not updated; $current_name was started again (running: $rb). The database was not changed"
     exit 23
   fi
+  readable_source
   set_env APP_VERSION "$(app_version)"
   step_ok "Kaynak: $(app_version)" "Source: $(app_version)"
   step "Derleme ve başlatma" "Build and start" \
@@ -1296,6 +1341,9 @@ do_maintenance() {
     age=$(( $(date +%s) - $(date -d "${last:-1970-01-01T00:00:00Z}" +%s) ))
     if [ "$age" -gt 82800 ]; then (do_backup scheduled) || true; fi
   fi
+  heal_agent
+  write_settings
+  (host_info) >/dev/null 2>&1 || true
   (os_info) >/dev/null 2>&1 || true
   (do_state) >/dev/null 2>&1 || true
   # The version list once a day, so new releases show on the panel without anyone pressing "Check".
@@ -1399,17 +1447,37 @@ do_releases() {
   if [ "$available" = true ]; then msg OK UPDATE_AVAILABLE "Yeni sürüm: $latest" "New version: $latest"; else msg OK UP_TO_DATE "Güncel: $(app_version)" "Up to date: $(app_version)"; fi
 }
 
+# The hourly maintenance puts back an agent that was lost (a unit deleted, stopped or failed), so that nobody is sent
+# to a terminal for it. Only one that was on: PANEL_AGENT is written when it is switched, and an installation from
+# before that is taken as it is found, so an agent somebody switched off stays off.
+heal_agent() {
+  { [ "$(id -u)" = 0 ] && command -v systemctl >/dev/null && [ -f .env ]; } || return 0
+  ha=/etc/systemd/system/lightning-vm-requests
+  if [ -z "$(env_value PANEL_AGENT)" ]; then
+    if [ -f "$ha.path" ]; then set_env PANEL_AGENT on; else return 0; fi
+  fi
+  [ "$(env_value PANEL_AGENT)" = on ] || return 0
+  if [ -f "$ha.path" ] && [ -f "$ha.service" ] && [ -d data/maintenance-requests ] &&
+    systemctl is-enabled --quiet lightning-vm-requests.path 2>/dev/null && systemctl is-active --quiet lightning-vm-requests.path; then return 0; fi
+  # shellcheck disable=SC2030,SC2031 # in a subshell on purpose: SWITCH is this run's own argument
+  (SWITCH=on; set_agent) >/dev/null 2>&1 || true
+}
+
 set_agent() {
   [ "$(id -u)" = 0 ] || die 13 E_NEEDS_ROOT "Ajan için root gerekir (sudo)" "The agent needs root (sudo)"
   command -v systemctl >/dev/null || die 18 E_NO_SYSTEMD "systemd yok; panel istekleri için cron ile çalıştırın: sh scripts/install.sh run-requests" "No systemd; run sh scripts/install.sh run-requests from cron to serve panel requests"
   unit=/etc/systemd/system/lightning-vm-requests
+  # shellcheck disable=SC2031 # heal_agent's subshell sets its own
   if [ "$SWITCH" = on ]; then
     request_dir
     printf '[Unit]\nDescription=Lightning VM: run what the admin panel asked for\n\n[Service]\nType=oneshot\nExecStart=/bin/sh %s/scripts/install.sh run-requests --lang %s\nTimeoutStartSec=3h\n' "$(pwd)" "$UI" > "$unit.service"
     printf '[Unit]\nDescription=Lightning VM: watch for admin panel requests\n\n[Path]\nPathExistsGlob=%s/data/maintenance-requests/*.req\nMakeDirectory=yes\n\n[Install]\nWantedBy=multi-user.target\n' "$(pwd)" > "$unit.path"
-    systemctl daemon-reload; systemctl enable --now lightning-vm-requests.path >/dev/null 2>&1 || die 18 E_AGENT "Panel ajanı etkinleştirilemedi" "Could not enable the panel agent"
+    systemctl daemon-reload; systemctl reset-failed lightning-vm-requests.path lightning-vm-requests.service >/dev/null 2>&1 || true
+    systemctl enable --now lightning-vm-requests.path >/dev/null 2>&1 || die 18 E_AGENT "Panel ajanı etkinleştirilemedi" "Could not enable the panel agent"
+    [ ! -f .env ] || set_env PANEL_AGENT on
     msg OK AGENT "Panel ajanı açık: güncelleme ve yedek panelden başlatılabilir" "Panel agent on: updates and backups can be started from the panel"
   else
+    [ ! -f .env ] || set_env PANEL_AGENT off
     systemctl disable --now lightning-vm-requests.path >/dev/null 2>&1 || true
     rm -f "$unit.service" "$unit.path"; systemctl daemon-reload
     msg OK AGENT "Panel ajanı kapatıldı" "Panel agent off"
@@ -1579,6 +1647,12 @@ drop_in() {
   if [ "$4" = default ]; then rm -f "$1"; else mkdir -p "$(dirname "$1")"; printf '# Written by Lightning VM (Admin → System)\n[%s]\n%s=%s\n' "$2" "$3" "$(echo "$4" | tr ',' ' ')" > "$1"; fi
 }
 
+# chrony, where it keeps the time instead of systemd-timesyncd (Ubuntu's choice on newer releases): time servers of
+# one's own go into a file of ours in its sources directory.
+CHRONY_SOURCES=/etc/chrony/sources.d/lightning-vm.sources
+has_timesyncd() { [ -x /lib/systemd/systemd-timesyncd ] || [ -x /usr/lib/systemd/systemd-timesyncd ]; }
+has_chrony() { [ -d /etc/chrony/sources.d ] && command -v chronyc >/dev/null && grep -Eq '^sourcedir +/etc/chrony/sources.d' /etc/chrony/chrony.conf 2>/dev/null; }
+
 host_info() {
   maint_dir
   td() { timedatectl show -p "$1" --value 2>/dev/null || true; }
@@ -1587,10 +1661,10 @@ host_info() {
   os=$( (. /etc/os-release 2>/dev/null && printf '%s' "${PRETTY_NAME:-}") || true)
   resolvers=$(grep -E '^nameserver ' /etc/resolv.conf 2>/dev/null | awk '{ print $2 }' | paste -sd, - || true)
   panel_new data/maintenance/host.json
-  printf '{"checkedAt":"%s","time":%s,"hostname":"%s","fqdn":"%s","timezone":"%s","ntp":"%s","ntpSynced":"%s","ntpServers":"%s","dnsServers":"%s","resolvers":"%s","timesyncd":%s,"resolved":%s,"os":"%s","kernel":"%s","uptime":%s}\n' \
+  printf '{"checkedAt":"%s","time":%s,"hostname":"%s","fqdn":"%s","timezone":"%s","ntp":"%s","ntpSynced":"%s","ntpServers":"%s","dnsServers":"%s","resolvers":"%s","chrony":%s,"timesyncd":%s,"resolved":%s,"os":"%s","kernel":"%s","uptime":%s}\n' \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(date +%s)" "$(hostname | json_str)" "$( (hostname -f 2>/dev/null || hostname) | json_str)" "$(td Timezone | json_str)" "$(td NTP)" "$(td NTPSynchronized)" \
-    "$(conf /etc/systemd/timesyncd.conf.d/lightning-vm.conf NTP | json_str)" "$(conf /etc/systemd/resolved.conf.d/lightning-vm.conf DNS | json_str)" "$(printf '%s' "$resolvers" | json_str)" \
-    "$(systemctl is-active --quiet systemd-timesyncd 2>/dev/null && echo true || echo false)" "$(systemctl is-active --quiet systemd-resolved 2>/dev/null && echo true || echo false)" \
+    "$(if [ -f "$CHRONY_SOURCES" ] && ! has_timesyncd; then sed -n 's/^server \([^ ]*\).*/\1/p' "$CHRONY_SOURCES" | paste -sd, -; else conf /etc/systemd/timesyncd.conf.d/lightning-vm.conf NTP; fi | json_str)" "$(conf /etc/systemd/resolved.conf.d/lightning-vm.conf DNS | json_str)" "$(printf '%s' "$resolvers" | json_str)" \
+    "$(has_chrony && ! has_timesyncd && echo true || echo false)" "$(systemctl is-active --quiet systemd-timesyncd 2>/dev/null && echo true || echo false)" "$(systemctl is-active --quiet systemd-resolved 2>/dev/null && echo true || echo false)" \
     "$(printf '%s' "$os" | json_str)" "$(uname -r | json_str)" "$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 0)" > "$PANEL_TMP"
   panel_put data/maintenance/host.json
 }
@@ -1616,10 +1690,20 @@ do_host() {
   fi
   if [ -n "$HOST_NTP" ]; then
     valid_list "$HOST_NTP" name || die 2 E_NTP_INVALID "Geçersiz zaman sunucusu listesi" "Invalid time server list"
-    [ -x /lib/systemd/systemd-timesyncd ] || [ -x /usr/lib/systemd/systemd-timesyncd ] || die 18 E_NO_TIMESYNCD "systemd-timesyncd kurulu değil (chrony veya ntpd kendi ayarıyla çalışır)" "systemd-timesyncd is not installed (chrony or ntpd keep their own settings)"
-    drop_in /etc/systemd/timesyncd.conf.d/lightning-vm.conf Time NTP "$HOST_NTP"
-    timedatectl set-ntp true || true
-    systemctl restart systemd-timesyncd || die 21 E_NTP "Zaman eşitleme yeniden başlatılamadı" "Could not restart time synchronization"
+    if has_timesyncd; then
+      drop_in /etc/systemd/timesyncd.conf.d/lightning-vm.conf Time NTP "$HOST_NTP"
+      timedatectl set-ntp true || true
+      systemctl restart systemd-timesyncd || die 21 E_NTP "Zaman eşitleme yeniden başlatılamadı" "Could not restart time synchronization"
+    elif has_chrony; then
+      if [ "$HOST_NTP" = default ]; then rm -f "$CHRONY_SOURCES"
+      else
+        { echo '# Written by Lightning VM (Admin → System)'; echo "$HOST_NTP" | tr ',' '\n' | sed 's/.*/server & iburst/'; } > "$CHRONY_SOURCES"
+        chmod 644 "$CHRONY_SOURCES"
+      fi
+      timedatectl set-ntp true || true
+      chronyc reload sources >/dev/null 2>&1 || systemctl restart chrony || die 21 E_NTP "Zaman eşitleme yeniden başlatılamadı" "Could not restart time synchronization"
+    else die 18 E_NO_TIMESYNCD "systemd-timesyncd kurulu değil (chrony veya ntpd kendi ayarıyla çalışır)" "systemd-timesyncd is not installed (chrony or ntpd keep their own settings)"
+    fi
     msg OK NTP "Zaman sunucuları: $HOST_NTP" "Time servers: $HOST_NTP"
   fi
   if [ -n "$HOST_DNS" ]; then
@@ -1836,9 +1920,31 @@ do_os() {
   [ "$OS_ACT" = reboot ] || msg OK OS_INFO "Güncelleme durumu kaydedildi" "Update state recorded"
 }
 
+main_ipv4() { ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p'; }
+# An address of a private network (RFC 1918). Caddy's private_ranges, which decide who may open the panel in
+# private-network mode, hold these and the loopback addresses.
+private_ipv4() {
+  valid_ipv4 "$1" || return 1
+  case "$1" in 10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*) return 0 ;; esac
+  return 1
+}
+host_has_ipv4() { ip -4 -o addr show 2>/dev/null | awk '{ sub(/\/.*/, "", $4); print $4 }' | grep -Fqx "$1"; }
+# The address for private-network mode: --address, else the one already served, else the one this server reaches
+# others from. Prints it; 1: there is none, or it is not a private address of this server.
+lan_address() {
+  la=$LAN_ADDRESS
+  if [ -z "$la" ] && private_ipv4 "$SITE" && host_has_ipv4 "$SITE"; then la=$SITE; fi
+  [ -n "$la" ] || la=$(main_ipv4)
+  { private_ipv4 "$la" && host_has_ipv4 "$la"; } || return 1
+  echo "$la"
+}
+die_lan_address() {
+  die 2 E_LAN_ADDRESS "Bu sunucunun özel bir IPv4 adresi değil: '${LAN_ADDRESS:-$(main_ipv4)}' (10.x, 172.16-31.x ya da 192.168.x; seçmek için --address). Hiçbir şey değiştirilmedi" "Not a private IPv4 address of this server: '${LAN_ADDRESS:-$(main_ipv4)}' (10.x, 172.16-31.x or 192.168.x; choose one with --address). Nothing was changed"
+}
+
 # The host's own public IPv4 (no outside service is asked); empty behind NAT or on a private network.
 public_ipv4() {
-  addr=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+  addr=$(main_ipv4)
   case "$addr" in
     ''|10.*|127.*|169.254.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*) return 1 ;;
   esac
@@ -1848,6 +1954,8 @@ public_ipv4() {
 revert_local_settings() {
   set_env PANEL_SITE :80; set_env LISTEN_ADDRESS 127.0.0.1; set_env HTTP_PORT 8080; set_env HTTPS_PORT 8443
   set_env TRUSTED_PROXY_CIDRS 127.0.0.1/32; set_env PANEL_PROBE_URL ""; set_env PANEL_TLS 0; set_env PANEL_PUBLIC_URL ""
+  # The snippets of private-network mode ask for TLS and refuse outsiders: neither belongs to a local address.
+  if [ "$(env_value PANEL_TLS_MODE)" = lan ]; then write_tls auto; set_env PANEL_TLS_MODE none; fi
   load_settings
 }
 
@@ -1878,6 +1986,54 @@ configure_domain() {
   [ "$FAILED" -eq 0 ]
 }
 
+# Serves the panel on this server's private address $1: HTTPS with a certificate made here, ports 80 and 443 on that
+# address only, private networks only. Returns 1 when the ports or the proxy fail; the caller rolls back.
+configure_lan() {
+  d=$1; FAILED=0
+  for p in 80 443; do
+    # Our own proxy holding the port is not a conflict; that it runs on other ports is no excuse for these.
+    if ss -Htln "sport = :$p" 2>/dev/null | grep -q . && ! proxy_holds "$p"; then
+      fail E_PORT_IN_USE "Port $p başka bir süreç tarafından kullanılıyor (ss -ltnp ile bakın; mevcut web sunucusu için: behind-proxy)" "Port $p is used by another process (inspect with ss -ltnp; for an existing web server: behind-proxy)"
+    else msg OK PORT "$d:$p" "$d:$p"; fi
+  done
+  [ "$FAILED" -eq 0 ] || return 1
+  set_env PANEL_SITE "$d"; set_env LISTEN_ADDRESS "$d"; set_env HTTP_PORT 80; set_env HTTPS_PORT 443
+  set_env TRUSTED_PROXY_CIDRS 127.0.0.1/32
+  set_env PANEL_PROBE_URL "" # Prometheus probes the API from inside: it would not trust this certificate
+  set_env PANEL_TLS 1; set_env PANEL_PUBLIC_URL "https://$d"; set_env PANEL_TLS_MODE lan
+  write_tls lan "$d" || { fail E_LAN_CERT "Sertifika üretilemedi (openssl)" "The certificate could not be made (openssl)"; return 1; }
+  load_settings
+  proxy_apply || { fail E_PROXY_FAILED "Proxy yeni ayarla başlamadı: docker compose logs proxy" "The proxy did not start with the new settings: docker compose logs proxy"; return 1; }
+  i=0; until local_get /api/ready >/dev/null 2>&1 || [ $i -ge 12 ]; do sleep 5; i=$((i + 1)); done
+  lan_report "$d"
+  write_settings
+  [ "$FAILED" -eq 0 ]
+}
+proxy_holds() { docker compose ps --status running --format '{{.Ports}}' proxy 2>/dev/null | grep -q ":$1->"; }
+lan_fingerprint() { openssl x509 -in data/tls/cert.pem -noout -fingerprint -sha256 2>/dev/null | sed 's/^.*=//'; }
+# Private-network mode: the address is still this server's, the panel answers there and serves the certificate
+# made here. Browsers do not trust that certificate by themselves, so its fingerprint is shown to compare.
+lan_report() {
+  if host_has_ipv4 "$1"; then msg OK LAN "$1 bu sunucunun adresi" "$1 is this server's address"
+  else
+    fail E_LAN_ADDRESS_GONE "$1 artık bu sunucunun adresi değil (DHCP?): sudo sh scripts/install.sh lan" "$1 is no longer this server's address (DHCP?): sudo sh scripts/install.sh lan"
+    return 0
+  fi
+  if local_get /api/ready >/dev/null 2>&1; then msg OK HTTPS "https://$1" "https://$1"
+  else
+    fail E_LAN_UNREACHABLE "https://$1 yanıt vermiyor; docker compose logs proxy" "https://$1 does not answer; docker compose logs proxy"
+    return 0
+  fi
+  # Only root reads data/tls; a check without sudo skips the comparison.
+  want=$(lan_fingerprint)
+  [ -n "$want" ] || return 0
+  got=$(echo | openssl s_client -connect "$1:443" 2>/dev/null | openssl x509 -noout -fingerprint -sha256 2>/dev/null | sed 's/^.*=//')
+  if [ "$want" = "$got" ]; then msg OK CERT "Kendinden imzalı; SHA-256 $want" "Self-signed; SHA-256 $want"
+  else fail E_CERT_NOT_SERVED "https://$1: bu sunucuda üretilen sertifika sunulmuyor; docker compose logs proxy" "https://$1: the certificate made here is not served; docker compose logs proxy"; fi
+  openssl x509 -in data/tls/cert.pem -noout -checkend 2592000 >/dev/null 2>&1 ||
+    msg WARN W_LAN_CERT_EXPIRES "Sertifikanın süresi 30 günden az; yenilemek için: sudo sh scripts/install.sh lan" "The certificate has less than 30 days left; to renew it: sudo sh scripts/install.sh lan"
+}
+
 # Starts the proxy with the current .env (recreated when it changed) and reloads its configuration: a changed
 # TLS snippet alone does not recreate the container. Fails on an invalid certificate or configuration.
 proxy_apply() {
@@ -1887,13 +2043,34 @@ proxy_apply() {
 
 # Caddy's per-site TLS snippet (data/tls/site.caddy, imported in the site block): your own certificate and
 # key, or nothing (automatic HTTPS for a domain, plain HTTP otherwise). Only root reads the key.
-write_tls() { # custom | auto
+write_tls() { # custom | auto | lan ADDRESS
   (umask 077; mkdir -p data/tls)
-  if [ "$1" = custom ]; then
+  rm -f data/tls/lan.global
+  if [ "$1" = lan ]; then
+    # Kept while it is the one made here for this address and has a month left: a new one means a new warning in
+    # every browser. lan.address says what it was made for; a certificate of one's own has no such file.
+    if ! { [ "$(cat data/tls/lan.address 2>/dev/null)" = "$2" ] && cert_pair data/tls/cert.pem data/tls/key.pem &&
+        openssl x509 -in data/tls/cert.pem -noout -checkend 2592000 >/dev/null 2>&1; }; then
+      rm -f data/tls/lan.address
+      (umask 077; openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 825 -subj "/O=Lightning VM/CN=$2" \
+        -addext "subjectAltName=IP:$2" -addext extendedKeyUsage=serverAuth \
+        -keyout data/tls/key.pem -out data/tls/cert.pem) >> "$UI_LOG" 2>&1 || return 1
+      echo "$2" > data/tls/lan.address
+    fi
+    chmod 600 data/tls/cert.pem data/tls/key.pem || return 1
+    # Whoever is not on a private network gets the 404 of /api/internal/*: a rewrite comes before every handle in
+    # the Caddyfile, so this covers the panel, the API and both WebSockets.
+    printf '%s\n' 'tls /etc/caddy/site.d/cert.pem /etc/caddy/site.d/key.pem' '@outside not remote_ip private_ranges' \
+      'rewrite @outside /api/internal/private-networks-only' > data/tls/site.caddy
+    # A browser sends no server name for an address; without this Caddy would find no certificate.
+    printf 'default_sni %s\n' "$2" > data/tls/lan.global
+    chmod 644 data/tls/lan.global
+  elif [ "$1" = custom ]; then
+    rm -f data/tls/lan.address
     cp "$CERT_FILE" data/tls/cert.pem && cp "$KEY_FILE" data/tls/key.pem && chmod 600 data/tls/cert.pem data/tls/key.pem || return 1
     printf 'tls /etc/caddy/site.d/cert.pem /etc/caddy/site.d/key.pem\n' > data/tls/site.caddy
   else
-    rm -f data/tls/cert.pem data/tls/key.pem
+    rm -f data/tls/cert.pem data/tls/key.pem data/tls/lan.address
     printf '# automatic HTTPS (ACME) for a domain, plain HTTP otherwise\n' > data/tls/site.caddy
   fi
   chmod 644 data/tls/site.caddy
@@ -1926,6 +2103,19 @@ custom_report() {
   else fail E_CERT_NOT_SERVED "https://$1: yüklenen sertifika sunulmuyor; docker compose logs proxy" "https://$1: the uploaded certificate is not served; docker compose logs proxy"; fi
 }
 
+# Before the address changes: what puts it back. A failed change leaves the panel where it was.
+access_save() {
+  cp -p .env .env.before-domain
+  rm -rf data/tls.before; if [ -d data/tls ]; then cp -a data/tls data/tls.before; fi
+}
+access_restore() {
+  msg WARN W_ROLLBACK "Önceki adres ve sertifika geri yükleniyor" "Restoring the previous address and certificate"
+  # Contents only: the proxy bind-mounts data/tls, and a replaced directory would no longer be the one it sees.
+  mv .env.before-domain .env; (umask 077; mkdir -p data/tls); rm -f data/tls/*; if [ -d data/tls.before ]; then cp -a data/tls.before/. data/tls/; rm -rf data/tls.before; fi
+  load_settings; proxy_apply || true; write_settings
+}
+access_done() { rm -rf .env.before-domain data/tls.before; }
+
 restart_proxy() {
   docker compose up -d --wait --wait-timeout 120 proxy >> "$UI_LOG" 2>&1 || die 18 E_START_FAILED "Proxy başlamadı: docker compose logs proxy" "Proxy did not start: docker compose logs proxy"
 }
@@ -1945,7 +2135,7 @@ do_uninstall() {
   [ ! -f /etc/systemd/resolved.conf.d/lightning-vm.conf ] || restart="$restart systemd-resolved"
   hp=/etc/systemd/system/cloud-init-hotplugd.service.d
   for f in /etc/systemd/timesyncd.conf.d/lightning-vm.conf /etc/systemd/resolved.conf.d/lightning-vm.conf \
-    /etc/apt/apt.conf.d/52lightning-vm-auto "$hp/10-lightning-vm.conf" /root/.lightning-vm-git-credentials; do
+    "$CHRONY_SOURCES" /etc/apt/apt.conf.d/52lightning-vm-auto "$hp/10-lightning-vm.conf" /root/.lightning-vm-git-credentials; do
     [ -e "$f" ] || continue
     rm -f "$f"; msg OK REMOVED "$f" "$f"
   done
@@ -1985,6 +2175,7 @@ Kurulum
                            Yeniden çalıştırmak güvenlidir: ayarlar, parolalar ve veriler korunur.
     --domain AD            Paneli bu alan adında HTTPS ile sun (A kaydı bu sunucuyu göstermeli, 80/443 açık olmalı)
     --local                Dışarıya açma: yalnızca 127.0.0.1:8080 (SSH tüneli)
+    --lan [--address IP]   Alan adı olmadan, yalnızca iç ağda: sunucunun özel IP adresinde HTTPS (kendinden imzalı)
     --admin-email E-POSTA  İlk yöneticinin e-postası
     --setup-wizard         Yöneticiyi betik değil tarayıcıdaki sihirbaz oluşturur (kurulum anahtarı gösterilir)
     --no-monitoring        İzleme bileşenlerini (Prometheus, Grafana, Loki, Alertmanager) açma
@@ -2011,6 +2202,7 @@ Yedek ve güncelleme
 Erişim
   domain AD [--acme-staging | --tls custom --cert fullchain.pem --key key.pem]
   behind-proxy --public-url https://panel.example.com [--port 8080] [--trusted-cidr CIDR]
+  lan [--address IP]       Yalnızca iç ağ: sunucunun özel IP adresinde HTTPS (kendinden imzalı sertifika)
   local-only               Yalnızca 127.0.0.1:8080
 
 Hesaplar ve bileşenler
@@ -2046,6 +2238,7 @@ Installing
                            administrator, daily backups. Safe to run again: settings, passwords and data are kept.
     --domain NAME          Serve the panel on this name over HTTPS (its A record must point here, 80/443 open)
     --local                No public access: 127.0.0.1:8080 only (SSH tunnel)
+    --lan [--address IP]   No domain name, internal network only: HTTPS on this server's private IP (self-signed)
     --admin-email EMAIL    E-mail of the first administrator
     --setup-wizard         The browser wizard creates the administrator, not the script (a setup token is shown)
     --no-monitoring        Do not start the monitoring components (Prometheus, Grafana, Loki, Alertmanager)
@@ -2072,6 +2265,7 @@ Backups and updates
 Access
   domain NAME [--acme-staging | --tls custom --cert fullchain.pem --key key.pem]
   behind-proxy --public-url https://panel.example.com [--port 8080] [--trusted-cidr CIDR]
+  lan [--address IP]       Internal network only: HTTPS on this server's private IP (self-signed certificate)
   local-only               127.0.0.1:8080 only
 
 Accounts and components
@@ -2123,20 +2317,29 @@ banner() {
   rule
 }
 
+# Where a time server of one's own goes.
+time_hint() { tx "Kurum içi zaman sunucusu panelde Yönetim → Sistem → Bu sunucu bölümünden ayarlanır (ya da: sudo sh scripts/install.sh host --ntp ADRES)" "An internal time server is set in the panel, Admin → System → This server (or: sudo sh scripts/install.sh host --ntp ADDRESS)"; }
+
 # What the host checks do not look at: the clock, the address the panel will get, and what is here already.
 PF_ACCESS=""
 preflight_more() {
   if command -v timedatectl >/dev/null 2>&1; then
     case "$(timedatectl show -p NTPSynchronized --value 2>/dev/null || true)" in
       yes) msg OK TIME "Sunucu saati eşitlenmiş (NTP)" "The clock is synchronised (NTP)" ;;
-      no) msg WARN W_TIME_UNSYNCED "Sunucu saati eşitlenmemiş: sertifikalar ve iki adımlı doğrulama kodları doğru saate dayanır (timedatectl set-ntp true)" "The clock is not synchronised: certificates and two-step codes rely on the right time (timedatectl set-ntp true)" ;;
+      no) if [ "$(timedatectl show -p NTP --value 2>/dev/null || true)" = yes ]; then
+          msg WARN W_TIME_UNSYNCED "Zaman eşitleme açık ama eşitlenemiyor: sunucu yeni açıldıysa birkaç dakika bekleyin, değilse zaman sunucularına giden UDP 123 engelli olabilir. Sertifikalar ve iki adımlı doğrulama kodları doğru saate dayanır. $(time_hint)" "Time synchronisation is on but not succeeding: wait a few minutes if the server has just started, otherwise outgoing UDP 123 to the time servers may be blocked. Certificates and two-step codes rely on the right time. $(time_hint)"
+        else
+          msg WARN W_TIME_UNSYNCED "Sunucu saati eşitlenmemiş: sertifikalar ve iki adımlı doğrulama kodları doğru saate dayanır (timedatectl set-ntp true)" "The clock is not synchronised: certificates and two-step codes rely on the right time (timedatectl set-ntp true)"
+        fi ;;
     esac
   fi
   # The same choice the address step makes later; here it only reports, nothing fails on it.
   pf_site=""
-  if [ -n "$DOMAIN" ] && [ "$DOMAIN" != "$SITE" ]; then pf_site=$DOMAIN
+  if [ "$LAN" = 1 ]; then PF_ACCESS="https://$LAN_IP ($(tx "yalnızca iç ağ" "internal network only"))"
+  elif [ -n "$DOMAIN" ] && [ "$DOMAIN" != "$SITE" ]; then pf_site=$DOMAIN
   elif [ "$LOCAL" != 1 ] && [ -z "$(env_value PANEL_SITE)" ] && pf_ip=$(public_ipv4) && [ -n "$pf_ip" ]; then pf_site="$(echo "$pf_ip" | tr . -).sslip.io"; fi
-  if [ -n "$pf_site" ]; then
+  if [ "$LAN" = 1 ]; then :
+  elif [ -n "$pf_site" ]; then
     PF_ACCESS="https://$pf_site"
     pf_v4=$(getent ahostsv4 "$pf_site" 2>/dev/null | awk '{print $1}' | sort -u | tr '\n' ' ')
     if [ -n "$pf_v4" ]; then msg OK DNS "$pf_site -> $pf_v4" "$pf_site -> $pf_v4"
@@ -2206,20 +2409,33 @@ case "$MODE" in
       *) die 2 E_TLS_MODE "--tls: acme, staging veya custom" "--tls: acme, staging or custom" ;;
     esac
     # A failed change puts the previous address and certificate back, so the panel stays reachable.
-    cp .env .env.before-domain; rm -rf data/tls.before; if [ -d data/tls ]; then cp -a data/tls data/tls.before; fi
+    access_save
     busy "Alan adı ve HTTPS ayarlanıyor" "Setting up the name and HTTPS"
     if ! configure_domain "$DOMAIN"; then
       idle fail
-      msg WARN W_ROLLBACK "Önceki adres ve sertifika geri yükleniyor" "Restoring the previous address and certificate"
-      # Contents only: the proxy bind-mounts data/tls, and a replaced directory would no longer be the one it sees.
-      mv .env.before-domain .env; (umask 077; mkdir -p data/tls); rm -f data/tls/*; if [ -d data/tls.before ]; then cp -a data/tls.before/. data/tls/; rm -rf data/tls.before; fi
-      load_settings; proxy_apply || true; write_settings
+      access_restore
       die 1 E_DOMAIN_FAILED "HTTPS kurulamadı; yukarıdaki satırlara bakın" "HTTPS could not be set up; see the lines above"
     fi
-    rm -rf .env.before-domain data/tls.before
+    access_done
     idle ok "Alan adı ve HTTPS hazır" "The name and HTTPS are set up"
     msg OK READY "https://$DOMAIN" "https://$DOMAIN"
     msg INFO NEXT "Mevcut oturumlar yeni adreste geçerli olmaz; yeniden giriş yapın" "Existing sessions do not carry over to the new address; sign in again"
+    exit 0 ;;
+  lan)
+    [ -f .env ] || die 17 E_NOT_INSTALLED "Önce kurulum yapın: sh scripts/install.sh" "Install first: sh scripts/install.sh"
+    [ "$(id -u)" = 0 ] || die 13 E_NEEDS_ROOT "Bu komut için root gerekir (sudo)" "This command needs root (sudo)"
+    LAN_IP=$(lan_address) || die_lan_address
+    access_save
+    busy "İç ağ adresi ve HTTPS ayarlanıyor" "Setting up the internal address and HTTPS"
+    if ! configure_lan "$LAN_IP"; then
+      idle fail
+      access_restore
+      die 1 E_LAN_FAILED "Panel $LAN_IP adresinde açılamadı; yukarıdaki satırlara bakın" "The panel could not be opened on $LAN_IP; see the lines above"
+    fi
+    access_done
+    idle ok "İç ağ adresi ve HTTPS hazır" "The internal address and HTTPS are set up"
+    msg OK READY "https://$LAN_IP" "https://$LAN_IP"
+    msg INFO NEXT "Mevcut oturumlar yeni adreste geçerli olmaz. Adres DHCP'den geliyorsa sabitleyin: değişirse panel açılmaz" "Existing sessions do not carry over to a new address. If the address comes from DHCP, reserve it: the panel does not open when it changes"
     exit 0 ;;
   behind-proxy|local-only)
     [ -f .env ] || die 17 E_NOT_INSTALLED "Önce kurulum yapın: sh scripts/install.sh" "Install first: sh scripts/install.sh"
@@ -2332,7 +2548,9 @@ case "$MODE" in
     exit 0 ;;
   check)
     host_checks; install_state
-    case "$SITE" in :*) ;; *) dns_report "$SITE"; web_report "$SITE" ;; esac
+    case "$SITE" in :*) ;; *[!0-9.]*) dns_report "$SITE"; web_report "$SITE" ;; *) lan_report "$SITE" ;; esac
+    unstable=$(unstable_services || true)
+    [ -z "$unstable" ] || msg WARN W_SERVICES_UNSTABLE "Sürekli yeniden başlayan servisler: $unstable (docker compose logs --tail 50 SERVİS)" "Services that keep restarting: $unstable (docker compose logs --tail 50 SERVICE)"
     [ "$FAILED" -eq 0 ] || exit 1
     exit 0 ;;
 esac
@@ -2340,6 +2558,11 @@ esac
 # install (also resumes an interrupted install: every step below is safe to repeat)
 # Nothing is written before the checks have passed and, on a terminal, the plan was agreed to.
 case "$CHANNEL" in ''|stable|beta|edge) ;; *) die 2 E_CHANNEL_INVALID "Kanal stable, beta veya edge olmalı" "Channel must be stable, beta or edge" ;; esac
+if [ "$LAN" = 1 ]; then
+  { [ "$LOCAL" != 1 ] && [ -z "$DOMAIN" ]; } || die 2 E_USAGE "--lan, --local ve --domain birlikte kullanılamaz" "--lan, --local and --domain cannot be used together"
+  LAN_IP=$(lan_address) || die_lan_address
+elif [ -n "$LAN_ADDRESS" ]; then die 2 E_USAGE "--address yalnızca --lan ile kullanılır" "--address is used with --lan only"
+fi
 if [ "$LANG_GIVEN" != 1 ] && ui_interactive; then ask_language; fi
 if ! command -v docker >/dev/null && { [ "$INSTALL_DOCKER" = 1 ] || [ "$(id -u)" = 0 ]; }; then
   [ "$(id -u)" = 0 ] || die 13 E_DOCKER_MISSING "Docker kurulumu için root gerekir" "Installing Docker requires root"
@@ -2380,6 +2603,7 @@ step "Ayarlar ve anahtarlar" "Settings and keys" \
 quiet_hotplug
 write_env
 write_secrets
+readable_source
 write_observability
 set_env APP_VERSION "$(app_version)"
 # Where updates come from (scripts/get.sh passes these): released versions, or a branch for test servers.
@@ -2429,7 +2653,14 @@ step "Adres ve HTTPS" "Address and HTTPS" \
   "Alan adı verildiyse o ad, verilmediyse ve sunucunun genel bir IPv4 adresi varsa <ip>.sslip.io kullanılır; Caddy Let's Encrypt sertifikasını kendisi alır ve yeniler. İkisi de yoksa ya da olmazsa panel yalnızca bu sunucudan (127.0.0.1) açılır." \
   "Your own name if you gave one, otherwise <ip>.sslip.io when the server has a public IPv4 address; Caddy gets and renews the Let's Encrypt certificate itself. With neither, or when that fails, the panel is reachable from this server only (127.0.0.1)."
 site_target=""
-if [ -n "$DOMAIN" ] && [ "$DOMAIN" != "$SITE" ]; then site_target=$DOMAIN
+if [ "$LAN" = 1 ]; then
+  access_save
+  if configure_lan "$LAN_IP"; then access_done
+  else
+    access_restore
+    msg WARN W_LAN_FALLBACK "Panel $LAN_IP adresinde açılamadı; önceki adreste kaldı. Yeniden denemek için: sudo sh scripts/install.sh lan" "The panel could not be opened on $LAN_IP; it stays on its previous address. To try again: sudo sh scripts/install.sh lan"
+  fi
+elif [ -n "$DOMAIN" ] && [ "$DOMAIN" != "$SITE" ]; then site_target=$DOMAIN
 elif [ -z "$(env_value PANEL_SITE)" ] && ip4=$(public_ipv4) && [ -n "$ip4" ]; then
   site_target="$(echo "$ip4" | tr . -).sslip.io"
   msg INFO AUTO_DOMAIN "Genel IP $ip4 bulundu; HTTPS için $site_target kullanılacak (kendi alan adınız için: --domain)" "Public IP $ip4 found; using $site_target for HTTPS (for your own name: --domain)"
@@ -2459,7 +2690,8 @@ if [ "$WIZARD" = 1 ]; then
     echo "      $token"
   fi
 else
-  case "$SITE" in :*) admin_email=${ADMIN_EMAIL:-admin@lightning.local} ;; *) admin_email=${ADMIN_EMAIL:-admin@$SITE} ;; esac
+  # A bare address is no mail domain.
+  case "$SITE" in :*) admin_email=${ADMIN_EMAIL:-admin@lightning.local} ;; *[!0-9.]*) admin_email=${ADMIN_EMAIL:-admin@$SITE} ;; *) admin_email=${ADMIN_EMAIL:-admin@lightning.local} ;; esac
   if admin_password=$(docker compose exec -T api node dist/cli.js create-admin "$admin_email" "$UI" 2>/dev/null) && [ -n "$admin_password" ]; then
     (umask 077; printf 'email=%s\npassword=%s\n' "$admin_email" "$admin_password" > secrets/initial-admin.txt)
     step_ok "$admin_email oluşturuldu" "$admin_email was created"
@@ -2491,11 +2723,19 @@ else
 fi
 write_settings
 
+# What Admin → System shows about this server, from the first visit on.
+if [ "$(id -u)" = 0 ]; then (host_info) >/dev/null 2>&1 || true; (os_info) >/dev/null 2>&1 || true; (do_state) >/dev/null 2>&1 || true; fi
+unstable=$(unstable_services || true)
+
 # Summary: everything needed to start, in one place.
-host_ip=$(public_ipv4 || true); host_ip=${host_ip:-$(tx SUNUCU_IP SERVER_IP)}
+host_ip=$(main_ipv4 || true); host_ip=${host_ip:-$(tx SUNUCU_IP SERVER_IP)}
 echo
 rule
-msg OK DONE "Lightning VM hazır" "Lightning VM is ready"
+if [ -z "$unstable" ]; then msg OK DONE "Lightning VM hazır" "Lightning VM is ready"
+else
+  msg WARN DONE "Panel hazır, ama bazı servisler çalışmıyor" "The panel is ready, but some services do not stay up"
+  msg WARN W_SERVICES_UNSTABLE "Sürekli yeniden başlayan servisler: $unstable (docker compose logs --tail 50 SERVİS)" "Services that keep restarting: $unstable (docker compose logs --tail 50 SERVICE)"
+fi
 case "$SITE" in
   :*) row "Panel" "Panel" "http://127.0.0.1:$PORT  ($(tx uzaktan "from elsewhere"): ssh -L $PORT:127.0.0.1:$PORT root@$host_ip)" ;;
   *) row "Panel" "Panel" "https://$SITE" ;;
@@ -2519,7 +2759,7 @@ row "Versiyon" "Version" "$(app_version) ($(tx kanal channel): ${sum_channel:-st
 row "Dizin" "Directory" "$(pwd)"
 row "Veri" "Data" "$(tx "veritabanı ve sertifikalar Docker birimlerinde (docker volume ls); ayarlar .env, anahtarlar secrets/, panel verisi data/" "database and certificates in Docker volumes (docker volume ls); settings in .env, keys in secrets/, panel data in data/")"
 row "Loglar" "Logs" "$(tx "bu kurulum" "this run"): $(pwd)/$UI_LOG; $(tx "servisler" "services"): docker compose logs SERVICE"
-row "Toplam" "Elapsed" "$(fmt_dur $(($(date +%s) - UI_T0)))"
+row "Toplam" "Elapsed" "$(fmt_dur $(($(now_s) - UI_T0)))"
 heading "Sık kullanılan komutlar ($(pwd) içinde)" "Commands you will need (in $(pwd))"
 row "Komut" "Command" "sudo sh scripts/install.sh update            $(tx "# son sürüme geç (önce yedek alır)" "# move to the newest version (backup first)")"
 row "" "" "sudo sh scripts/install.sh backup            $(tx "# şimdi yedek al" "# take a backup now")"

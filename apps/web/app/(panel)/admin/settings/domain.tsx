@@ -12,7 +12,7 @@ import { useApiQuery } from '../../../../lib/query';
 
 type Cert = { subject: string; issuer: string; names: string[]; validFrom: string; validTo: string; daysLeft: number; fingerprint: string; trusted?: boolean; staging?: boolean;
   chainLength?: number; keyType?: string; warnings?: string[] };
-type Current = { site: string | null; tlsMode: 'acme' | 'staging' | 'custom' | 'none'; agent: boolean; certificate: Cert | null; dns: { a: string[]; aaaa: string[] } | null };
+type Current = { site: string | null; tlsMode: 'acme' | 'staging' | 'custom' | 'lan' | 'none'; agent: boolean; certificate: Cert | null; dns: { a: string[]; aaaa: string[] } | null };
 type Check = { domain: string; a: string[]; aaaa: string[]; sameServer: boolean | null };
 type Agent = { agent: { pending: number; status: { id: string; action: string; state: 'running' | 'succeeded' | 'failed' | 'rejected'; code: string } | null; log: string[] } };
 
@@ -76,7 +76,7 @@ export default function Domain({ readOnly }: { readOnly: boolean }) {
 
     {!readOnly && <>
       <FormSection title={t('change')} description={t('changeHelp')} icon={<I name="arrow-right-left" size={16}/>}>
-        {!cur.agent && <Notice tone="warning" title={t('agentMissingTitle')}>{t('agentMissing')} <Mono>sudo sh scripts/install.sh agent on</Mono></Notice>}
+        {!cur.agent && <Notice tone="warning" title={t('agentMissingTitle')}>{t('agentMissing')}</Notice>}
         <div className="flex flex-wrap items-start gap-2">
           <TextInput format="domain" className="min-w-60 flex-1" label={t('newDomain')} value={domain} placeholder="panel.example.com" spellCheck={false} autoComplete="off"
             onChange={(v) => { setDomain(v.trim().toLowerCase()); setChecked(null); setCertInfo(null); }} error={field(fields.domain)} help={t('newDomainHelp')}/>

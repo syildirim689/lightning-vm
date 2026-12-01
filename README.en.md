@@ -411,7 +411,8 @@ curl -fsSL https://lightningvm.app/install.sh | sudo sh -s -- -- --domain panel.
 ```
 
 The command downloads the source to `/opt/lightning-vm`, picks the latest stable release and runs the installer;
-the panel later updates itself from there. Cloning the repository and running `sudo sh scripts/install.sh` works too.
+the panel later updates itself from there. With no domain name, for the internal network only, `-- --lan` serves the
+panel over HTTPS on the server's private IP (self-signed certificate). Cloning the repository and running `sudo sh scripts/install.sh` works too.
 
 ## What the installation looks like
 

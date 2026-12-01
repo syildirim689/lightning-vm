@@ -8,10 +8,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strconv"
 	"testing"
 
 	"github.com/vmware/govmomi/simulator"
+	"github.com/vmware/govmomi/vim25/methods"
+	"github.com/vmware/govmomi/vim25/soap"
+	"github.com/vmware/govmomi/vim25/types"
 )
 
 // These tests run against govmomi's vcsim simulator. They prove the adapter's logic and TLS
@@ -105,6 +109,45 @@ func TestDiscoverESXi(t *testing.T) {
 	}
 	if len(res.Hosts) != 1 || res.Hosts[0].HardwareUUID == "" || len(res.Datastores) == 0 || len(res.Networks) == 0 {
 		t.Fatalf("inventory incomplete: hosts=%d datastores=%d networks=%d", len(res.Hosts), len(res.Datastores), len(res.Networks))
+	}
+}
+
+// What a real ESXi 8.0.3 does and the simulator does not: HasPrivilegeOnEntity is refused there, so the privileges
+// come from the effective role, and the effective memory is in bytes.
+type esxiAuthorization struct{ simulator.AuthorizationManager }
+
+func (m *esxiAuthorization) HasPrivilegeOnEntity(*types.HasPrivilegeOnEntity) soap.HasFault {
+	return &methods.HasPrivilegeOnEntityBody{Fault_: simulator.Fault("", &types.NotSupported{})}
+}
+
+func TestESXiPrivilegesFromRole(t *testing.T) {
+	model := simulator.ESX()
+	if err := model.Create(); err != nil {
+		t.Fatal(err)
+	}
+	defer model.Remove()
+	ref := *model.ServiceContent.AuthorizationManager
+	old := model.Map().Get(ref).(*simulator.AuthorizationManager)
+	model.Map().Put(&esxiAuthorization{*old})
+	model.Service.TLS = new(tls.Config)
+	srv := model.Service.NewServer()
+	defer srv.Close()
+	port, _ := strconv.Atoi(srv.URL.Port())
+	res, err := discover(context.Background(), testGuard(), req(srv.URL.Hostname(), port, TLSSettings{Mode: "pinned", SHA256: fingerprint(srv.Certificate().Raw)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(res.Warnings, "PRIVILEGES_UNREADABLE") || !res.Operations["inventory"] || !res.Operations["console"] || !res.Operations["power"] || res.Operations["cloneFromImage"] {
+		t.Fatalf("privileges from the role: %v %v", res.Warnings, res.Operations)
+	}
+}
+
+func TestEffectiveMemoryMB(t *testing.T) {
+	const host = int64(283367456768)
+	for _, c := range []struct{ value, want int64 }{{host, 270240}, {260000, 260000}, {0, 0}} {
+		if got := effectiveMemoryMB(c.value, host); got != c.want {
+			t.Fatalf("%d: want %d, got %d", c.value, c.want, got)
+		}
 	}
 }
 

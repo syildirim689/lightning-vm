@@ -647,6 +647,7 @@ Sık kullanılan seçenekler:
 | `--setup-wizard` | Yönetici hesabı yerine tarayıcıda kurulum sihirbazı açar |
 | `--admin-email adres@ornek.com` | İlk yöneticinin e-postası |
 | `--local` | Genel IP yoksa: panel yalnızca sunucuda, SSH tüneliyle açılır |
+| `--lan` | Alan adı yoksa ve panel yalnızca iç ağda açılacaksa: sunucunun özel IP adresinde HTTPS (kendinden imzalı) |
 | `--no-monitoring` / `--no-schedule` | İzlemeyi / zamanlanmış yedeği kurmaz |
 | `--lang en` | Kurulum çıktısı İngilizce |
 

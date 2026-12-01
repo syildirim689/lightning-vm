@@ -2323,7 +2323,7 @@ test.describe('people, settings and smart features (English browser)', () => {
     const button = before.state === 'off' ? on : off;
     if (!before.agent.installed) {
       // No agent on this server: the card says how to switch instead, the button does nothing, and the API refuses.
-      await expect(card.getByText('The server\'s agent is not installed')).toBeVisible();
+      await expect(card.getByText('The server\'s agent is not responding')).toBeVisible();
       await expect(button).toBeDisabled();
       const refused = await page.request.post('/api/admin/maintenance/requests', { headers: csrf, data: { action: 'monitoring', enabled: before.state === 'off' } });
       expect([refused.status(), (await refused.json()).code]).toEqual([409, 'MAINTENANCE_AGENT_MISSING']);
