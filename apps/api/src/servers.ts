@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import type { FastifyReply } from 'fastify';
 import type { PoolClient } from 'pg';
 import { pool, redis } from './db';
+import { salesStopped } from './limits';
 import { nameFor } from './naming-names';
 import { apiError } from './errors';
 import { actedOn, actingFor, audit, SessionGuard, type AuthedRequest } from './auth';
@@ -580,8 +581,10 @@ export class ServersController {
     // With a name pattern, an order without a name gets one; where customers may not choose, every customer's order does.
     // The outside billing system keeps the name it sends: it shows that one to its customer.
     const naming = (await getSettings('servers')).naming;
-    const fixed = !!naming?.pattern && !naming.customerMayChoose && !external && !can(req.user.permissions, 'servers.manage_all');
-    const made = naming?.pattern && (fixed || !body.name) ? await nameFor(body.poolId, body.imageId) : null;
+    const { rows: [named] } = await pool.query('SELECT name_pattern FROM resource_pools WHERE id = $1', [body.poolId ?? null]).catch(() => ({ rows: [] }));
+    const patterned = !!(named?.name_pattern || naming?.pattern);
+    const fixed = patterned && naming?.customerMayChoose === false && !external && !can(req.user.permissions, 'servers.manage_all');
+    const made = patterned && (fixed || !body.name) ? await nameFor(body.poolId, body.imageId) : null;
     if (fixed && !made) throw apiError(503, 'NAME_NOT_MADE', 'No name could be made from the pattern');
     const name = made ?? (typeof body.name === 'string' && /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(body.name) ? body.name : (fields.name = 'INVALID_HOSTNAME', ''));
     if (!body.imageId) fields.imageId = 'REQUIRED';
@@ -669,6 +672,8 @@ export class ServersController {
       const { rows: [rp] } = await client.query('SELECT * FROM resource_pools WHERE id = $1 FOR UPDATE', [order.rp.id]);
       const again = await client.query('SELECT 1 FROM operations WHERE idempotency_key = $1', [key]);
       if (again.rowCount) { await client.query('ROLLBACK'); return (await replay(key, requestHash))!; }
+      // Over its load limits: no new orders (limits.ts). Room already sold as a data center stays usable, and staff may.
+      if (!vdc && !can(req.user.permissions, 'servers.manage_all') && await salesStopped(order.rp.id, client)) throw apiError(409, 'LOCATION_BUSY', 'This location takes no new servers right now');
       if (vdc) await checkVdcRoom(client, vdc.vdcId, order.shape); // reserved in the pool already; the VDC's own limits apply
       else {
         await recheckOrder(client, order, rp);
@@ -770,7 +775,8 @@ export class ServersController {
     if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(name)) throw apiError(400, 'VALIDATION_FAILED', 'Invalid input', { name: 'INVALID_HOSTNAME' });
     if (name === s.name) return { name };
     const { naming } = await getSettings('servers');
-    if (naming?.pattern && !naming.customerMayChoose && !can(req.user.permissions, 'servers.manage_all')) throw apiError(403, 'NAME_FIXED', 'Server names are given here');
+    const { rows: [named] } = await pool.query('SELECT name_pattern FROM resource_pools WHERE id = $1', [s.pool_id]);
+    if ((named?.name_pattern || naming?.pattern) && naming?.customerMayChoose === false && !can(req.user.permissions, 'servers.manage_all')) throw apiError(403, 'NAME_FIXED', 'Server names are given here');
     try { await ownerWrite(s, (db) => db.query('UPDATE servers SET name = $2, updated_at = now() WHERE id = $1', [id, name])); }
     catch (err) {
       if ((err as { constraint?: string }).constraint === 'servers_owner_name_key') throw apiError(409, 'VALIDATION_FAILED', 'Name taken', { name: 'NAME_TAKEN' });

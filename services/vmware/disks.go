@@ -42,10 +42,10 @@ func managedVM(ctx context.Context, c *vim25.Client, vmRef string) (*object.Virt
 	ref := types.ManagedObjectReference{Type: "VirtualMachine", Value: vmRef}
 	vm := object.NewVirtualMachine(c, ref)
 	var v mo.VirtualMachine
-	if err := vm.Properties(ctx, ref, []string{"name", "config.hardware.device"}, &v); err != nil {
+	if err := vm.Properties(ctx, ref, []string{"name", "config.hardware.device", "config.extraConfig"}, &v); err != nil {
 		return nil, nil, err
 	}
-	if !strings.HasPrefix(v.Name, managedPrefix) {
+	if !strings.HasPrefix(managedName(v.Name, v.Config), managedPrefix) {
 		return nil, nil, &Failure{Code: "NOT_MANAGED", Message: "refusing to change a VM this platform did not create"}
 	}
 	devices, err := vmDevices(v)

@@ -98,13 +98,14 @@ func topology(ctx context.Context, c *vim25.Client) (*Topology, error) {
 		}
 		out.Datastores = append(out.Datastores, t)
 	}
-	vms, err := retrieve[mo.VirtualMachine](ctx, c, "VirtualMachine", []string{"name", "runtime.host", "runtime.powerState", "summary.quickStats", "config.template"})
+	vms, err := retrieve[mo.VirtualMachine](ctx, c, "VirtualMachine", []string{"name", "runtime.host", "runtime.powerState", "summary.quickStats", "config.template", "config.extraConfig"})
 	if err != nil {
 		return nil, err
 	}
 	index := map[string]int{}
 	var running []types.ManagedObjectReference
 	for _, v := range vms {
+		v.Name = managedName(v.Name, v.Config)
 		if !strings.HasPrefix(v.Name, managedPrefix) {
 			if v.Config == nil || !v.Config.Template {
 				out.OtherVMs++

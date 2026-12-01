@@ -1,4 +1,49 @@
 {
+  "HostLimits": {
+    "title": "Host limits",
+    "help": "When a host is over its CPU or memory limit for the chosen time, or a datastore over the disk limit, staff are told, and without other room the location takes no new orders. Running servers are not touched; sales open again by themselves when the load falls.",
+    "defaults": "Default limits",
+    "defaultsHelp": "They hold for every host without limits of its own.",
+    "defaultsNow": "Default: CPU {cpu}%, memory {memory}%, disk {storage}%, {minutes} minutes.",
+    "editMany": "Edit {n, plural, one {# host} other {# hosts}}",
+    "all": "Select all",
+    "none": "No hosts",
+    "select": "Select",
+    "selectOne": "Select {name}",
+    "host": "Host",
+    "disk": "Disk",
+    "state": "State",
+    "edit": "Edit",
+    "editOne": "Edit the limits of {name}",
+    "limit": "limit {n}%",
+    "own": "own",
+    "over": {
+      "cpu": "Over the CPU limit",
+      "memory": "Over the memory limit"
+    },
+    "ok": "Below the limits",
+    "notMeasured": "Not measured",
+    "since": "since {time}",
+    "stopped": "Sales stopped: {pools}",
+    "salesGoOn": "Sales go on over the limit",
+    "cpuPct": "CPU limit (%)",
+    "memoryPct": "Memory limit (%)",
+    "storagePct": "Disk limit (%)",
+    "minutes": "CPU/memory over it for (min)",
+    "stopSales": "Stop new sales over the limit",
+    "stopSalesHelp": "Staff can still make servers; virtual data centers already sold are not affected.",
+    "alert": "Tell staff",
+    "alertHelp": "Goes to staff who may see VMware.",
+    "keep": "Leave as it is",
+    "useDefault": "Default ({value})",
+    "ownValue": "Own value",
+    "value": "Value",
+    "yes": "Yes",
+    "no": "No",
+    "save": "Save",
+    "saved": "Saved",
+    "cancel": "Cancel"
+  },
   "Metadata": {
     "description": "VMware management platform, early development build"
   },
@@ -56,6 +101,8 @@
     "workerStale": "May be stuck (last signal {time})"
   },
   "errors": {
+    "LOCATION_BUSY": "This location is too busy to take new servers right now. Choose another one or try again later.",
+    "VM_NAME_NOT_SET": "The VM was made but could not be given its name in ESXi/vCenter; it kept its lvm-id name.",
     "DATASTORE_FULL": "No datastore in this location has room for a disk of this size.",
     "NAME_FIXED": "Server names are given from a pattern here and cannot be changed.",
     "NAME_NOT_MADE": "No free server name could be made from the pattern; tell the administrator.",
@@ -577,6 +624,7 @@
     "registrationClosedHelp": "New accounts are created by an administrator. If you already have one, sign in."
   },
   "fieldErrors": {
+    "VM_LABEL_INVALID": "Letters, digits, dots, hyphens and underscores; it needs the name or id variable and may not begin with lvm-.",
     "NAME_PATTERN_INVALID": "Not a valid pattern: lower-case letters, digits, hyphens, classes such as [a-z0-9] and the known variables; a name has at most 63 characters.",
     "NAME_PATTERN_NARROW": "The pattern makes too few different names (at least 10,000 are needed); make the random part longer.",
     "ACCOUNTS_NOT_COVERED": "Accounts that sign in through this server hold permissions you do not have. An administrator has to save this.",
@@ -1565,6 +1613,15 @@
   },
   "Catalog": {
     "storage": {
+      "limitsLink": "CPU, memory and disk limits are set per host",
+      "stopped": {
+        "cpu": "The hosts are over their CPU limit; this location takes no new orders now.",
+        "memory": "The hosts are over their memory limit; this location takes no new orders now.",
+        "storage": "The datastores are over the disk limit; this location takes no new orders now."
+      },
+      "namePattern": "This location’s name pattern",
+      "namePatternHelp": "Empty: the panel’s pattern in Settings → Servers.",
+      "saveName": "Save pattern",
       "title": "Disks and load balancing",
       "saved": "Saved",
       "policy": "Where a new disk goes",
@@ -1611,10 +1668,6 @@
         "suggest": "A fitting move is suggested below; you start it.",
         "auto": "The server is moved without stopping it; one move at a time in the location."
       },
-      "cpuPct": "CPU limit (%)",
-      "memoryPct": "Memory limit (%)",
-      "storagePct": "Disk limit (%)",
-      "minutes": "CPU/memory over it for (min)",
       "drsNote": "The target must stay at least 10 points below the limits after the move. If vCenter DRS is on in the cluster, leave CPU and memory to it and choose “Suggest only” here.",
       "saveBalance": "Save balancing",
       "hosts": "Host loads",
@@ -1640,7 +1693,7 @@
     },
     "iph": {
       "title": "IP address history",
-      "help": "Which customer had which address, on which server, from when until when. Ended entries are kept for two years.",
+      "help": "Which customer had which address, on which server, from when until when. How long they are kept is set in Settings → Servers.",
       "search": "Search address, server or e-mail",
       "export": "Download CSV",
       "none": "No entries",
@@ -3639,6 +3692,14 @@
         "title": "Hourly servers stopped",
         "help": "When the balance is used up and hourly servers are stopped."
       },
+      "admin_host_over_limit": {
+        "title": "A host or datastore is over its limit",
+        "help": "When the CPU/memory limit is exceeded for the chosen time, or the disk limit."
+      },
+      "admin_host_under_limit": {
+        "title": "A host or datastore is below its limit again",
+        "help": "When one that was over its limit has room again."
+      },
       "billing_dispute_opened": {
         "title": "Invoice dispute opened",
         "help": "When a customer disputes an invoice."
@@ -4668,7 +4729,14 @@
       "log": "Agent log"
     },
     "servers": {
+      "ipHistory": {
+        "title": "IP address history",
+        "help": "How long ended entries are kept.",
+        "months": "Keep for (months, 0: for good)"
+      },
       "naming": {
+        "vmLabel": "VM name in ESXi / vCenter",
+        "vmLabelHelp": "New VMs are shown under this name. {name}: the server’s name, {id}: the first 8 characters of its id. Empty: lvm-id. Existing VMs do not change.",
         "title": "Server names",
         "help": "The pattern for the names of new servers. Empty: whoever orders types the name.",
         "pattern": "Name pattern",
@@ -6169,6 +6237,10 @@
       "account_webhook_removed": "Webhook removed",
       "account_webhook_secret_rotated": "Webhook secret renewed",
       "server_imported": "VM imported as a server",
+      "catalog_pool_storage": "A location’s disk settings changed",
+      "catalog_datastore_evacuate": "A datastore was emptied",
+      "vmware_host_limits": "Host limits changed",
+      "vmware_host_limits_default": "Default host limits changed",
       "billing_dispute_opened": "Invoice dispute opened",
       "billing_dispute_withdrawn": "Dispute withdrawn",
       "billing_dispute_review": "Dispute taken into review",

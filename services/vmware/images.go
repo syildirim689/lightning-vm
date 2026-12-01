@@ -32,10 +32,10 @@ func templateFromVM(ctx context.Context, c *vim25.Client, r ImageRequest) (any, 
 	ref := types.ManagedObjectReference{Type: "VirtualMachine", Value: r.VM}
 	vm := object.NewVirtualMachine(c, ref)
 	var v mo.VirtualMachine
-	if err := vm.Properties(ctx, ref, []string{"name", "parent", "datastore"}, &v); err != nil {
+	if err := vm.Properties(ctx, ref, []string{"name", "parent", "datastore", "config.extraConfig"}, &v); err != nil {
 		return nil, err
 	}
-	if !strings.HasPrefix(v.Name, managedPrefix) || strings.HasPrefix(v.Name, managedPrefix+"img-") {
+	if !strings.HasPrefix(managedName(v.Name, v.Config), managedPrefix) || strings.HasPrefix(v.Name, managedPrefix+"img-") {
 		return nil, &Failure{Code: "NOT_MANAGED", Message: "only a server of this platform can become an image"}
 	}
 	if v.Parent == nil {

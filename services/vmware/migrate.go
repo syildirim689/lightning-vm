@@ -26,10 +26,10 @@ func migrateVM(ctx context.Context, c *vim25.Client, r MigrateRequest) (any, err
 	ref := types.ManagedObjectReference{Type: "VirtualMachine", Value: r.VM}
 	vm := object.NewVirtualMachine(c, ref)
 	var v mo.VirtualMachine
-	if err := vm.Properties(ctx, ref, []string{"name", "resourcePool", "runtime.host"}, &v); err != nil {
+	if err := vm.Properties(ctx, ref, []string{"name", "resourcePool", "runtime.host", "config.extraConfig"}, &v); err != nil {
 		return nil, err
 	}
-	if !strings.HasPrefix(v.Name, managedPrefix) {
+	if !strings.HasPrefix(managedName(v.Name, v.Config), managedPrefix) {
 		return nil, &Failure{Code: "NOT_MANAGED", Message: "refusing to move a VM this platform did not create"}
 	}
 	spec := types.VirtualMachineRelocateSpec{Pool: v.ResourcePool}

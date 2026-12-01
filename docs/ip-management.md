@@ -28,7 +28,8 @@ olabilir. Karantina süresi IP havuzu başına ayarlanır (0 = kapalı, en fazla
 ## Kullanım geçmişi
 Katalog → IP sekmesindeki **IP kullanım geçmişi**, hangi adresin hangi müşteride ve sunucuda, ne zamandan ne zamana kadar
 olduğunu gösterir (adres, sunucu ya da e-posta ile aranır, CSV indirilir). Kayıtları veritabanı tetikleyicisi yazar; devir
-yeni bir kayıt açar. Biten kayıtlar iki yıl saklanır.
+yeni bir kayıt açar. Biten kayıtlar Ayarlar → Sunucular'da
+verilen süre kadar (varsayılan süresiz) saklanır.
 
 ## Ters DNS (PTR)
 Konum: Ayarlar → **Ters DNS**.

@@ -3,6 +3,14 @@ import type { Docs } from './types';
 // Catalog, locations, pools, firewalls, private networks, reverse DNS, VDCs, applications, VMware connections and scans.
 const id = (tr: string, en: string) => ({ name: 'id', type: 'uuid', required: true, text: { tr, en } });
 
+const loadLimitFields = [
+  { name: 'cpuPct', type: 'integer', text: { tr: 'CPU sınırı, 50-100. Varsayılan 90.', en: 'CPU limit, 50-100. Default 90.' } },
+  { name: 'memoryPct', type: 'integer', text: { tr: 'RAM sınırı, 50-100. Varsayılan 90.', en: 'Memory limit, 50-100. Default 90.' } },
+  { name: 'storagePct', type: 'integer', text: { tr: 'Disk sınırı, 50-100. Varsayılan 80.', en: 'Disk limit, 50-100. Default 80.' } },
+  { name: 'minutes', type: 'integer', text: { tr: 'CPU/RAM sınırının aşılma süresi, 10-120 dk. Varsayılan 15.', en: 'How long CPU/memory must be over, 10-120 min. Default 15.' } },
+  { name: 'stopSales', type: 'boolean', text: { tr: 'Aşılınca yeni sipariş alınmaz. Varsayılan true.', en: 'No new orders while over. Default true.' } },
+  { name: 'alert', type: 'boolean', text: { tr: 'Aşılınca personele bildirilir. Varsayılan true.', en: 'Staff are told. Default true.' } },
+];
 const poolBody = [
   { name: 'name', type: 'string', required: true, text: { tr: 'Havuz adı, en fazla 100 karakter; benzersiz olmalı.', en: 'Pool name, up to 100 characters; must be unique.' } },
   { name: 'location', type: 'string', text: { tr: 'Serbest konum metni (en fazla 100). locationId verilirse onun adı yazılır.', en: 'Free location text (up to 100). Replaced by the location\'s name when locationId is given.' } },
@@ -775,12 +783,9 @@ export default {
       { name: 'paused', type: 'string[]', text: { tr: 'Yeni sunucu almayan datastore\'lar.', en: 'Datastores that take no new servers.' } },
       { name: 'order', type: 'string[]', text: { tr: 'Konumun bütün datastore\'ları, dolduruldukları sırayla.', en: 'All of the location\'s datastores in the order they are filled.' } },
       { name: 'mode', type: 'string', values: ['off', 'suggest', 'auto'], text: { tr: 'Yük dengeleme: kapalı, yalnız öner, kendiliğinden taşı. Varsayılan off.', en: 'Load balancing: off, suggest only, move by itself. Default off.' } },
-      { name: 'cpuPct', type: 'integer', text: { tr: 'Host CPU sınırı, 50-100. Varsayılan 90.', en: 'Host CPU limit, 50-100. Default 90.' } },
-      { name: 'memoryPct', type: 'integer', text: { tr: 'Host RAM sınırı, 50-100. Varsayılan 90.', en: 'Host memory limit, 50-100. Default 90.' } },
-      { name: 'storagePct', type: 'integer', text: { tr: 'Datastore doluluk sınırı, 50-100. Varsayılan 80.', en: 'Datastore limit, 50-100. Default 80.' } },
-      { name: 'minutes', type: 'integer', text: { tr: 'CPU/RAM sınırının ne kadar süre aşılması gerektiği, 10-120 dk. Varsayılan 15.', en: 'How long the CPU/memory limit must be exceeded, 10-120 min. Default 15.' } },
+      { name: 'namePattern', type: 'string', text: { tr: 'Bu konumun sunucu adı kalıbı; boş: genel kalıp.', en: 'This location\'s server name pattern; empty: the panel\'s.' } },
     ],
-    example: { policy: 'most_free', mode: 'suggest', cpuPct: 90, memoryPct: 90, storagePct: 80, minutes: 15 },
+    example: { policy: 'most_free', mode: 'suggest', namePattern: '{location}-vm-[a-z0-9]{6}' },
     returns: { tr: 'Kaydedilen değerler.', en: 'The saved values.' },
     errors: ['NOT_FOUND', 'VALIDATION_FAILED', 'PLATFORM_NOT_SUPPORTED'],
   },
@@ -792,10 +797,34 @@ export default {
     returns: { tr: '{ started: [ad], skipped: [{ name, reason }] } (202).', en: '{ started: [name], skipped: [{ name, reason }] } (202).' },
     errors: ['NOT_FOUND', 'PLATFORM_NOT_SUPPORTED'],
   },
+  'GET /admin/host-limits': {
+    tag: 'admin-vmware',
+    summary: { tr: 'Her host\'un yük sınırlarını ve şu anki yükünü verir.', en: 'Shows every host\'s load limits and its load now.' },
+    details: { tr: '`limits` geçerli değerlerdir, `own` yalnız bu hosta verilenler (null: varsayılan). `stopped`: satışı durmuş havuzlar.', en: '`limits` are the values that hold, `own` those set for this host (null: the default). `stopped`: pools that take no orders now.' },
+    returns: { tr: '{ defaults, hosts: [{ connectionId, connectionName, kind, moref, name, limits, own, cpuPct, memoryPct, storagePct, measuredAt, over, overSince, stopped }] }', en: '{ defaults, hosts: [{ connectionId, connectionName, kind, moref, name, limits, own, cpuPct, memoryPct, storagePct, measuredAt, over, overSince, stopped }] }' },
+  },
+  'PUT /admin/host-limits/defaults': {
+    tag: 'admin-vmware',
+    summary: { tr: 'Kendi sınırı olmayan hostların varsayılanlarını kaydeder.', en: 'Saves the limits of hosts that have none of their own.' },
+    body: loadLimitFields,
+    example: { cpuPct: 90, memoryPct: 90, storagePct: 80, minutes: 15, stopSales: true, alert: true },
+    returns: { tr: 'Kaydedilen varsayılanlar.', en: 'The saved defaults.' },
+    errors: ['VALIDATION_FAILED'],
+  },
+  'PUT /admin/host-limits': {
+    tag: 'admin-vmware',
+    summary: { tr: 'Bir veya birçok hosta kendi sınırlarını verir.', en: 'Gives one host or many their own limits.' },
+    details: { tr: 'Yalnız gönderilen alanlar değişir; null varsayılana döndürür. En çok 500 host; biri bilinmiyorsa hiçbiri değişmez.', en: 'Only the fields sent change; null goes back to the default. At most 500 hosts; if one is unknown none changes.' },
+    body: [{ name: 'hosts', type: 'object[]', required: true, text: { tr: '{ connectionId, moref } listesi.', en: 'A list of { connectionId, moref }.' } },
+      { name: 'limits', type: 'object', required: true, text: { tr: 'cpuPct, memoryPct, storagePct (50-100), minutes (10-120), stopSales, alert; her biri null olabilir.', en: 'cpuPct, memoryPct, storagePct (50-100), minutes (10-120), stopSales, alert; each may be null.' } }],
+    example: { hosts: [{ connectionId: '3c4d5e6f-1a2b-4c3d-8e9f-0a1b2c3d4e5f', moref: 'host-31' }], limits: { cpuPct: 85, stopSales: true } },
+    returns: { tr: '{ changed }', en: '{ changed }' },
+    errors: ['VALIDATION_FAILED', 'NOT_FOUND'],
+  },
   'GET /admin/ip-history': {
     tag: 'admin-catalog',
     summary: { tr: 'Bir IP adresinin kimde, hangi sunucuda, ne zaman olduğunu verir.', en: 'Shows who had an IP address, on which server and when.' },
-    details: { tr: 'En çok 500 kayıt; önce süren kullanımlar. Biten kayıtlar iki yıl saklanır.', en: 'At most 500 entries, current ones first. Ended entries are kept for two years.' },
+    details: { tr: 'En çok 500 kayıt; önce süren kullanımlar. Biten kayıtlar ayarlanan süre (varsayılan süresiz) saklanır.', en: 'At most 500 entries, current ones first. Ended entries are kept as long as the settings say (by default for good).' },
     query: [{ name: 'q', type: 'string', text: { tr: 'Adres, sunucu adı veya e-postanın bir parçası.', en: 'Part of an address, server name or e-mail.' } },
       { name: 'ipPoolId', type: 'uuid', text: { tr: 'Yalnızca bu IP havuzu.', en: 'Only this IP pool.' } }, { name: 'serverId', type: 'uuid', text: { tr: 'Yalnızca bu sunucu.', en: 'Only this server.' } }],
     returns: { tr: '{ history: [{ id, address, ipPoolId, kind, serverId, serverName, owner, assignedAt, releasedAt, serverExists }] }', en: '{ history: [{ id, address, ipPoolId, kind, serverId, serverName, owner, assignedAt, releasedAt, serverExists }] }' },

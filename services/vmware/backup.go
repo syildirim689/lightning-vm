@@ -32,10 +32,10 @@ type DiskCopyRequest struct {
 func baseDisk(ctx context.Context, c *vim25.Client, vmRef string) (string, *types.VirtualDisk, mo.VirtualMachine, error) {
 	ref := types.ManagedObjectReference{Type: "VirtualMachine", Value: vmRef}
 	var v mo.VirtualMachine
-	if err := object.NewVirtualMachine(c, ref).Properties(ctx, ref, []string{"name", "snapshot", "runtime.powerState", "config.hardware.device"}, &v); err != nil {
+	if err := object.NewVirtualMachine(c, ref).Properties(ctx, ref, []string{"name", "snapshot", "runtime.powerState", "config.hardware.device", "config.extraConfig"}, &v); err != nil {
 		return "", nil, v, err
 	}
-	if !strings.HasPrefix(v.Name, managedPrefix) {
+	if !strings.HasPrefix(managedName(v.Name, v.Config), managedPrefix) {
 		return "", nil, v, &Failure{Code: "NOT_MANAGED", Message: "refusing to touch a VM this platform did not create"}
 	}
 	devices, err := vmDevices(v)

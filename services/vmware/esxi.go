@@ -211,13 +211,13 @@ func cleanupVM(ctx context.Context, c *vim25.Client, r CleanupRequest) (any, err
 	if !serverName.MatchString(r.Name) {
 		return nil, &Failure{Code: "INVALID_REQUEST", Message: "a managed server name is required"}
 	}
-	vms, err := retrieve[mo.VirtualMachine](ctx, c, "VirtualMachine", []string{"name", "layoutEx", "config.files"})
+	vms, err := retrieve[mo.VirtualMachine](ctx, c, "VirtualMachine", []string{"name", "layoutEx", "config.files", "config.extraConfig"})
 	if err != nil {
 		return nil, err
 	}
 	uses := func(file string) bool { return strings.Contains(file, "] "+r.Name+"/") }
 	for _, v := range vms {
-		if v.Name == r.Name || (v.Config != nil && uses(v.Config.Files.VmPathName)) {
+		if managedName(v.Name, v.Config) == r.Name || (v.Config != nil && uses(v.Config.Files.VmPathName)) {
 			return nil, &Failure{Code: "INVALID_STATE", Message: "a VM still uses the folder"}
 		}
 		if v.LayoutEx != nil {

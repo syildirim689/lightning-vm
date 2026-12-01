@@ -32,9 +32,9 @@ export async function savePlacement(db, connectionId, report) {
 // over the location's storage limit come last. Where none has the room (thin disks promised more than there is), the one
 // with the most space really free, if the disk fits there. undefined: nowhere.
 export async function pickDatastore(db, s) {
-  const { rows: [d] } = await db.query(`SELECT moref FROM pool_datastores JOIN resource_pools r ON r.id = pool_id
+  const { rows: [d] } = await db.query(`SELECT moref FROM pool_datastores
     WHERE pool_id = $1 AND accessible AND NOT paused AND COALESCE(maintenance_mode, '') IN ('', 'normal') AND (room_bytes >= $2 OR real_bytes >= $2)
-    ORDER BY room_bytes >= $2 DESC, used_pct < r.balance_storage_pct DESC,
+    ORDER BY room_bytes >= $2 DESC, used_pct < limit_pct DESC,
       CASE WHEN room_bytes < $2 THEN -real_bytes WHEN pool_datastores.datastore_policy = 'best_fit' THEN room_bytes WHEN pool_datastores.datastore_policy = 'in_order' THEN sort_order ELSE -room_bytes END, name
     LIMIT 1`, [s.pool_id, Number(s.disk_gb ?? 0) * 1024 ** 3]);
   return d?.moref;

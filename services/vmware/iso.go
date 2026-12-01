@@ -113,13 +113,13 @@ func deleteISO(ctx context.Context, c *vim25.Client, r FileRequest) (any, error)
 func setCdrom(ctx context.Context, c *vim25.Client, r CdromRequest) (any, error) {
 	vm := object.NewVirtualMachine(c, types.ManagedObjectReference{Type: "VirtualMachine", Value: r.VM})
 	var v mo.VirtualMachine
-	if err := vm.Properties(ctx, vm.Reference(), []string{"name"}, &v); err != nil {
+	if err := vm.Properties(ctx, vm.Reference(), []string{"name", "config.extraConfig"}, &v); err != nil {
 		if fault.Is(err, &types.ManagedObjectNotFound{}) {
 			return nil, &Failure{Code: "VM_NOT_FOUND", Message: "VM not found"}
 		}
 		return nil, err
 	}
-	if len(v.Name) < len(managedPrefix) || v.Name[:len(managedPrefix)] != managedPrefix {
+	if name := managedName(v.Name, v.Config); len(name) < len(managedPrefix) || name[:len(managedPrefix)] != managedPrefix {
 		return nil, &Failure{Code: "NOT_MANAGED", Message: "refusing to change a VM this platform did not create"}
 	}
 	devices, err := vm.Device(ctx)

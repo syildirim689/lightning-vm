@@ -70,12 +70,13 @@ type TaskState struct {
 const managedPrefix = "lvm-"
 
 func vmStates(ctx context.Context, c *vim25.Client, match func(name string) bool) ([]VMState, error) {
-	vms, err := retrieve[mo.VirtualMachine](ctx, c, "VirtualMachine", []string{"name", "runtime.powerState", "guest", "config.extraConfig"})
+	vms, err := retrieve[mo.VirtualMachine](ctx, c, "VirtualMachine", []string{"name", "runtime.powerState", "guest", "config.extraConfig", "config.template"})
 	if err != nil {
 		return nil, err
 	}
 	out := []VMState{}
 	for _, v := range vms {
+		v.Name = managedName(v.Name, v.Config)
 		if !match(v.Name) {
 			continue
 		}
@@ -353,13 +354,13 @@ func destroyVM(ctx context.Context, c *vim25.Client, r VMRequest) (any, error) {
 	ref := types.ManagedObjectReference{Type: "VirtualMachine", Value: r.VM}
 	vm := object.NewVirtualMachine(c, ref)
 	var v mo.VirtualMachine
-	if err := vm.Properties(ctx, ref, []string{"name", "runtime.powerState"}, &v); err != nil {
+	if err := vm.Properties(ctx, ref, []string{"name", "runtime.powerState", "config.extraConfig"}, &v); err != nil {
 		if fault.Is(err, &types.ManagedObjectNotFound{}) {
 			return map[string]any{"task": "", "gone": true}, nil
 		}
 		return nil, err
 	}
-	if !strings.HasPrefix(v.Name, managedPrefix) {
+	if !strings.HasPrefix(managedName(v.Name, v.Config), managedPrefix) {
 		return nil, &Failure{Code: "NOT_MANAGED", Message: "refusing to delete a VM this platform did not create"}
 	}
 	if v.Runtime.PowerState == types.VirtualMachinePowerStatePoweredOn {

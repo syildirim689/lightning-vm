@@ -3,7 +3,8 @@
 // with {n}; {brand}, {location}, {image}, {year} are filled in. Nothing is ever run as a regular expression.
 import { randomInt } from 'node:crypto';
 
-export type Naming = { pattern: string; customerMayChoose: boolean };
+// vmLabel: the name a new VM is shown under in vSphere ({name}, {id}; empty: lvm-<id>), given by the worker.
+export type Naming = { pattern: string; customerMayChoose: boolean; vmLabel?: string };
 type Part = { text: string } | { variable: string } | { chars: string; count: number };
 export const namingVariables = ['brand', 'location', 'image', 'year'];
 const hostname = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -56,6 +57,10 @@ export function makeName(parts: Part[], vars: Record<string, string>, random: (n
     .join('').replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '');
   return hostname.test(name) ? name : null;
 }
+
+// A name for vSphere: letters, digits, dots, hyphens, underscores and the two variables; with one of them, so that no two
+// servers ask for the same, and not the panel's own lvm- names.
+export const checkLabel = (v: string) => !v || (v.length <= 60 && /^(?:[A-Za-z0-9._-]|\{name\}|\{id\})+$/.test(v) && /\{(name|id)\}/.test(v) && !/^lvm-/i.test(v));
 
 // The code of what is wrong with a pattern an admin wrote; null: it can be used. Empty: names are typed, as before.
 export function checkPattern(pattern: string): string | null {

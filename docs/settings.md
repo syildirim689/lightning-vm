@@ -48,8 +48,11 @@ satılabileceği: [catalog.md](catalog.md#sunucu-türleri).
 ## Sunucu adları
 Ayarlar → Sunucular → **Ad kalıbı**: örn. `{brand}-{location}-vm-[a-z0-9]{6}` → `vrege-istanbul-vm-fsef32`. Düz metin, `[a-z0-9]`
 kümeleri, `\d`, `{n}` tekrarı ve `{brand}` `{location}` `{image}` `{year}` kullanılır. "Müşteri adı değiştirebilir" kapalıyken ad hep
-kalıptan gelir. Dış faturalama sistemi kendi gönderdiği adı korur. Hipervizördeki VM adı (`lvm-<id>`) değişmez: panel VM'i
-onunla tanır.
+kalıptan gelir. Dış faturalama sistemi kendi gönderdiği adı korur. Bir konumun kendi kalıbı olabilir (Katalog → Havuzlar).
+
+**ESXi / vCenter'daki VM adı** (varsayılan `{name}`): yeni VM'ler vSphere'de bu adla görünür; ad alınmışsa sonuna kimliğin başı
+eklenir. Panel VM'i içine yazılmış kimlikle ve bu adla birlikte tanır: elle kopyalanan VM asla sunucu sayılmaz. Diğer
+platformlarda ad `lvm-<id>` kalır.
 
 ## Marka
 - **Panel adı:** en fazla 40 karakter. Menüde, giriş sayfasında, sekme başlığında, e-postalarda ve SMS'lerde görünür.

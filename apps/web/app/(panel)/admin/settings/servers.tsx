@@ -13,7 +13,7 @@ import { keepEdits } from '../../../../lib/latest';
 
 type Doc = { customer: { power: boolean; console: boolean; iso: boolean; rootPassword: boolean; delete: boolean; snapshots: boolean; resize: boolean; reinstall: boolean; backups: boolean };
   backups?: { maxPerServer: number }; hardware: { cpuHotAdd: boolean; memoryHotAdd: boolean; nestedHv: boolean };
-  traffic?: { overLimit: 'notify' | 'throttle'; throttleMbps: number }; deleteGraceHours?: number; guestUpdates?: boolean; naming?: { pattern: string; customerMayChoose: boolean } };
+  traffic?: { overLimit: 'notify' | 'throttle'; throttleMbps: number }; deleteGraceHours?: number; guestUpdates?: boolean; naming?: { pattern: string; customerMayChoose: boolean; vmLabel?: string }; ipHistoryMonths?: number };
 
 export default function ServerSettings({ readOnly }: { readOnly: boolean }) {
   const t = useTranslations('Settings.servers');
@@ -50,9 +50,11 @@ export default function ServerSettings({ readOnly }: { readOnly: boolean }) {
     <FormSection title={t('naming.title')} description={t('naming.help')} icon={<I name="tag" size={16}/>}>
       <TextInput label={t('naming.pattern')} help={t('naming.patternHelp', { six: '[a-z0-9]{6}', four: '\\d{4}', vars: '{brand} {location} {image} {year}', example: '{brand}-{location}-vm-[a-z0-9]{6}' })} value={v.naming?.pattern ?? ''} isDisabled={readOnly} maxLength={120} spellCheck={false} placeholder="{brand}-{location}-vm-[a-z0-9]{6}"
         onChange={(x) => setV({ ...v, naming: { customerMayChoose: true, ...v.naming, pattern: x } })} error={field(fields['naming.pattern'])}/>
+      <TextInput label={t('naming.vmLabel')} help={t('naming.vmLabelHelp', { name: '{name}', id: '{id}' })} value={v.naming?.vmLabel ?? '{name}'} isDisabled={readOnly} maxLength={60} spellCheck={false}
+        onChange={(x) => setV({ ...v, naming: { pattern: '', customerMayChoose: true, ...v.naming, vmLabel: x } })} error={field(fields['naming.vmLabel'])}/>
       <div className="flex items-start justify-between gap-3 rounded-xl border border-border p-3">
         <div><p className="text-sm font-medium">{t('naming.choose')}</p><p className="text-xs text-muted">{t('naming.chooseHelp')}</p></div>
-        <SwitchInput label={<span className="sr-only">{t('naming.choose')}</span>} isSelected={v.naming?.customerMayChoose !== false} isDisabled={readOnly || !v.naming?.pattern} onChange={(x) => setV({ ...v, naming: { pattern: '', ...v.naming, customerMayChoose: x } })}/>
+        <SwitchInput label={<span className="sr-only">{t('naming.choose')}</span>} isSelected={v.naming?.customerMayChoose !== false} isDisabled={readOnly} onChange={(x) => setV({ ...v, naming: { pattern: '', ...v.naming, customerMayChoose: x } })}/>
       </div>
     </FormSection>
     <FormSection title={t('backupsTitle')} description={t('backupsHelp')} icon={<I name="archive" size={16}/>}>
@@ -60,6 +62,9 @@ export default function ServerSettings({ readOnly }: { readOnly: boolean }) {
     </FormSection>
     <FormSection title={t('deleteTitle')} description={t('deleteHelp')} icon={<I name="history" size={16}/>}>
       <NumberInput className="max-w-xs" label={t('deleteGraceHours')} value={v.deleteGraceHours ?? 24} minValue={0} maxValue={168} isDisabled={readOnly} onChange={(x) => setV({ ...v, deleteGraceHours: x ?? 0 })}/>
+    </FormSection>
+    <FormSection title={t('ipHistory.title')} description={t('ipHistory.help')} icon={<I name="network" size={16}/>}>
+      <NumberInput className="max-w-xs" label={t('ipHistory.months')} value={v.ipHistoryMonths ?? 0} minValue={0} maxValue={240} isDisabled={readOnly} onChange={(x) => setV({ ...v, ipHistoryMonths: x ?? 0 })}/>
     </FormSection>
     <FormSection title={t('traffic')} description={t('trafficHelp')} icon={<I name="gauge" size={16}/>}>
       <div className="grid gap-3 sm:grid-cols-2">

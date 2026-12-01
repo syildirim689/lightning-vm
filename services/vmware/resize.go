@@ -33,10 +33,10 @@ func resizeVM(ctx context.Context, c *vim25.Client, r ResizeRequest) (any, error
 	ref := types.ManagedObjectReference{Type: "VirtualMachine", Value: r.VM}
 	vm := object.NewVirtualMachine(c, ref)
 	var v mo.VirtualMachine
-	if err := vm.Properties(ctx, ref, []string{"name", "snapshot", "config.hardware.device"}, &v); err != nil {
+	if err := vm.Properties(ctx, ref, []string{"name", "snapshot", "config.hardware.device", "config.extraConfig"}, &v); err != nil {
 		return nil, err
 	}
-	if !strings.HasPrefix(v.Name, managedPrefix) {
+	if !strings.HasPrefix(managedName(v.Name, v.Config), managedPrefix) {
 		return nil, &Failure{Code: "NOT_MANAGED", Message: "refusing to change a VM this platform did not create"}
 	}
 	spec := types.VirtualMachineConfigSpec{NumCPUs: r.VCPU, MemoryMB: r.MemoryMB}
@@ -86,13 +86,13 @@ func renameVM(ctx context.Context, c *vim25.Client, r RenameRequest) (any, error
 	ref := types.ManagedObjectReference{Type: "VirtualMachine", Value: r.VM}
 	vm := object.NewVirtualMachine(c, ref)
 	var v mo.VirtualMachine
-	if err := vm.Properties(ctx, ref, []string{"name", "config.template", "config.hardware.device"}, &v); err != nil {
+	if err := vm.Properties(ctx, ref, []string{"name", "config.template", "config.hardware.device", "config.extraConfig"}, &v); err != nil {
 		return nil, err
 	}
 	if v.Name == r.Name {
 		return map[string]any{"name": r.Name, "diskGb": firstDiskGB(v)}, nil // done before (a retry)
 	}
-	if strings.HasPrefix(v.Name, managedPrefix) || (v.Config != nil && v.Config.Template) {
+	if strings.HasPrefix(managedName(v.Name, v.Config), managedPrefix) || (v.Config != nil && v.Config.Template) {
 		return nil, &Failure{Code: "NOT_IMPORTABLE", Message: "the VM is already managed or is a template"}
 	}
 	task, err := vm.Rename(ctx, r.Name)

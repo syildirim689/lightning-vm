@@ -21,8 +21,12 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
   can be closed for new servers or, on vCenter, emptied while its servers run.
 - Load balancing between the hosts and datastores of a location on vCenter: limits for CPU, memory and disk (90/90/80 %
   by default); over them a server is moved without stopping it, or the move is only suggested. Off by default.
+- Host limits (Admin → VMware): a default, and any limit set apart for one host or for several at once. Over them staff
+  are told, and a location without other room takes no new orders until the load falls.
+- A new VM is shown under the server's name in ESXi and vCenter instead of `lvm-<id>` (Settings → Servers). The panel
+  knows it by an id kept inside the VM.
 - IP address history: which customer had which address, on which server, from when until when.
-- Names for new servers from a pattern, e.g. `{brand}-{location}-vm-[a-z0-9]{6}` (Settings → Servers).
+- Names for new servers from a pattern, e.g. `{brand}-{location}-vm-[a-z0-9]{6}` (Settings → Servers), or a location's own.
 
 ### Changed
 

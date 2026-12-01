@@ -9,6 +9,8 @@ import { capabilitiesOf } from './capacity';
 import { Fields, platformCan } from './catalog';
 import { pool } from './db';
 import { apiError } from './errors';
+import { salesStopped } from './limits';
+import { checkPattern } from './naming';
 import { Can, PermissionGuard } from './rbac';
 import { hashOf, startOperation } from './servers';
 
@@ -36,11 +38,11 @@ export class StorageController {
     const on = (moref: string) => vms.filter((v) => v.datastore_moref === moref);
     return {
       policy: p.datastore_policy, canMove: capabilitiesOf(p.kind, p.operations).migrate,
-      balance: { mode: p.balance_mode, cpuPct: p.balance_cpu_pct, memoryPct: p.balance_memory_pct, storagePct: p.balance_storage_pct, minutes: p.balance_minutes },
+      balance: { mode: p.balance_mode }, namePattern: p.name_pattern ?? '', salesStopped: await salesStopped(id),
       datastores: stores.map((d) => ({ moref: d.moref, name: d.name, type: d.type, capacityBytes: n(d.capacity_bytes), freeBytes: n(d.free_bytes), uncommittedBytes: n(d.uncommitted_bytes),
-        pendingBytes: n(d.pending_bytes), roomBytes: n(d.room_bytes), usedPct: n(d.used_pct), accessible: d.accessible, maintenance: !['', 'normal'].includes(d.maintenance_mode ?? ''), paused: d.paused,
+        pendingBytes: n(d.pending_bytes), roomBytes: n(d.room_bytes), usedPct: n(d.used_pct), limitPct: d.limit_pct, accessible: d.accessible, maintenance: !['', 'normal'].includes(d.maintenance_mode ?? ''), paused: d.paused,
         refreshedAt: d.refreshed_at, servers: on(d.moref).sort((a, b) => n(b.bytes) - n(a.bytes)).slice(0, 200).map((v) => ({ id: v.id, name: v.name, bytes: n(v.bytes) })) })),
-      hosts: hosts.map((h) => { const last = h.samples.at(-1); return { moref: h.moref, name: h.name, usable: h.usable, cpuPct: last ? Math.round(last.cpu) : null, memoryPct: last ? Math.round(last.memory) : null,
+      hosts: hosts.map((h) => { const last = h.samples.at(-1); return { moref: h.moref, name: h.name, usable: h.usable, cpuPct: last ? Math.round(last.cpu) : null, memoryPct: last ? Math.round(last.memory) : null, cpuLimit: h.cpu_pct, memoryLimit: h.memory_pct,
         servers: vms.filter((v) => v.host_moref === h.moref).length }; }),
       moves,
     };
@@ -56,12 +58,14 @@ export class StorageController {
     const list = (name: string, now: string[]) => { const v = body?.[name]; if (v === undefined) return now;
       if (!Array.isArray(v) || !v.every((m) => all.includes(m)) || new Set(v).size !== v.length) { f.errors[name] = 'INVALID_VALUE'; return now; } return v as string[]; };
     const v = { policy: one('policy', policies, p.datastore_policy), mode: one('mode', modes, p.balance_mode), paused: list('paused', p.datastore_paused), order: list('order', all),
-      cpuPct: f.int('cpuPct', 50, 100, p.balance_cpu_pct), memoryPct: f.int('memoryPct', 50, 100, p.balance_memory_pct), storagePct: f.int('storagePct', 50, 100, p.balance_storage_pct), minutes: f.int('minutes', 10, 120, p.balance_minutes) };
+      namePattern: body?.namePattern === undefined ? p.name_pattern ?? '' : String(body.namePattern ?? '').trim() };
+    const wrong = checkPattern(v.namePattern);
+    if (wrong) f.errors.namePattern = wrong;
     if (v.order.length !== all.length) f.errors.order = 'INVALID_VALUE';
     f.done();
     if (v.mode !== 'off' && !capabilitiesOf(p.kind, p.operations).migrate) throw apiError(409, 'PLATFORM_NOT_SUPPORTED', 'This platform cannot move servers');
-    await pool.query(`UPDATE resource_pools SET datastore_policy = $2, datastore_paused = $3, datastore_morefs = $4, balance_mode = $5, balance_cpu_pct = $6, balance_memory_pct = $7, balance_storage_pct = $8,
-      balance_minutes = $9, updated_at = now() WHERE id = $1`, [id, v.policy, v.paused, v.order, v.mode, v.cpuPct, v.memoryPct, v.storagePct, v.minutes]);
+    await pool.query(`UPDATE resource_pools SET datastore_policy = $2, datastore_paused = $3, datastore_morefs = $4, balance_mode = $5, name_pattern = NULLIF($6, ''), updated_at = now() WHERE id = $1`,
+      [id, v.policy, v.paused, v.order, v.mode, v.namePattern]);
     await audit(req, 'catalog.pool_storage', 'success', req.user.id, { id, ...v });
     return v;
   }

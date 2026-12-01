@@ -367,7 +367,27 @@ async function ensureVM(db, ctx) {
   await saveTask(db, op, null);
   op.provider_task_id = null; // any task id stored from here on belongs to the next step
   await noteStep(db, op, 'configure');
+  await labelVm(db, { ...ctx, s: { ...s, vm_moref: vm } });
   return vm;
+}
+
+// The name a new VM is shown under in vSphere (Settings → Servers; the panel still knows it as lvm-<id>, see the VMware
+// adapter's label.go). Taken already: the same with the start of the id. A name that could not be given fails nothing.
+export function vmLabelOf(template, s) {
+  const id = s.id.slice(0, 8);
+  const label = String(template ?? '').replace(/\{(name|id)\}/g, (_, k) => (k === 'id' ? id : s.name)).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '').slice(0, 70);
+  return !label || /^lvm-/i.test(label) ? null : label;
+}
+async function labelVm(db, ctx) {
+  if (ctx.kind !== 'vcenter' && ctx.kind !== 'esxi') return;
+  try {
+    const { rows: [st] } = await db.query("SELECT value->'naming'->>'vmLabel' AS label FROM settings WHERE key = 'servers'");
+    const label = vmLabelOf(st ? st.label ?? '{name}' : '{name}', ctx.s);
+    if (!label) return;
+    const give = (l) => adapter('/v1/vm/label', { ...ctx.target, vm: ctx.s.vm_moref, expectName: ctx.vmName, label: l });
+    const out = await give(label).catch((e) => { if (e.code !== 'DUPLICATE_NAME') throw e; return give(`${label}-${ctx.s.id.slice(0, 8)}`); });
+    await db.query('UPDATE servers SET vm_label = $2 WHERE id = $1', [ctx.s.id, out.label ?? label]);
+  } catch (e) { ctx.log?.('warn', 'vm_label_failed', { serverId: ctx.s.id, code: e.code }); await saveWarnings(db, ctx, { warnings: ['VM_NAME_NOT_SET'] }).catch(() => undefined); }
 }
 
 // Readiness: powered on is not enough. A server is ready when VMware Tools runs in the guest and the

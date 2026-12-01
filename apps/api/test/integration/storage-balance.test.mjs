@@ -20,6 +20,7 @@ const { notificationQueue } = await import('../../dist/notify.js');
 const { encryptSecret } = await import('../../dist/secrets.js');
 
 const { runBalance } = await import('../../dist/balance.js');
+const { checkLimits } = await import('../../dist/limits.js');
 const { pickDatastore } = await import('../../../worker/placement.mjs');
 
 let app, admin, customer, customerId, poolId, imageId, packageId, sshKey, connectionId;
@@ -70,7 +71,7 @@ before(async () => {
   customer = cookieOf(r); customerId = r.json().user.id;
   sshKey = (await one("INSERT INTO ssh_keys (owner_id, name, public_key, fingerprint) VALUES ($1, 'k', 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureFixtureFixtureFixtureFixtureFixtureFix k', 'fp') RETURNING id", [customerId])).id;
 });
-after(async () => { await app?.close(); await notificationQueue?.close?.().catch?.(() => undefined); await closeConnections(); });
+after(async () => { await notificationQueue.close(); await app?.close(); await closeConnections(); });
 
 test('where a new disk goes: by the rule, never to a closed or full datastore; a disk being made takes its room', async () => {
   const pick = (gb) => pickDatastore(pool, { pool_id: poolId, disk_gb: gb });
@@ -97,7 +98,7 @@ test('where a new disk goes: by the rule, never to a closed or full datastore; a
   assert.equal(d1.roomBytes, 460 * GiB);
   await pool.query("UPDATE server_placement SET bytes = $2, measured_at = now() WHERE server_id = $1", [id, 40 * GiB]);
   assert.equal((await shown()).datastores.find((d) => d.moref === 'd1').pendingBytes, 0);
-  for (const bad of [{ policy: 'x' }, { paused: ['nope'] }, { order: ['d1'] }, { order: ['d1', 'd1'] }, { cpuPct: 20 }, { mode: 'x' }]) assert.equal((await set(bad)).statusCode, 400, JSON.stringify(bad));
+  for (const bad of [{ policy: 'x' }, { paused: ['nope'] }, { order: ['d1'] }, { order: ['d1', 'd1'] }, { namePattern: 'A' }, { mode: 'x' }]) assert.equal((await set(bad)).statusCode, 400, JSON.stringify(bad));
 });
 
 test('an order whose disk fits on no single datastore is refused', async () => {
@@ -190,4 +191,70 @@ test('names from a pattern: given when left out, fixed for customers when they m
   assert.deepEqual((await call('GET', '/catalog', admin)).json().naming, { auto: true, fixed: false });
   await save({ pattern: '', customerMayChoose: true });
   assert.equal((await order(customer, { name: undefined })).statusCode, 400);
+});
+
+test('limits: the default, one host, many at once; what is not given stays, null goes back', async () => {
+  const path = '/admin/host-limits';
+  const put = (body) => call('PUT', path, admin, body);
+  const at = (moref) => ({ connectionId, moref });
+  const of = async () => Object.fromEntries((await call('GET', path, admin)).json().hosts.map((h) => [h.moref, h]));
+  assert.deepEqual((await call('GET', path, admin)).json().defaults, { cpuPct: 90, memoryPct: 90, storagePct: 80, minutes: 15, stopSales: true, alert: true });
+  assert.equal((await call('PUT', `${path}/defaults`, admin, { cpuPct: 85 })).statusCode, 200);
+  assert.equal((await of()).h1.limits.cpuPct, 85);
+  assert.equal((await put({ hosts: [at('h1')], limits: { cpuPct: 70, stopSales: false } })).statusCode, 200);
+  assert.equal((await put({ hosts: [at('h1'), at('h2')], limits: { memoryPct: 75 } })).statusCode, 200);
+  const now = await of();
+  assert.deepEqual([now.h1.limits.cpuPct, now.h1.limits.memoryPct, now.h1.limits.stopSales, now.h2.limits.cpuPct, now.h2.limits.memoryPct], [70, 75, false, 85, 75]);
+  assert.equal((await put({ hosts: [at('h1'), at('nope')], limits: { cpuPct: 60 } })).statusCode, 404);
+  assert.equal((await of()).h1.limits.cpuPct, 70, 'one unknown host: none changes');
+  for (const bad of [{ hosts: [], limits: { cpuPct: 60 } }, { hosts: [at('h1')], limits: {} }, { hosts: [at('h1')], limits: { cpuPct: 49 } }, { hosts: [at('h1')], limits: { alert: 'x' } }]) assert.equal((await put(bad)).statusCode, 400);
+  assert.equal((await call('PUT', `${path}/defaults`, admin, { cpuPct: null })).statusCode, 400);
+  assert.equal((await call('PUT', path, customer, { hosts: [at('h1')], limits: { cpuPct: 60 } })).statusCode, 403);
+  await put({ hosts: [at('h1'), at('h2')], limits: { cpuPct: null, memoryPct: null, stopSales: null } });
+  assert.equal((await pool.query('SELECT 1 FROM host_limits')).rowCount, 0);
+  await call('PUT', `${path}/defaults`, admin, { cpuPct: 90 });
+});
+
+test('over the limits a location stops selling when no host is left; staff still may; it opens again by itself', async () => {
+  const load = async (h, cpu) => { await pool.query('DELETE FROM host_loads WHERE host_moref = $1', [h]);
+    for (const m of [1, 6]) await pool.query("INSERT INTO host_loads (connection_id, host_moref, at, cpu_mhz, cpu_total_mhz, memory_mb, memory_total_mb) VALUES ($1, $2, now() - make_interval(mins => $3), $4, 10000, 1000, 100000)", [connectionId, h, m, cpu]); };
+  await load('h1', 9500); await load('h2', 2000);
+  await checkLimits();
+  assert.equal((await order(customer)).statusCode, 202, 'one host is free');
+  await load('h2', 9200);
+  await checkLimits();
+  const r = await order(customer);
+  assert.equal(r.json().code, 'LOCATION_BUSY', r.body);
+  assert.equal((await call('GET', `/catalog/availability?poolId=${poolId}`, customer)).json().packages[packageId].capacity, false);
+  assert.equal((await shown()).salesStopped, 'cpu');
+  const boss = (await one("SELECT id FROM users WHERE email = 'boss@example.test'")).id;
+  const bossKey = (await one("INSERT INTO ssh_keys (owner_id, name, public_key, fingerprint) VALUES ($1, 'k', 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureFixtureFixtureFixtureFixtureFixtureFix b', 'fp2') RETURNING id", [boss])).id;
+  assert.equal((await order(admin, { sshKeyIds: [bossKey] })).statusCode, 202, 'staff may');
+  await call('PUT', '/admin/host-limits', admin, { hosts: [{ connectionId, moref: 'h2' }], limits: { stopSales: false } });
+  assert.equal((await order(customer)).statusCode, 202, 'a host whose limit stops no sales');
+  await call('PUT', '/admin/host-limits', admin, { hosts: [{ connectionId, moref: 'h2' }], limits: { stopSales: null } });
+  await load('h2', 8800); await checkLimits();
+  assert.equal((await order(customer)).json().code, 'LOCATION_BUSY', 'just below is not free yet');
+  await load('h2', 5000); await checkLimits();
+  assert.equal((await order(customer)).statusCode, 202);
+  await pool.query('DELETE FROM host_loads'); await checkLimits();
+  assert.equal((await pool.query("SELECT 1 FROM over_limits WHERE kind = 'host'")).rowCount, 0, 'nothing measured stops nobody');
+  await store('d1', 1000, 150); await store('d2', 1000, 180); await checkLimits();
+  assert.equal((await shown()).salesStopped, 'storage');
+  assert.equal((await order(customer)).json().code, 'LOCATION_BUSY');
+  await store('d2', 1000, 600); await checkLimits();
+  assert.equal((await order(customer)).statusCode, 202);
+});
+
+test('a location\'s own name pattern comes before the panel\'s', async () => {
+  assert.equal((await set({ namePattern: 'ist-[a-z]{8}' })).statusCode, 200);
+  assert.match((await call('GET', `/catalog/server-name?poolId=${poolId}`, customer)).json().name, /^ist-[a-z]{8}$/);
+  assert.equal((await set({ namePattern: 'bad{' })).statusCode, 400);
+  assert.equal((await set({ namePattern: '' })).statusCode, 200);
+  assert.equal((await call('GET', `/catalog/server-name?poolId=${poolId}`, customer)).json().name, null);
+  const save = (b) => call('PUT', '/admin/settings/servers', admin, b);
+  assert.equal((await save({ naming: { vmLabel: 'lvm-{name}' } })).statusCode, 400);
+  assert.equal((await save({ naming: { vmLabel: 'fixed' } })).statusCode, 400);
+  assert.equal((await save({ naming: { vmLabel: 'prod_{name}' }, ipHistoryMonths: 24 })).statusCode, 200);
+  assert.equal((await save({ ipHistoryMonths: -1 })).statusCode, 400);
 });

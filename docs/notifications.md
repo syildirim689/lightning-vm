@@ -54,6 +54,7 @@ diğerleri eklendi). Güncel ve tam liste koddaki katalogdur; panelde Ayarlar �
 | `account.reseller` (bayi ve müşterisi; üç durumu [aşağıda](#bayi-bildirimi-accountreseller)) | müşteri ya da bayi | panel, e-posta |
 | `billing.payment_review` (ödeme incelemeye girdi, ödeme başına bir kez; [payments.md](payments.md#incelemedeki-ödemeler)) | `billing.manage` izni olanlar | panel, e-posta |
 | `admin.user_registered` | `users.view` izni olanlar | panel |
+| `admin.host_over_limit`, `admin.host_under_limit` (host ya da datastore sınırı aştı / altına indi) | `vmware.view` izni olanlar | panel, tarayıcı, e-posta / panel |
 | `admin.operation_failed` | `servers.view_all` izni olanlar | panel, tarayıcı |
 | `admin.restore_hold` (panel yedekten geri yüklendi ve beklemede, bekleme başına bir kez; [operations.md](operations.md#geri-yüklemeden-sonra-bekletme)) | `system.update` izni olanlar | panel, e-posta |
 | `admin.insight` (kritik içgörü) | `dashboard.view` izni olanlar | panel, e-posta |

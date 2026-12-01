@@ -44,6 +44,8 @@ export type ChatSettings = { apps: string[]; telegram: { tokenEnc: string | null
   whatsapp: { tokenEnc: string | null; phoneNumberId: string; template: string; language: string }; pushover: { tokenEnc: string | null } };
 // Sign-in policy: who must use two-factor, and whether a one-time e-mail code can replace the password.
 // Servers: what customers may do on their own servers (staff always may), and hardware options for new VMs.
+// Load limits of hosts that have none of their own (limits.ts; the SQL view host_effective_limits has the same defaults).
+export type HostLimits = { cpuPct: number; memoryPct: number; storagePct: number; minutes: number; stopSales: boolean; alert: boolean };
 export type ServerSettings = { customer: { power: boolean; console: boolean; iso: boolean; rootPassword: boolean; delete: boolean; snapshots: boolean; resize: boolean; reinstall: boolean; backups: boolean };
   backups: { maxPerServer: number };
   hardware: { cpuHotAdd: boolean; memoryHotAdd: boolean; nestedHv: boolean };
@@ -54,7 +56,9 @@ export type ServerSettings = { customer: { power: boolean; console: boolean; iso
   // New Linux servers install the update reporter on first boot (guest-updates.ts).
   guestUpdates: boolean;
   // Names of new servers (naming.ts): an empty pattern leaves them to whoever orders.
-  naming?: Naming };
+  naming?: Naming;
+  // Months an ended entry of the address history is kept; 0: for good.
+  ipHistoryMonths?: number };
 // Energy report: electricity price, datacenter overhead (PUE) and grid carbon intensity.
 export type EnergySettings = { pricePerKwh: string; currency: string; pue: number; co2GramsPerKwh: number };
 // Abuse monitoring (worker/abuse.mjs keeps the same defaults).
@@ -107,7 +111,8 @@ const defaults = {
   abuse: { portScan: true, scanMinutes: 30, cpu: true, cpuThreshold: 90, cpuHours: 6, notifyCustomer: false,
     ports: [{ port: 23, label: 'Telnet' }, { port: 445, label: 'SMB' }, { port: 1433, label: 'MS SQL' }, { port: 2375, label: 'Docker API' }, { port: 3306, label: 'MySQL' },
       { port: 5432, label: 'PostgreSQL' }, { port: 6379, label: 'Redis' }, { port: 9200, label: 'Elasticsearch' }, { port: 11211, label: 'Memcached' }, { port: 27017, label: 'MongoDB' }] } as AbuseSettings,
-  servers: { customer: { power: true, console: true, iso: true, rootPassword: true, delete: true, snapshots: true, resize: true, reinstall: true, backups: true }, backups: { maxPerServer: 7 }, hardware: { cpuHotAdd: false, memoryHotAdd: false, nestedHv: false }, traffic: { overLimit: 'throttle', throttleMbps: 10 }, deleteGraceHours: 24, guestUpdates: true, naming: { pattern: '', customerMayChoose: true } } as ServerSettings,
+  servers: { customer: { power: true, console: true, iso: true, rootPassword: true, delete: true, snapshots: true, resize: true, reinstall: true, backups: true }, backups: { maxPerServer: 7 }, hardware: { cpuHotAdd: false, memoryHotAdd: false, nestedHv: false }, traffic: { overLimit: 'throttle', throttleMbps: 10 }, deleteGraceHours: 24, guestUpdates: true, naming: { pattern: '', customerMayChoose: true, vmLabel: '{name}' }, ipHistoryMonths: 0 } as ServerSettings,
+  hostLimits: { cpuPct: 90, memoryPct: 90, storagePct: 80, minutes: 15, stopSales: true, alert: true } as HostLimits,
   rdns: { provider: 'none', apiUrl: '', apiKeyEnc: null, serverId: 'localhost', template: '', ttl: 3600, customerEdit: true, forwardCheck: true } as RdnsSettings,
   chat: { apps: ['slack', 'discord', 'teams', 'googlechat', 'mattermost', 'rocketchat', 'matrix', 'ntfy', 'gotify', 'webhook'], telegram: { tokenEnc: null, username: '' },
     whatsapp: { tokenEnc: null, phoneNumberId: '', template: '', language: 'tr' }, pushover: { tokenEnc: null } } as ChatSettings,

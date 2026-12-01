@@ -1,4 +1,49 @@
 {
+  "HostLimits": {
+    "title": "Host sınırları",
+    "help": "Bir host CPU veya RAM sınırını seçilen süre boyunca, bir datastore disk sınırını aşarsa personele bildirilir ve konumda başka yer yoksa yeni sipariş alınmaz. Çalışan sunuculara dokunulmaz; yük düşünce satış kendiliğinden açılır.",
+    "defaults": "Varsayılan sınırlar",
+    "defaultsHelp": "Kendi sınırı verilmemiş bütün hostlar için geçerlidir.",
+    "defaultsNow": "Varsayılan: CPU %{cpu}, RAM %{memory}, disk %{storage}, {minutes} dakika.",
+    "editMany": "{n} hostu düzenle",
+    "all": "Tümünü seç",
+    "none": "Host yok",
+    "select": "Seç",
+    "selectOne": "{name} seç",
+    "host": "Host",
+    "disk": "Disk",
+    "state": "Durum",
+    "edit": "Düzenle",
+    "editOne": "{name} sınırlarını düzenle",
+    "limit": "sınır %{n}",
+    "own": "özel",
+    "over": {
+      "cpu": "CPU sınırı aşıldı",
+      "memory": "RAM sınırı aşıldı"
+    },
+    "ok": "Sınırın altında",
+    "notMeasured": "Ölçülmedi",
+    "since": "{time} tarihinden beri",
+    "stopped": "Satış durdu: {pools}",
+    "salesGoOn": "Aşılsa da satış sürer",
+    "cpuPct": "CPU sınırı (%)",
+    "memoryPct": "RAM sınırı (%)",
+    "storagePct": "Disk sınırı (%)",
+    "minutes": "CPU/RAM aşım süresi (dk)",
+    "stopSales": "Aşılınca yeni satışı durdur",
+    "stopSalesHelp": "Personel yine de sunucu oluşturabilir; satılmış sanal veri merkezleri etkilenmez.",
+    "alert": "Aşılınca bildir",
+    "alertHelp": "VMware görme yetkisi olan personele gider.",
+    "keep": "Olduğu gibi kalsın",
+    "useDefault": "Varsayılan ({value})",
+    "ownValue": "Özel değer",
+    "value": "Değer",
+    "yes": "Evet",
+    "no": "Hayır",
+    "save": "Kaydet",
+    "saved": "Kaydedildi",
+    "cancel": "Vazgeç"
+  },
   "Metadata": {
     "description": "VMware yönetim platformu başlangıç sürümü"
   },
@@ -56,6 +101,8 @@
     "workerStale": "Yanıt vermiyor olabilir (son sinyal {time})"
   },
   "errors": {
+    "LOCATION_BUSY": "Bu konum yoğunluk nedeniyle şu an yeni sunucu almıyor. Başka bir konum seçin ya da daha sonra deneyin.",
+    "VM_NAME_NOT_SET": "VM oluştu ama ESXi/vCenter’da istenen ad verilemedi; lvm-kimlik adıyla kaldı.",
     "DATASTORE_FULL": "Bu konumdaki hiçbir datastore’da bu boyutta bir diske yer yok.",
     "NAME_FIXED": "Sunucu adları burada kalıptan verilir, değiştirilemez.",
     "NAME_NOT_MADE": "Kalıptan boş bir sunucu adı üretilemedi; yöneticiye bildirin.",
@@ -577,6 +624,7 @@
     "registrationClosedHelp": "Yeni hesapları yönetici oluşturur. Hesabınız varsa giriş yapın."
   },
   "fieldErrors": {
+    "VM_LABEL_INVALID": "Harf, rakam, nokta, tire ve alt çizgi kullanılır; name ya da id değişkeni bulunmalı ve lvm- ile başlamamalıdır.",
     "NAME_PATTERN_INVALID": "Kalıp geçersiz: küçük harf, rakam, tire, [a-z0-9] gibi kümeler ve bilinen değişkenler kullanılabilir; ad en çok 63 karakterdir.",
     "NAME_PATTERN_NARROW": "Kalıp çok az farklı ad üretir (en az 10.000 gerekir); rastgele bölümü uzatın.",
     "ACCOUNTS_NOT_COVERED": "Bu sunucu üzerinden giriş yapan hesaplarda sizde olmayan yetkiler var. Bunu bir yönetici kaydetmeli.",
@@ -1565,6 +1613,15 @@
   },
   "Catalog": {
     "storage": {
+      "limitsLink": "CPU, RAM ve disk sınırları host başına ayarlanır",
+      "stopped": {
+        "cpu": "Hostlar CPU sınırını aştı; bu konum şu an yeni sipariş almıyor.",
+        "memory": "Hostlar RAM sınırını aştı; bu konum şu an yeni sipariş almıyor.",
+        "storage": "Datastore’lar disk sınırını aştı; bu konum şu an yeni sipariş almıyor."
+      },
+      "namePattern": "Bu konumun ad kalıbı",
+      "namePatternHelp": "Boşsa Ayarlar → Sunucular’daki genel kalıp kullanılır.",
+      "saveName": "Kalıbı kaydet",
       "title": "Diskler ve yük dengeleme",
       "saved": "Kaydedildi",
       "policy": "Yeni diskin yeri",
@@ -1611,10 +1668,6 @@
         "suggest": "Uygun taşıma aşağıda önerilir, siz başlatırsınız.",
         "auto": "Sunucu kapatılmadan taşınır; konumda aynı anda tek taşıma olur."
       },
-      "cpuPct": "CPU sınırı (%)",
-      "memoryPct": "RAM sınırı (%)",
-      "storagePct": "Disk sınırı (%)",
-      "minutes": "CPU/RAM ne kadar süre aşılınca (dk)",
       "drsNote": "Hedefin taşımadan sonra sınırların en az 10 puan altında kalması şarttır. Kümede vCenter DRS açıksa CPU ve RAM’i ona bırakıp burada “Yalnız öner” seçin.",
       "saveBalance": "Dengelemeyi kaydet",
       "hosts": "Host yükleri",
@@ -1640,7 +1693,7 @@
     },
     "iph": {
       "title": "IP kullanım geçmişi",
-      "help": "Hangi adres hangi müşteride, hangi sunucuda, ne zamandan ne zamana kadar kullanıldı. Biten kayıtlar iki yıl saklanır.",
+      "help": "Hangi adres hangi müşteride, hangi sunucuda, ne zamandan ne zamana kadar kullanıldı. Saklama süresi Ayarlar → Sunucular’dan değişir.",
       "search": "Adres, sunucu veya e-posta ara",
       "export": "CSV indir",
       "none": "Kayıt yok",
@@ -3639,6 +3692,14 @@
         "title": "Saatlik sunucular durduruldu",
         "help": "Bakiye bitip saatlik sunucular durdurulduğunda."
       },
+      "admin_host_over_limit": {
+        "title": "Host ya da datastore sınırı aştı",
+        "help": "CPU/RAM sınırı seçilen süre boyunca ya da disk sınırı aşıldığında."
+      },
+      "admin_host_under_limit": {
+        "title": "Host ya da datastore sınırın altına indi",
+        "help": "Sınırı aşan host ya da datastore yeniden rahatladığında."
+      },
       "billing_dispute_opened": {
         "title": "Fatura itirazı açıldı",
         "help": "Bir müşteri faturaya itiraz ettiğinde."
@@ -4668,7 +4729,14 @@
       "log": "Ajan kaydı"
     },
     "servers": {
+      "ipHistory": {
+        "title": "IP kullanım geçmişi",
+        "help": "Biten kayıtların ne kadar saklanacağı.",
+        "months": "Saklama süresi (ay, 0: süresiz)"
+      },
       "naming": {
+        "vmLabel": "ESXi / vCenter’daki VM adı",
+        "vmLabelHelp": "Yeni VM’ler bu adla görünür. {name}: sunucu adı, {id}: kimliğin ilk 8 hanesi. Boş: lvm-kimlik. Mevcut VM’ler değişmez.",
         "title": "Sunucu adları",
         "help": "Yeni sunuculara verilecek adın kalıbı. Boş bırakılırsa adı sipariş veren yazar.",
         "pattern": "Ad kalıbı",
@@ -6169,6 +6237,10 @@
       "account_webhook_removed": "Webhook kaldırıldı",
       "account_webhook_secret_rotated": "Webhook gizli anahtarı yenilendi",
       "server_imported": "VM sunucu olarak içe aktarıldı",
+      "catalog_pool_storage": "Konumun disk ayarları değişti",
+      "catalog_datastore_evacuate": "Datastore boşaltıldı",
+      "vmware_host_limits": "Host sınırları değişti",
+      "vmware_host_limits_default": "Varsayılan host sınırları değişti",
       "billing_dispute_opened": "Fatura itirazı açıldı",
       "billing_dispute_withdrawn": "İtiraz geri çekildi",
       "billing_dispute_review": "İtiraz incelemeye alındı",

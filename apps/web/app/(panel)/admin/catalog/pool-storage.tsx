@@ -3,17 +3,18 @@
 // between its hosts and datastores.
 import { Button, Disclosure } from '@heroui/react';
 import { useFormatter, useNow, useTranslations } from 'next-intl';
+import NextLink from 'next/link';
 import { useEffect, useState } from 'react';
 import { I } from '../../../../components/icon';
-import { ConfirmButton, DataTable, Loading, Notice, NumberInput, SelectInput, StatusChip, SwitchInput } from '../../../../components/ui';
-import { apiFetch } from '../../../../lib/api';
+import { ConfirmButton, DataTable, Loading, Notice, SelectInput, StatusChip, SwitchInput, TextInput } from '../../../../components/ui';
+import { apiFetch, useErrorText } from '../../../../lib/api';
 import { useApiAction, useApiQuery } from '../../../../lib/query';
 
-type Store = { moref: string; name: string; type: string | null; capacityBytes: number; freeBytes: number; uncommittedBytes: number; pendingBytes: number; roomBytes: number; usedPct: number;
+type Store = { moref: string; name: string; type: string | null; capacityBytes: number; freeBytes: number; uncommittedBytes: number; pendingBytes: number; roomBytes: number; usedPct: number; limitPct: number;
   accessible: boolean; maintenance: boolean; paused: boolean; refreshedAt: string; servers: { id: string; name: string; bytes: number }[] };
-type Balance = { mode: 'off' | 'suggest' | 'auto'; cpuPct: number; memoryPct: number; storagePct: number; minutes: number };
-type Doc = { policy: 'most_free' | 'best_fit' | 'in_order'; canMove: boolean; balance: Balance; datastores: Store[];
-  hosts: { moref: string; name: string; usable: boolean; cpuPct: number | null; memoryPct: number | null; servers: number }[];
+type Balance = { mode: 'off' | 'suggest' | 'auto' };
+type Doc = { policy: 'most_free' | 'best_fit' | 'in_order'; canMove: boolean; balance: Balance; namePattern: string; salesStopped: 'cpu' | 'memory' | 'storage' | null; datastores: Store[];
+  hosts: { moref: string; name: string; usable: boolean; cpuPct: number | null; memoryPct: number | null; cpuLimit: number; memoryLimit: number; servers: number }[];
   moves: { id: string; serverId: string; serverName: string; reason: 'cpu' | 'memory' | 'storage'; outcome: 'started' | 'suggested' | 'failed'; error: string | null; createdAt: string; source: string; target: string; targetMoref: string; status: string | null }[] };
 
 export function PoolStorage({ poolId }: { poolId: string }) {
@@ -32,6 +33,8 @@ function Body({ poolId }: { poolId: string }) {
   const path = `/admin/pools/${poolId}/storage`;
   const key = ['catalog', 'pool-storage', poolId];
   const doc = useApiQuery<Doc>(key, path).data;
+  const { field } = useErrorText();
+  const [pattern, setPattern] = useState<string | null>(null);
   const [b, setB] = useState<Balance | null>(null);
   useEffect(() => { if (doc && !b) setB(doc.balance); }, [doc]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = useApiAction((body: Record<string, unknown>) => apiFetch(path, { method: 'PUT', body }), { invalidate: [key], success: t('saved') });
@@ -45,8 +48,12 @@ function Body({ poolId }: { poolId: string }) {
   const order = doc.datastores.map((d) => d.moref);
   const up = (i: number) => { const o = [...order]; [o[i - 1], o[i]] = [o[i], o[i - 1]]; save.mutate({ order: o }); };
   const stale = doc.datastores.some((d) => now.getTime() - Date.parse(d.refreshedAt) > 30 * 60_000);
-  const pct = (k: 'cpuPct' | 'memoryPct' | 'storagePct') => <NumberInput label={t(k)} value={b[k]} minValue={50} maxValue={100} onChange={(v) => setB({ ...b, [k]: v ?? b[k] })}/>;
   return <div className="flex flex-col gap-4">
+    {doc.salesStopped && <Notice tone="warning">{t(`stopped.${doc.salesStopped}`)}</Notice>}
+    <div className="flex flex-wrap items-end gap-3">
+      <TextInput className="min-w-56 flex-1" label={t('namePattern')} help={t('namePatternHelp')} value={pattern ?? doc.namePattern} onChange={setPattern} maxLength={120} spellCheck={false} placeholder="{brand}-{location}-vm-[a-z0-9]{6}" error={field((save.error as { fields?: Record<string, string> } | null)?.fields?.namePattern)}/>
+      <Button size="sm" variant="secondary" isPending={save.isPending} isDisabled={pattern === null || pattern === doc.namePattern} onPress={() => save.mutate({ namePattern: pattern })}><I name="check" size={14}/>{t('saveName')}</Button>
+    </div>
     <SelectInput label={t('policy')} help={t(`policyHelp.${doc.policy}`)} value={doc.policy} isDisabled={save.isPending} onChange={(v) => save.mutate({ policy: v })}
       options={(['most_free', 'best_fit', 'in_order'] as const).map((id) => ({ id, label: t(`policies.${id}`) }))}/>
     <DataTable label={t('datastores')} rows={doc.datastores} rowKey={(d) => d.moref} minWidth={620}
@@ -54,7 +61,7 @@ function Body({ poolId }: { poolId: string }) {
       cells={(d) => [
         <span key="n" className="flex flex-col gap-0.5"><span className="font-medium">{d.name}</span><span className="text-xs text-muted">{d.type ?? ''}</span>
           {!d.accessible && <StatusChip tone="danger">{t('notAccessible')}</StatusChip>}{d.maintenance && <StatusChip tone="warning">{t('maintenance')}</StatusChip>}</span>,
-        <span key="u" className="flex flex-col"><span className={`tabular-nums ${d.usedPct >= b.storagePct ? 'text-warning' : ''}`}>{format.number(d.usedPct, { maximumFractionDigits: 1 })}%</span>
+        <span key="u" className="flex flex-col"><span className={`tabular-nums ${d.usedPct >= d.limitPct ? 'text-warning' : ''}`}>{format.number(d.usedPct, { maximumFractionDigits: 1 })}%</span>
           <span className="text-xs tabular-nums text-muted">{t('freeOf', { free: gb(d.freeBytes), total: gb(d.capacityBytes) })}</span></span>,
         <span key="r" className="flex flex-col"><span className="tabular-nums">{gb(d.roomBytes)}</span>
           {d.uncommittedBytes + d.pendingBytes > 0 && <span className="text-xs tabular-nums text-muted">{t('promised', { n: gb(d.uncommittedBytes + d.pendingBytes) })}</span>}</span>,
@@ -72,14 +79,13 @@ function Body({ poolId }: { poolId: string }) {
       <p className="font-medium">{t('balance')}</p>
       {!doc.canMove ? <Notice tone="default">{t('cannotMove')}</Notice> : <>
         <SelectInput label={t('mode')} help={t(`modeHelp.${b.mode}`)} value={b.mode} onChange={(v) => setB({ ...b, mode: v as Balance['mode'] })} options={(['off', 'suggest', 'auto'] as const).map((id) => ({ id, label: t(`modes.${id}`) }))}/>
-        {b.mode !== 'off' && <div className="grid gap-3 sm:grid-cols-2">{pct('cpuPct')}{pct('memoryPct')}{pct('storagePct')}
-          <NumberInput label={t('minutes')} value={b.minutes} minValue={10} maxValue={120} onChange={(v) => setB({ ...b, minutes: v ?? b.minutes })}/></div>}
         {b.mode === 'auto' && <p className="text-xs text-muted">{t('drsNote')}</p>}
-        <div><Button size="sm" variant="secondary" isPending={save.isPending} onPress={() => save.mutate(b)}><I name="check" size={14}/>{t('saveBalance')}</Button></div>
+        <div><Button size="sm" variant="secondary" isPending={save.isPending} onPress={() => save.mutate({ mode: b.mode })}><I name="check" size={14}/>{t('saveBalance')}</Button></div>
       </>}
+      <p className="text-sm"><NextLink className="text-accent hover:underline" href="/admin/vmware#limits">{t('limitsLink')}</NextLink></p>
       <DataTable label={t('hosts')} rows={doc.hosts} rowKey={(h) => h.moref} minWidth={420}
         columns={[{ id: 'h', label: t('host') }, { id: 'c', label: 'CPU' }, { id: 'm', label: 'RAM' }, { id: 's', label: t('servers') }]}
-        cells={(h) => [h.name, h.cpuPct === null ? '–' : `${h.cpuPct}%`, h.memoryPct === null ? '–' : `${h.memoryPct}%`, h.servers]}/>
+        cells={(h) => [h.name, h.cpuPct === null ? '–' : `${h.cpuPct}% / ${h.cpuLimit}%`, h.memoryPct === null ? '–' : `${h.memoryPct}% / ${h.memoryLimit}%`, h.servers]}/>
       {doc.moves.length > 0 && <DataTable label={t('moves')} rows={doc.moves} rowKey={(m) => m.id} minWidth={560}
         columns={[{ id: 'w', label: t('when') }, { id: 's', label: t('server') }, { id: 'f', label: t('fromTo') }, { id: 'o', label: t('outcome') }, { id: 'a', label: <span className="sr-only">{t('actions')}</span> }]}
         cells={(m) => [at(m.createdAt), <a key="s" className="hover:underline" href={`/servers/${m.serverId}`}>{m.serverName}</a>, `${m.source} → ${m.target} (${t(`reasons.${m.reason}`)})`,

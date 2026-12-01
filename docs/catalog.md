@@ -46,7 +46,10 @@ diske kalan yeri ve üzerindeki sunucuları gösterir (VMware'de birkaç dakikad
   sınırını aşarsa bir sunucu taşınır veya taşıma önerilir. Hedef host taşımadan sonra sınırların en az 10 puan altında
   kalmalıdır; konumda aynı anda tek taşıma olur; taşınan sunucu iki saat (diski bir gün) yeniden taşınmaz. Kilitli, meşgul
   veya borçtan durdurulmuş sunucu taşınmaz. DRS açık kümede CPU/RAM'i DRS'e bırakın.
-- **Tek başına ESXi'ler** çalışan sunucuyu birbirine aktaramaz; orada yalnız yeni diskin yeri seçilir.
+- **Sınırlar** Yönetim → VMware → Host sınırları'ndadır: varsayılan, host başına ya da seçilen hostlara toplu. Aşılınca
+  personele bildirilir; konumun bütün hostları (ya da datastore'ları) aştıysa yeni sipariş alınmaz, yük sınırın 5 puan altına
+  inince satış açılır. Personel yine oluşturabilir.
+- **Tek başına ESXi'ler** çalışan sunucuyu birbirine aktaramaz; orada satış durur ve yeni diskin yeri seçilir.
 
 ## Özel kaynaklı sunucu kuralları
 Her havuz için en fazla bir kural tanımlanır. Kural şunları belirler:

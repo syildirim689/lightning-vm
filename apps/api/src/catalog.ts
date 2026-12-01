@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, HttpException, Param, ParseUUI
 import type { PoolClient } from 'pg';
 import { isIP } from 'node:net';
 import { pool } from './db';
+import { salesStopped } from './limits';
 import { nameFor } from './naming-names';
 import { apiError } from './errors';
 import { audit, SessionGuard, type AuthedRequest, TokenOpen } from './auth';
@@ -838,7 +839,8 @@ export class CatalogController {
     const pools2 = (only ? pools.rows.filter((p) => only.includes(p.locationId)) : pools.rows).map(({ platform, dedicated, ...p }) => ({ ...p, guarantee: guarantees.get(p.id) ?? null,
       custom: dedicated && !guarantees.get(p.id) ? null : p.custom, capabilities: capabilitiesOf(platform?.kind ?? '', platform?.operations) }));
     const { naming } = await getSettings('servers');
-    return { naming: { auto: !!naming?.pattern, fixed: !!naming?.pattern && !naming.customerMayChoose && !can(req.user.permissions, 'servers.manage_all') }, types: types.rows, showTypes: showOnOrder, packages: packages2, pools: pools2, images: images.rows, applications: applications.rows, locations: only ? locations.rows.filter((l) => only.includes(l.id)) : locations.rows };
+    const patterned = !!naming?.pattern || !!(await pool.query('SELECT 1 FROM resource_pools WHERE active AND name_pattern IS NOT NULL LIMIT 1')).rowCount;
+    return { naming: { auto: patterned, fixed: patterned && naming?.customerMayChoose === false && !can(req.user.permissions, 'servers.manage_all') }, types: types.rows, showTypes: showOnOrder, packages: packages2, pools: pools2, images: images.rows, applications: applications.rows, locations: only ? locations.rows.filter((l) => only.includes(l.id)) : locations.rows };
   }
 
   // A free name for a new server here from the admin's pattern; null without one.
@@ -856,9 +858,10 @@ export class CatalogController {
     const [cap, creates, guarantees, limits, usage, { rows: pkgs }] = await Promise.all([capacityOf(rp), canCreate(rp.connection_id), guaranteesOf(), limitsFor(req.user.id, projectId), usageOf(req.user.id, projectId),
       pool.query(`SELECT p.id, p.vcpu, p.memory_mb, p.disk_gb, t.guarantee = 'dedicated' AS dedicated FROM packages p JOIN package_pools pp ON pp.package_id = p.id AND pp.pool_id = $1
         JOIN server_types t ON t.key = p.type_key WHERE p.active AND t.active`, [rp.id])]);
+    const stopped = can(req.user.permissions, 'servers.manage_all') ? null : await salesStopped(rp.id);
     const packages = Object.fromEntries(pkgs.map((p) => {
       const shape = { vcpu: p.vcpu, memoryMb: p.memory_mb, diskGb: p.disk_gb };
-      const capacity = creates && (!p.dedicated || !!guarantees.get(rp.id)) && fits(cap.available, costOf(shape, p.dedicated, ratiosOf(rp)));
+      const capacity = creates && !stopped && (!p.dedicated || !!guarantees.get(rp.id)) && fits(cap.available, costOf(shape, p.dedicated, ratiosOf(rp)));
       return [p.id, { capacity, quota: exceededQuota(limits, usage, shape) }];
     }));
     return { packages, available: cap.available };

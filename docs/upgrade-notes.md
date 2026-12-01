@@ -13,7 +13,14 @@ Bir migration vardır (`095_storage_balance_ip_history`). Yeni ayar zorunlu değ
   depolaması bu yüzden güncellemeden sonra değişebilir.
 - **Diski hiçbir datastore'a bütünüyle sığmayan sipariş reddedilir** (`409 DATASTORE_FULL`).
 - **IP geçmişi** güncellemeden itibaren tutulur; o an kullanılan adresler başlangıç tarihleriyle eklenir. Biten kayıtlar
-  iki yıl sonra silinir (müşteri verisidir; aydınlatma metninizde belirtin).
+  varsayılan olarak süresiz saklanır (Ayarlar → Sunucular'dan ay olarak sınırlanır; müşteri verisidir, aydınlatma
+  metninizde belirtin).
+- **Host sınırları açık gelir** (CPU/RAM %90, 15 dk; disk %80): bütün hostları ya da bütün datastore'ları sınırı aşan konum
+  yeni sipariş almaz (`409 LOCATION_BUSY`), personele bildirilir. İstemiyorsanız Yönetim → VMware → Host sınırları →
+  Varsayılan sınırlar'dan "Aşılınca yeni satışı durdur"u kapatın.
+- **Yeni VM'ler ESXi/vCenter'da sunucunun adıyla görünür** (`lvm-<id>` yerine). Mevcutlar değişmez. Eski davranış için
+  Ayarlar → Sunucular → "ESXi / vCenter'daki VM adı"nı boşaltın. VM'in adını vSphere'de elle değiştirmeyin: panel o VM'e
+  dokunmaz olur. **Eski sürüme dönülürse** bu VM'ler tanınmaz; dönmeden önce adlarını `lvm-<id>` yapın.
 
 ## 0.11.0 (beta): tek başına ESXi'de sunucu oluşturma (2026-12-01)
 

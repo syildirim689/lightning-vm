@@ -371,6 +371,8 @@ export default {
       { name: 'guestUpdates', type: 'boolean', text: { tr: 'Yeni Linux sunucular güncelleme bildiricisini ilk açılışta kendiliğinden kurar. Varsayılan true.', en: 'New Linux servers install the update reporter by themselves on first boot. Default true.' } },
       { name: 'naming.pattern', type: 'string', text: { tr: 'Yeni sunucu adlarının kalıbı, örn. {brand}-{location}-vm-[a-z0-9]{6}. Boş: adı sipariş veren yazar.', en: 'Pattern for new server names, e.g. {brand}-{location}-vm-[a-z0-9]{6}. Empty: whoever orders types it.' } },
       { name: 'naming.customerMayChoose', type: 'boolean', text: { tr: 'Müşteri adı değiştirebilir. Varsayılan true.', en: 'Customers may choose the name. Default true.' } },
+      { name: 'naming.vmLabel', type: 'string', text: { tr: 'Yeni VM\'in vSphere\'deki adı; {name} ve {id} kullanılır, boş: lvm-<id>. Varsayılan {name}.', en: 'A new VM\'s name in vSphere; {name} and {id}, empty: lvm-<id>. Default {name}.' } },
+      { name: 'ipHistoryMonths', type: 'integer', text: { tr: 'Biten IP kayıtlarının saklandığı ay, 0-240; 0 süresiz. Varsayılan 0.', en: 'Months ended address entries are kept, 0-240; 0 for good. Default 0.' } },
     ],
     example: { customer: { console: true, iso: false }, traffic: { overLimit: 'throttle', throttleMbps: 20 }, backups: { maxPerServer: 10 }, deleteGraceHours: 48, guestUpdates: true },
     returns: { tr: 'Kaydedilen ayarların tamamı.', en: 'The full saved settings.' },

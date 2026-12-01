@@ -92,9 +92,12 @@ func powerReport(ctx context.Context, c *vim25.Client) (*PowerReport, error) {
 			refs = append(refs, h.Self)
 		}
 	}
-	vms, err := retrieve[mo.VirtualMachine](ctx, c, "VirtualMachine", []string{"name", "runtime.host", "runtime.powerState", "summary.quickStats", "summary.config.vmPathName", "summary.storage", "datastore"})
+	vms, err := retrieve[mo.VirtualMachine](ctx, c, "VirtualMachine", []string{"name", "runtime.host", "runtime.powerState", "summary.quickStats", "summary.config.vmPathName", "summary.storage", "datastore", "config.extraConfig", "config.template"})
 	if err != nil {
 		return nil, err
+	}
+	for i := range vms {
+		vms[i].Name = managedName(vms[i].Name, vms[i].Config)
 	}
 	placement(ctx, c, vms, out)
 	pm := performance.NewManager(c)

@@ -87,6 +87,12 @@ export const catalog: Record<string, EventDef> = {
         : d.kind === 'installed' ? { title: d.name + ': updates installed', body: d.restart === 'true' ? 'The automatic update finished. The server must restart for it to take effect.' : 'The automatic update finished; no restart is needed.' }
         : { title: d.name + ': updates not installed', body: 'The update failed (' + (d.message || '-') + '). Connect to the server and look at the package manager\'s output.' } } },
   // From the worker's hourly check (anomalies.mjs): a server's use left its own baseline. Told once when the finding opens.
+  // A host over its load limits for a while, or a datastore too full; and the end of it (limits.ts).
+  'admin.host_over_limit': { audience: 'staff', permission: 'vmware.view', channels: all, defaults: ['inApp', 'push', 'email'], link: () => '/admin/vmware#limits',
+    text: { tr: (d) => ({ title: `Sınır aşıldı: ${d.name}`, body: `${d.connection} · ${{ cpu: 'işlemci', memory: 'bellek', storage: 'disk' }[String(d.reason)] ?? d.reason} %${d.pct}. Konumda başka yer yoksa yeni sipariş alınmaz.` }),
+      en: (d) => ({ title: `Over its limit: ${d.name}`, body: `${d.connection} · ${{ cpu: 'processor', memory: 'memory', storage: 'disk' }[String(d.reason)] ?? d.reason} ${d.pct}%. Without other room the location takes no new orders.` }) } },
+  'admin.host_under_limit': { audience: 'staff', permission: 'vmware.view', channels: all, defaults: ['inApp'], link: () => '/admin/vmware#limits',
+    text: { tr: (d) => ({ title: `Sınırın altına indi: ${d.name}`, body: `${d.connection} · yeniden sipariş alabilir.` }), en: (d) => ({ title: `Below its limit again: ${d.name}`, body: `${d.connection} · it can take orders again.` }) } },
   'server.usage_anomaly': { audience: 'user', channels: all, defaults: ['inApp'], link: (d) => `/servers/${d.serverId}`,
     text: { tr: (d) => d.metric === 'network' ? { title: `${d.name}: ağ trafiği olağandan çok yüksek`, body: `Son günde ${d.recent} GB; bu sunucunun olağan günü ${d.usual} GB. Beklediğiniz bir şey değilse sunucuya bakın.` }
         : d.direction === 'low' ? { title: `${d.name}: işlemci kullanımı olağandan çok düşük`, body: `Son saatlerde ortalama %${d.recent}; bu saatlerde olağanı %${d.usual}. Bir hizmet durmuş olabilir.` }
