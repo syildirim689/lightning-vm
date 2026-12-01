@@ -31,6 +31,9 @@ test('self-signed for this address: the pin of its key; another address, plain h
     assert.equal(await panelPin('https://127.0.0.1', at), pin);
     assert.equal(await panelPin('https://192.0.2.1', at), null);
     assert.equal(await panelPin('http://127.0.0.1', at), null);
+    const none = { host: '127.0.0.1', port: 1 };
+    assert.equal(await panelPin(`https://127.0.0.1:${at.port}`, none, '127.0.0.1'), pin, "behind another web server: from this server's own address");
+    assert.equal(await panelPin(`https://127.0.0.1:${at.port}`, none, ''), null, 'another address is never asked');
     server.closeAllConnections();
     await new Promise((r) => server.close(r));
     assert.equal(await panelPin('https://127.0.0.1', at), null);

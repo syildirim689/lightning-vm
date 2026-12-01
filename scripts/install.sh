@@ -759,8 +759,12 @@ write_settings() {
   b=$(env_value BACKUP_SCHEDULE); k=$(env_value BACKUP_KEEP); a=$(env_value AUTO_UPDATE); c=$(env_value UPDATE_CHANNEL); w=$(env_value UPDATE_WINDOW); br=$(env_value UPDATE_BRANCH)
   maint_dir
   site=$(env_value PANEL_SITE); tlsm=$(env_value PANEL_TLS_MODE)
-  printf '{"schedule":"%s","backupSchedule":"%s","backupKeep":"%s","backupCopy":"%s","autoUpdate":"%s","updateChannel":"%s","updateWindow":"%s","updateBranch":"%s","agent":"%s","site":"%s","tlsMode":"%s"}\n' \
-    "$timer" "${b:-daily}" "${k:-7}" "$copy" "${a:-off}" "${c:-stable}" "${w:-03:00-05:00}" "${br:-main}" "$agent" "${site:-:80}" "${tlsm:-}" > data/maintenance/settings.json
+  # The panel's address when it is this server's own: another web server here (behind-proxy) holds its certificate, and
+  # the API may read it from there without anyone in between (apps/api/src/panel-pin.ts).
+  own=$(env_value PANEL_PUBLIC_URL | sed -n 's|^https://\([0-9][0-9.]*\)\(:[0-9]*\)\{0,1\}$|\1|p')
+  if [ -n "$own" ] && ! ip -4 -o addr show 2>/dev/null | awk '{ sub(/\/.*/, "", $4); print $4 }' | grep -Fqx "$own"; then own=""; fi
+  printf '{"schedule":"%s","backupSchedule":"%s","backupKeep":"%s","backupCopy":"%s","autoUpdate":"%s","updateChannel":"%s","updateWindow":"%s","updateBranch":"%s","agent":"%s","site":"%s","tlsMode":"%s","ownAddress":"%s"}\n' \
+    "$timer" "${b:-daily}" "${k:-7}" "$copy" "${a:-off}" "${c:-stable}" "${w:-03:00-05:00}" "${br:-main}" "$agent" "${site:-:80}" "${tlsm:-}" "$own" > data/maintenance/settings.json
   # The API reads it; a file made under an older version's umask 077 keeps its mode when it is rewritten.
   chmod 644 data/maintenance/settings.json
   request_dir
@@ -1716,6 +1720,7 @@ do_host() {
     systemctl restart systemd-resolved || die 21 E_DNS "DNS çözümleyici yeniden başlatılamadı" "Could not restart the DNS resolver"
     msg OK DNS "DNS sunucuları: $HOST_DNS" "DNS servers: $HOST_DNS"
   fi
+  write_settings
   host_info
   msg OK HOST_INFO "Sunucu bilgileri güncellendi" "Server details recorded"
 }
