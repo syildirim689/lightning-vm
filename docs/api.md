@@ -112,7 +112,62 @@ Requests that start an operation need an `Idempotency-Key` header (8–100 chara
 | `POST /servers/:id/transfer` | `email`, optional `note` | Offer the server to another account (open for 7 days) |
 | `GET /transfers`, `POST /transfers/:id/accept`, `…/decline`, `…/cancel` | | Offers received and made; answer or withdraw one |
 
+A server carries its type: `typeKey`, `typeNameTr`, `typeNameEn`, `typeIcon`, and `guarantee` with `guaranteePending`
+(see [Server types](#server-types)). A resize stays within the server's own type (`TYPE_CHANGE_NOT_SUPPORTED`).
+
 The catalog is at `GET /catalog`; `POST /catalog/quote` prices an order (with `coupon`, it answers the discounted first price or why the code does not apply). Firewalls are under `/firewalls`, SSH keys under `/ssh-keys`, saved console commands under `/console-snippets` (GET, POST, PUT /:id, DELETE /:id; at most 50 per person), and invoices under `/billing/…`.
+
+## Server types
+
+A type (the built-in `vps` and `vds`, or your own) is a catalog record: a name, a description and a **guarantee class**.
+`shared` is a label. `dedicated` is counted 1:1 against the location's capacity and sold only where the platform can
+keep that promise. What is promised, where, and the limits: [catalog.md](catalog.md) (Turkish). Packages and custom
+rules each have a `typeKey`; a server keeps the type and class it was ordered with.
+
+| Method and path | Body | |
+|---|---|---|
+| `GET /admin/server-types` | | `{ types, icons, settings: { defaultKey, showOnOrder } }`. Each type: `key`, `nameTr`, `nameEn`, `descriptionTr`, `descriptionEn`, `guarantee` (`shared` or `dedicated`), `icon`, `sort`, `active`, `builtin`, `packages`, `servers` (not deleted) and `inUse` (anything names it, deleted servers too). Needs `catalog.view`, `catalog.manage`, `settings.view` or `settings.manage` |
+| `POST /admin/server-types` | `key` (`^[a-z][a-z0-9-]{1,23}$`, never changes), `nameTr`, `nameEn` (up to 40), `descriptionTr`, `descriptionEn` (up to 300), `guarantee` (default `shared`), `icon` (one of `icons`), `sort` (0 to 10000), `active` | `201 { key }`. Needs `catalog.manage` or `settings.manage` |
+| `PUT /admin/server-types/:key` | the same fields without `key`; send every field again | `{ key }`. Same permissions |
+| `DELETE /admin/server-types/:key` | | `204`. Same permissions |
+| `PUT /admin/settings/server-types` | `defaultKey`, `showOnOrder` | The type of packages, custom rules and imported servers made without one (an active `shared` type), and whether the order page shows the types. Needs `settings.manage` |
+
+Audit events: `catalog.type_created`, `catalog.type_updated`, `catalog.type_deleted`, `settings.server_types`.
+
+Where types appear elsewhere (additions only; `typeKey` is optional on writes):
+
+- `GET /admin/packages` and `POST` / `PUT`: `typeKey`. Left out: the default type on a new package, its own on an existing one.
+- `PUT /admin/pools/:id/custom-rule`: `typeKey`, same rule.
+- `GET /admin/pools`: `guarantee` (`reserved`, `unshared` or `null`: a dedicated type cannot be sold there) and
+  `capacity.dedicated` (`vcpu`, `memoryMb`: the dedicated servers' own sizes; `capacity.reserved` counts them weighted).
+- `GET /catalog`: `types` (active ones), `showTypes`, `packages[].typeKey`, `pools[].custom.typeKey`, `pools[].guarantee`.
+  Packages and rules of an inactive type are left out, and a dedicated package's `poolIds` list only locations where
+  its promise holds.
+- `POST /catalog/quote`: `type: { key, guarantee }` (the class, `shared` or `dedicated`, not the promise).
+- `GET /servers`, `GET /servers/:id`, `GET /admin/servers`: `typeKey`, `typeNameTr`, `typeNameEn`, `typeIcon`,
+  `guarantee` and `guaranteePending`. `guarantee` is `null` unless the server is dedicated. On vCenter and Hyper-V it
+  is `reserved` only once the reservation is confirmed (read back on vCenter; the call succeeded on Hyper-V) and until
+  then `guaranteePending` is `true`; on the other platforms it is `unshared` at once.
+
+Refusals, all as `VALIDATION_FAILED` with a field code unless noted:
+
+| Field | Code | When |
+|---|---|---|
+| `typeKey` | `NOT_AVAILABLE` | the type is unknown or inactive (a package or rule may keep its own inactive type) |
+| `poolIds` (package), `typeKey` (custom rule) | `GUARANTEE_NOT_ENFORCED` | a dedicated type in a location whose promise cannot be kept |
+| `packageId` (package order), `poolId` (custom order) | `GUARANTEE_NOT_ENFORCED` | the same, at order time; a dedicated package in a virtual data center is `packageId`: `NOT_AVAILABLE` |
+| `packageId` (package resize), `type` (custom resize) | `TYPE_CHANGE_NOT_SUPPORTED` | the target is of another type than the server |
+| `guarantee` | `GUARANTEE_IN_USE` | a package, rule or server (deleted ones too) uses the type |
+| `guarantee` (type), `key` (delete) | `TYPE_BUILTIN` | the built-in types keep their guarantee and cannot be deleted |
+| `active`, `guarantee` (type), `key` (delete) | `TYPE_IS_DEFAULT` | the default type stays active and shared and cannot be deleted |
+| `cpuOvercommit`, `memoryOvercommit`, `computeMoref` (pool) | `GUARANTEE_IN_USE` | the change would void or change the promise dedicated packages, rules or servers rely on |
+| `defaultKey` | `NOT_AVAILABLE`, `INVALID_VALUE` | the default type is unknown or inactive, or it is `dedicated` |
+| `key` | `NAME_TAKEN` (409) | a type with this key exists |
+| (top level) | `409 IN_USE` | deleting a type that is still named |
+
+An operation on a dedicated server can end with `RESERVATION_NOT_APPLIED` (the operation's `errorCode`): vCenter did
+not report the CPU and memory reservation, also after it was set again. Nothing is undone and nothing retries by
+itself; see [provisioning.md](provisioning.md#ayrılmış-sunucunun-ayırması) (Turkish).
 
 ## Webhooks
 

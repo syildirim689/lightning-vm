@@ -210,6 +210,29 @@ Panel her bağlantı için hangi işlemlerin yetki ve lisansa göre mümkün old
   ```
 - **Dokunulmazlık:** kurulum betiği var olan anahtarı asla değiştirmez. Anahtar rotasyonu henüz yok.
 
+## Ayrılmış sunucular
+Tipi `dedicated` olan sunucu vCenter'da `reserved` sözünü taşır: CPU ve belleği hipervizörde ayrılır. Tür kavramı ve
+diğer platformlar: [catalog.md](catalog.md#sunucu-türleri); işlem akışı, hata ve yeniden deneme davranışı:
+[provisioning.md](provisioning.md#ayrılmış-sunucunun-ayırması); alanlar: [adapter-contract.md](adapter-contract.md).
+
+- **Ne yazılır:** VM'in `CpuAllocation.Reservation` değeri `cpuReservationMhz` olur; bellek için `MemoryAllocation.Reservation`
+  belleğin tamamıdır ve `MemoryReservationLockedToMax` açılır. Hepsi, boyutla aynı yapılandırma belirtiminde (spec)
+  gider: vCenter, belleğe sığmayan bir bellek rezervasyonunu reddeder, bu yüzden küçültme ve küçülen rezervasyon tek
+  değişikliktir. `reserve` verilip `cpuReservationMhz` verilmezse adaptör `INVALID_REQUEST` ile, VM'e dokunmadan
+  reddeder.
+- **CPU değeri:** worker `cpuReservationMhz`'i vCPU sayısı × konumun hostlarının en yavaş saat hızı olarak hesaplar
+  (`vmware_hosts.cpu_mhz`; hostlar havuzun `compute_moref`'üne bağlı olanlardır). Bu bir çekirdek sabitleme değildir:
+  vCenter'a "şu kadar MHz ayır" denir. Hız keşifte okunmamışsa işlem `INVENTORY_STALE` ile durur; bağlantıyı yeniden
+  keşfedin.
+- **Okuyup doğrulama:** kopyadan, boyut değişikliğinden, anlık görüntüye dönüşten ve yedekten geri yüklemeden sonra
+  worker `/v1/vm/details` ile `cpu.reservationMhz` ve `memory.reservationMb` değerlerini okur; ikisi de istenenden az
+  değilse sunucu açılır. Eksikse aynı boyut ayırmayla bir kez daha yazılıp yeniden okunur; hâlâ eksikse işlem
+  `RESERVATION_NOT_APPLIED` ile biter.
+- **Panel dışı değişiklik algılanmaz:** vSphere Client'tan rezervasyonu düşürmek ya da kaldırmak uzlaştırmada görünmez;
+  müşteri bir sonraki kontrole kadar "ayrılmıştır" görür.
+- **Tek başına ESXi:** bu bağlantıdan sunucu oluşturulmadığı için (klonlama vCenter ister) ayırma alanları hiç
+  gönderilmez.
+
 ## Test ortamı: simülatör
 ```sh
 sudo docker compose -f compose.yaml -f compose.simulator.yaml up -d --build --wait
@@ -220,6 +243,10 @@ sudo docker compose -f compose.yaml -f compose.simulator.yaml up -d --build --wa
   değildir.
 - Simülatörün kimlik bilgileri dosyada yazılıdır ve yalnızca test içindir.
 - Simülatörler govmomi'nin gömülü sertifikasını kullanır; ikisi aynı sertifikayı sunar.
+- Simülatörün kopyalaması şablonun yalnızca boyutunu ve ek yapılandırmasını taşır; **CPU ve bellek rezervasyonunu
+  taşımaz.** Ayrılmış sunucu için Go testleri kopya belirtimini (`TestReservationSpec`) ve boyut değişikliğinden sonraki
+  rezervasyonu (`TestResizeReappliesTheReservation`, simülatör bunu uygular) sınar; kopyadan sonra gerçek bir vCenter'ın
+  ne gösterdiği sınanmadı.
 
 Testler (hepsi simülatöre karşı):
 - `services/vmware`, `go test ./...`: TLS reddi ve sertifikanın gösterilmesi, sabitleme ve
@@ -248,3 +275,9 @@ Simülatör gerçek donanım doğrulamasının yerine geçmez. Gerçek bir test 
     (Envanter şu an sayfalanmadan tek yanıtta geliyor.)
 11. Platform sunucusundan yönetim ağına güvenlik duvarı kuralları; adres engelinin üretim ağında
     yanlış bir engellemeye yol açmadığı.
+12. Ayrılmış tür, gerçek vCenter: kopyadan sonra VM'in CPU ve bellek rezervasyonu istenen değerde mi (vSphere
+    Client'ta Resource Allocation)? Boyutu büyütüp küçültünce rezervasyon boyutu izliyor mu? Rezervasyonu elle
+    düşürülmüş bir VM'de boyut değişikliği ya da anlık görüntüye dönüş onu onarıyor mu? Başka bir sunucunun ayırması
+    sığmayan bir hostta açılış nasıl bitiyor?
+13. Müşterinin kopyası (başka bir sunucudan kopyalama): ayrılmış bir sunucudan paylaşımlı bir sipariş için çıkarılan
+    kopya, kaynağın rezervasyonunu taşıyor mu? Kodda böyle bir temizlik yoktur; bu denenmedi.

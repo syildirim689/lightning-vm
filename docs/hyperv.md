@@ -98,7 +98,29 @@ Bilmeniz gerekenler:
 Keşif ve kapasite · şablondan sunucu oluşturma (disk kopyası hostta arka planda çalışır; CPU, bellek, disk, ağ,
 cloud-init'in tamamı) · açma / kapatma / yeniden başlatma / temiz kapatma · silme (klasörüyle) · boyut değiştirme ·
 denetim noktası alma, geri dönme, silme · ek disk ekleme ve kaldırma · mevcut VM'i devralma · sunucu ayrıntıları ·
-topoloji.
+topoloji · ayrılmış (`dedicated`) sunucu türü için işlemci ayırması ([aşağıda](#ayrılmış-sunucular)).
+
+## Ayrılmış sunucular
+
+Hyper-V bağlantısındaki bir konumda ayrılmış (`dedicated`) tür her zaman satılabilir ve `reserved` sözünü taşır; konumun
+fazla satış oranı ne olursa olsun. Türlerin ne olduğu: [catalog.md](catalog.md#sunucu-türleri).
+
+- **Ne yapılır:** ayrılmış sunucunun kopyasında (disk kopyası betiği) ve her boyut değişikliğinde
+  `Set-VMProcessor -Reserve 100` çalışır: sanal işlemcilerin tamamı için yüzde 100 işlemci rezervi. Yüzde olduğu için
+  işlemci sayısı değişince kendiliğinden yeni sayıyı izler. Bellek ayrıca ayrılmaz; panelin oluşturduğu her Hyper-V
+  sunucusunda bellek zaten sabittir (statik). Bu işlemci çekirdeği sabitleme ya da fiziksel çekirdek ayırma değildir.
+- **Başarısızlık:** `Set-VMProcessor` hata verirse kopya ya da boyut değişikliği başarısız olur (kopya kendi
+  kalıntılarını temizler); sunucu ayırmasız hazır sayılmaz.
+- **Okuyup doğrulama yoktur.** vCenter'ın aksine ayırma sonradan Hyper-V'den okunmaz. `servers.reserved_at` (müşterinin
+  `guarantee` değerini görmesini sağlayan onay kaydı), ayırmayı yapan çağrı başarıyla bitince yazılır.
+- **Denetim noktasına dönüşten sonra:** `reserved_at` dönüşten önce silinir ve yeniden yazılmaz; panel ayırmayı ne
+  yeniden uygular ne okur. Sunucu "ayırması henüz doğrulanmadı" (`guaranteePending`) durumunda kalır ve müşteri
+  `reserved` sözünü görmez; bir sonraki boyut değişikliği ya da yeniden kurulum ayırmayı yeniden yazıp kaydı doldurur.
+  (Hyper-V'de yedekten geri yükleme zaten yoktur.)
+- **Panel dışı değişiklik algılanmaz:** Hyper-V Yöneticisi'nde işlemci rezervi elle değiştirilirse uzlaştırma bunu
+  görmez.
+- **Denenmedi:** `Set-VMProcessor -Reserve` parametresi Microsoft'un belgelediği parametre kümesiyle karşılaştırıldı,
+  betiklerin metni ve işleyicilerin ilettiği alanlar sınandı; çağrı **gerçek bir Hyper-V hostunda çalıştırılmadı.**
 
 ## Henüz olmayanlar
 

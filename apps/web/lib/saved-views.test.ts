@@ -291,6 +291,15 @@ test('a sign-out with nothing to send, nobody to send for or an API that does no
   assert.equal(hasLocalViews({ getItem: () => null, removeItem: () => undefined, key: () => { throw new Error('blocked'); }, length: 2 }), false);
 });
 
+test('the server lists keep the server type filter in a view', () => {
+  for (const list of ['servers', 'admin-servers'] as const) {
+    const keys = VIEW_LISTS[list];
+    assert.equal(viewQuery({ type: 'vds', state: 'all', page: '2' }, keys), 'type=vds');
+    assert.deepEqual(viewValues('type=vds', keys).type, 'vds');
+    assert.equal(viewValues('q=a', keys).type, null);
+  }
+});
+
 test('the lists and their parameters are the ones the API keeps views for', () => {
   const source = new URL('../../api/src/saved-views.ts', import.meta.url);
   if (!existsSync(source)) return; // the web app built on its own (its image): nothing to compare with

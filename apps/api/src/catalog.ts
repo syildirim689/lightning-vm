@@ -8,14 +8,15 @@ import { Can, PermissionGuard } from './rbac';
 import { ensureRoles, limitsOf } from './permissions';
 import { budgetState } from './budget';
 import { checkCoupon } from './coupons';
-import { capabilitiesOf, checkCustom, exceededQuota, poolCapacity, type Capabilities, type Limits, type Shape } from './capacity';
+import { capabilitiesOf, checkCustom, costOf, exceededQuota, fits, guaranteeOf, poolCapacity, type Capabilities, type Guarantee, type Limits, type Ratios, type Shape } from './capacity';
 import { locationColumns } from './locations';
+import { getSettings } from './settings-store';
 import type { Application } from './applications';
 
 type Input = Record<string, unknown>;
 
 // Small server-side validators that collect field codes for the UI.
-class Fields {
+export class Fields {
   errors: Record<string, string> = {};
   constructor(private body: Input) {}
   text(name: string, max = 100, required = true) {
@@ -94,13 +95,16 @@ const withDisks = "disk_gb + COALESCE((SELECT sum(d.size_gb) FROM server_disks d
 export const openResize = (and = '', servers = 'servers') => `LEFT JOIN LATERAL (SELECT (o.params->>'vcpu')::int AS to_vcpu, (o.params->>'memoryMb')::int AS to_memory_mb, (o.params->>'diskGb')::int AS to_disk_gb
       FROM operations o WHERE o.server_id = ${servers}.id AND o.kind = 'resize' AND o.status IN ('pending', 'running') ${and}) r ON true`;
 // Reserved in a pool: its servers outside VDCs (one that is being resized with the size it grows to), plus every active
-// VDC allocation (whose servers live inside it). notGrowing: as in usageOf.
-export async function reservedFor(poolId: string, db: Db = pool, notGrowing?: string) {
-  const { rows: [r] } = await db.query(`SELECT COALESCE(sum(vcpu), 0)::int AS vcpu, COALESCE(sum(memory_mb), 0)::int AS "memoryMb", COALESCE(sum(disk_gb), 0)::int AS "diskGb" FROM (
-      SELECT GREATEST(vcpu, COALESCE(r.to_vcpu, 0)) AS vcpu, GREATEST(memory_mb, COALESCE(r.to_memory_mb, 0)) AS memory_mb, ${withDisks} + GREATEST(0, COALESCE(r.to_disk_gb, 0) - disk_gb) AS disk_gb
+// VDC allocation (whose servers live inside it). A dedicated server counts with its weight, as costOf makes it (with the
+// pool's ratios); dedicated: what those servers have, unweighted. notGrowing: as in usageOf.
+export async function reservedFor(poolId: string, ratios: Ratios, db: Db = pool, notGrowing?: string) {
+  const { rows: [r] } = await db.query(`SELECT COALESCE(sum(CASE WHEN dedicated THEN ceil(vcpu * $3::numeric) ELSE vcpu END), 0)::int AS vcpu,
+      COALESCE(sum(CASE WHEN dedicated THEN ceil(memory_mb * $4::numeric) ELSE memory_mb END), 0)::int AS "memoryMb", COALESCE(sum(disk_gb), 0)::int AS "diskGb",
+      COALESCE(sum(vcpu) FILTER (WHERE dedicated), 0)::int AS dedicated_vcpu, COALESCE(sum(memory_mb) FILTER (WHERE dedicated), 0)::int AS dedicated_memory_mb FROM (
+      SELECT GREATEST(vcpu, COALESCE(r.to_vcpu, 0)) AS vcpu, GREATEST(memory_mb, COALESCE(r.to_memory_mb, 0)) AS memory_mb, ${withDisks} + GREATEST(0, COALESCE(r.to_disk_gb, 0) - disk_gb) AS disk_gb, dedicated
         FROM servers ${openResize('AND o.server_id IS DISTINCT FROM $2::uuid')} WHERE pool_id = $1 AND state <> 'deleted' AND vdc_id IS NULL
-      UNION ALL SELECT vcpu, memory_mb, disk_gb FROM vdcs WHERE pool_id = $1 AND active) x`, [poolId, notGrowing ?? null]);
-  return r as { vcpu: number; memoryMb: number; diskGb: number };
+      UNION ALL SELECT vcpu, memory_mb, disk_gb, false FROM vdcs WHERE pool_id = $1 AND active) x`, [poolId, notGrowing ?? null, ratios.cpu_overcommit, ratios.memory_overcommit]);
+  return { reserved: { vcpu: r.vcpu, memoryMb: r.memoryMb, diskGb: r.diskGb } as Shape, dedicated: { vcpu: r.dedicated_vcpu, memoryMb: r.dedicated_memory_mb } as { vcpu: number; memoryMb: number } };
 }
 const usedSums = { vcpu: 'COALESCE(sum(GREATEST(vcpu, COALESCE(r.to_vcpu, 0))), 0)::int', memoryMb: 'COALESCE(sum(GREATEST(memory_mb, COALESCE(r.to_memory_mb, 0))), 0)::int',
   diskGb: `COALESCE(sum(${withDisks} + GREATEST(0, COALESCE(r.to_disk_gb, 0) - disk_gb)), 0)::int` };
@@ -119,6 +123,7 @@ export async function usageOf(userId: string, projectId?: string, db: Db = pool,
   return u as { servers: number; vcpu: number; memoryMb: number; diskGb: number };
 }
 
+export const ratiosOf = (p: Record<string, unknown>): Ratios => ({ cpu_overcommit: Number(p.cpu_overcommit), memory_overcommit: Number(p.memory_overcommit) });
 export async function capacityOf(p: Record<string, unknown>, db: Db = pool, notGrowing?: string) {
   const [hosts, datastores, vms] = await Promise.all([
     db.query('SELECT cpu_cores, memory_bytes, moref FROM vmware_hosts WHERE connection_id = $1 AND parent = $2', [p.connection_id, p.compute_moref]),
@@ -127,9 +132,61 @@ export async function capacityOf(p: Record<string, unknown>, db: Db = pool, notG
     db.query(`SELECT v.cpu, v.memory_mb, v.committed_bytes, v.template FROM vmware_vms v
       JOIN vmware_hosts h ON h.connection_id = v.connection_id AND h.moref = v.host_moref WHERE v.connection_id = $1 AND h.parent = $2 AND v.name NOT LIKE 'lvm-%'`, [p.connection_id, p.compute_moref]),
   ]);
-  const settings = { cpu_overcommit: Number(p.cpu_overcommit), memory_overcommit: Number(p.memory_overcommit), storage_overcommit: Number(p.storage_overcommit),
+  const settings = { ...ratiosOf(p), storage_overcommit: Number(p.storage_overcommit),
     reserve_cpu_pct: Number(p.reserve_cpu_pct), reserve_memory_pct: Number(p.reserve_memory_pct), reserve_storage_pct: Number(p.reserve_storage_pct) };
-  return poolCapacity(settings, hosts.rows, datastores.rows, vms.rows, await reservedFor(String(p.id), db, notGrowing));
+  const { reserved, dedicated } = await reservedFor(String(p.id), settings, db, notGrowing);
+  return poolCapacity(settings, hosts.rows, datastores.rows, vms.rows, reserved, dedicated);
+}
+
+// ---- Server types (server-types.ts) ----
+export const typeColumns = `t.key, t.name_tr AS "nameTr", t.name_en AS "nameEn", t.description_tr AS "descriptionTr", t.description_en AS "descriptionEn", t.guarantee, t.icon, t.sort, t.active`;
+// Read from the table, not the settings cache: what it decides is checked under locks.
+export const defaultType = async (db: Db = pool) => ((await db.query("SELECT value->>'defaultKey' AS key FROM settings WHERE key = 'serverTypes'")).rows[0]?.key ?? 'vps') as string;
+// The guarantee each pool can give a dedicated server (capacity.ts, guaranteeOf). Any other pool on the same hosts counts, active or not.
+export async function guaranteesOf(db: Db = pool) {
+  const { rows } = await db.query(`SELECT p.id, c.kind, p.cpu_overcommit, p.memory_overcommit, EXISTS (SELECT 1 FROM resource_pools o
+    WHERE o.connection_id = p.connection_id AND o.compute_moref = p.compute_moref AND o.id <> p.id) AS shares FROM resource_pools p JOIN vmware_connections c ON c.id = p.connection_id`);
+  return new Map<string, Guarantee>(rows.map((p) => [p.id, guaranteeOf(p.kind, ratiosOf(p), p.shares)]));
+}
+// A pool's guarantee depends on the other pools too, so what relies on one (a dedicated package, rule or order: shared)
+// and what may void one (a new or changed pool: exclusive) take this lock, always after the rows of the pools themselves.
+const lockGuarantees = (client: PoolClient, exclusive = false) => client.query(`SELECT pg_advisory_xact_lock${exclusive ? '' : '_shared'}(hashtext('pool_guarantees'))`);
+// The type a package or rule is saved with: the one asked for (active, unless it is the one it has), else the one it has,
+// else the default. The pools' rows are locked by the caller; a dedicated type needs a guarantee in every one of them.
+async function typeFor(client: PoolClient, asked: unknown, current: string | undefined, poolIds: string[], field: 'poolIds' | 'typeKey') {
+  const chosen = asked !== undefined && asked !== null && asked !== '';
+  const key = chosen ? String(asked) : current ?? await defaultType(client);
+  await lockGuarantees(client);
+  const { rows: [t] } = await client.query('SELECT guarantee, active FROM server_types WHERE key = $1 FOR SHARE', [key]);
+  if (!t || (!t.active && key !== current)) throw apiError(400, 'VALIDATION_FAILED', 'Unknown type', { typeKey: 'NOT_AVAILABLE' });
+  if (t.guarantee === 'dedicated') {
+    const guarantees = await guaranteesOf(client);
+    if (poolIds.some((id) => guarantees.get(id) === null)) throw apiError(400, 'VALIDATION_FAILED', 'No guarantee here', { [field]: 'GUARANTEE_NOT_ENFORCED' });
+  }
+  return key;
+}
+// Runs a pool's insert or update (it gives the pool's id) and refuses it when it would void, or change the kind of, a guarantee
+// that dedicated packages, rules or servers rely on (they were sold with that one): this pool's own, or that of another
+// pool on the same hosts.
+async function keepingGuarantees(client: PoolClient, v: { cpuOvercommit: number; memoryOvercommit: number }, write: () => Promise<string>) {
+  await lockGuarantees(client, true);
+  const before = await guaranteesOf(client);
+  const id = await write();
+  const now = await guaranteesOf(client);
+  const changed = [...now].filter(([p, g]) => before.get(p) && g !== before.get(p)).map(([p]) => p);
+  const { rows } = changed.length ? await client.query(`SELECT p AS id FROM unnest($1::uuid[]) p
+    WHERE EXISTS (SELECT 1 FROM package_pools pp JOIN packages k ON k.id = pp.package_id JOIN server_types t ON t.key = k.type_key WHERE pp.pool_id = p AND t.guarantee = 'dedicated')
+      OR EXISTS (SELECT 1 FROM custom_rules r JOIN server_types t ON t.key = r.type_key WHERE r.pool_id = p AND t.guarantee = 'dedicated')
+      OR EXISTS (SELECT 1 FROM servers s WHERE s.pool_id = p AND s.dedicated AND s.state <> 'deleted')`, [changed]) : { rows: [] };
+  if (rows.length) {
+    const own = now.get(id) === null && rows.some((r) => r.id === id);
+    const fields: Record<string, string> = {};
+    if (own && v.cpuOvercommit !== 1) fields.cpuOvercommit = 'GUARANTEE_IN_USE';
+    if (own && v.memoryOvercommit !== 1) fields.memoryOvercommit = 'GUARANTEE_IN_USE';
+    if (!Object.keys(fields).length || rows.some((r) => r.id !== id)) fields.computeMoref = 'GUARANTEE_IN_USE';
+    throw apiError(400, 'VALIDATION_FAILED', 'A dedicated offer or server relies on it', fields);
+  }
+  return id;
 }
 
 async function readPool(body: Input, client: PoolClient | typeof pool = pool) {
@@ -211,7 +268,7 @@ function readPackage(body: Input) {
   return v;
 }
 
-async function inTransaction<T>(work: (client: PoolClient) => Promise<T>) {
+export async function inTransaction<T>(work: (client: PoolClient) => Promise<T>) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -235,7 +292,8 @@ export class CatalogAdminController {
       JOIN vmware_connections c ON c.id = p.connection_id LEFT JOIN custom_rules r ON r.pool_id = p.id ORDER BY p.name`);
     const raw = await pool.query('SELECT * FROM resource_pools');
     const byId = new Map(raw.rows.map((r) => [r.id, r]));
-    return { pools: await Promise.all(rows.map(async (p) => ({ ...p, capacity: await capacityOf(byId.get(p.id)) }))) };
+    const guarantees = await guaranteesOf();
+    return { pools: await Promise.all(rows.map(async (p) => ({ ...p, guarantee: guarantees.get(p.id) ?? null, capacity: await capacityOf(byId.get(p.id)) }))) };
   }
 
   @Post('pools') @HttpCode(201) @Can('catalog.manage')
@@ -247,23 +305,27 @@ export class CatalogAdminController {
       if (!l) throw apiError(400, 'VALIDATION_FAILED', 'Invalid input', { locationId: 'INVALID_VALUE' });
       v.location = l.name;
     }
-    const { rows: [p] } = await guarded(() => pool.query(`INSERT INTO resource_pools (name, location, connection_id, compute_moref, datastore_morefs, network_moref,
+    const id = await guarded(() => inTransaction((client) => keepingGuarantees(client, v, async () => (await client.query(`INSERT INTO resource_pools (name, location, connection_id, compute_moref, datastore_morefs, network_moref,
       cpu_overcommit, memory_overcommit, storage_overcommit, reserve_cpu_pct, reserve_memory_pct, reserve_storage_pct, active, extra_ipv4_max, extra_ipv4_price, traffic_gb)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`, [v.name, v.location, v.connectionId, v.computeMoref, v.datastoreMorefs, v.networkMoref,
-      v.cpuOvercommit, v.memoryOvercommit, v.storageOvercommit, v.reserveCpuPct, v.reserveMemoryPct, v.reserveStoragePct, v.active, v.extraIpv4Max, v.extraIpv4Price, v.trafficGb]));
-    if (locationId) await pool.query('UPDATE resource_pools SET location_id = $2 WHERE id = $1', [p.id, locationId]);
-    await audit(req, 'catalog.pool_created', 'success', req.user.id, { id: p.id, name: v.name });
-    return { id: p.id };
+      v.cpuOvercommit, v.memoryOvercommit, v.storageOvercommit, v.reserveCpuPct, v.reserveMemoryPct, v.reserveStoragePct, v.active, v.extraIpv4Max, v.extraIpv4Price, v.trafficGb])).rows[0].id)));
+    if (locationId) await pool.query('UPDATE resource_pools SET location_id = $2 WHERE id = $1', [id, locationId]);
+    await audit(req, 'catalog.pool_created', 'success', req.user.id, { id, name: v.name });
+    return { id };
   }
 
   @Put('pools/:id') @Can('catalog.manage')
   async updatePool(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: Input) {
     const v = await readPool(body);
-    const { rowCount } = await guarded(() => pool.query(`UPDATE resource_pools SET name=$2, location=$3, connection_id=$4, compute_moref=$5, datastore_morefs=$6,
+    const found = await guarded(() => inTransaction(async (client) => {
+      if (!(await client.query('SELECT 1 FROM resource_pools WHERE id = $1 FOR UPDATE', [id])).rowCount) return false;
+      await keepingGuarantees(client, v, async () => (await client.query(`UPDATE resource_pools SET name=$2, location=$3, connection_id=$4, compute_moref=$5, datastore_morefs=$6,
       network_moref=$7, cpu_overcommit=$8, memory_overcommit=$9, storage_overcommit=$10, reserve_cpu_pct=$11, reserve_memory_pct=$12, reserve_storage_pct=$13,
       active=$14, extra_ipv4_max=$15, extra_ipv4_price=$16, traffic_gb=$17, updated_at=now() WHERE id=$1`, [id, v.name, v.location, v.connectionId, v.computeMoref, v.datastoreMorefs, v.networkMoref,
-      v.cpuOvercommit, v.memoryOvercommit, v.storageOvercommit, v.reserveCpuPct, v.reserveMemoryPct, v.reserveStoragePct, v.active, v.extraIpv4Max, v.extraIpv4Price, v.trafficGb]));
-    if (!rowCount) throw apiError(404, 'NOT_FOUND', 'Unknown pool');
+      v.cpuOvercommit, v.memoryOvercommit, v.storageOvercommit, v.reserveCpuPct, v.reserveMemoryPct, v.reserveStoragePct, v.active, v.extraIpv4Max, v.extraIpv4Price, v.trafficGb]), id));
+      return true;
+    }));
+    if (!found) throw apiError(404, 'NOT_FOUND', 'Unknown pool');
     await audit(req, 'catalog.pool_updated', 'success', req.user.id, { id });
     return { id };
   }
@@ -292,15 +354,20 @@ export class CatalogAdminController {
   @Put('pools/:id/custom-rule') @Can('catalog.manage')
   async setRule(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: Input) {
     const r = readRule(body);
-    await guarded(() => pool.query(`INSERT INTO custom_rules (pool_id, cpu_min, cpu_max, cpu_step, memory_min_mb, memory_max_mb, memory_step_mb,
-      disk_min_gb, disk_max_gb, disk_step_gb, min_memory_mb_per_vcpu, max_memory_mb_per_vcpu, price_vcpu, price_memory_gb, price_disk_gb, currency, active)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+    await guarded(() => inTransaction(async (client) => {
+      await client.query('SELECT 1 FROM resource_pools WHERE id = $1 FOR SHARE', [id]); // an unknown pool is refused by the foreign key below
+      const { rows: [old] } = await client.query('SELECT type_key FROM custom_rules WHERE pool_id = $1', [id]);
+      const typeKey = await typeFor(client, body.typeKey, old?.type_key, [id], 'typeKey');
+      await client.query(`INSERT INTO custom_rules (pool_id, cpu_min, cpu_max, cpu_step, memory_min_mb, memory_max_mb, memory_step_mb,
+      disk_min_gb, disk_max_gb, disk_step_gb, min_memory_mb_per_vcpu, max_memory_mb_per_vcpu, price_vcpu, price_memory_gb, price_disk_gb, currency, active, type_key)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
       ON CONFLICT (pool_id) DO UPDATE SET cpu_min=EXCLUDED.cpu_min, cpu_max=EXCLUDED.cpu_max, cpu_step=EXCLUDED.cpu_step, memory_min_mb=EXCLUDED.memory_min_mb,
       memory_max_mb=EXCLUDED.memory_max_mb, memory_step_mb=EXCLUDED.memory_step_mb, disk_min_gb=EXCLUDED.disk_min_gb, disk_max_gb=EXCLUDED.disk_max_gb,
       disk_step_gb=EXCLUDED.disk_step_gb, min_memory_mb_per_vcpu=EXCLUDED.min_memory_mb_per_vcpu, max_memory_mb_per_vcpu=EXCLUDED.max_memory_mb_per_vcpu,
-      price_vcpu=EXCLUDED.price_vcpu, price_memory_gb=EXCLUDED.price_memory_gb, price_disk_gb=EXCLUDED.price_disk_gb, currency=EXCLUDED.currency, active=EXCLUDED.active`,
+      price_vcpu=EXCLUDED.price_vcpu, price_memory_gb=EXCLUDED.price_memory_gb, price_disk_gb=EXCLUDED.price_disk_gb, currency=EXCLUDED.currency, active=EXCLUDED.active, type_key=EXCLUDED.type_key`,
       [id, r.cpu_min, r.cpu_max, r.cpu_step, r.memory_min_mb, r.memory_max_mb, r.memory_step_mb, r.disk_min_gb, r.disk_max_gb, r.disk_step_gb,
-        r.min_memory_mb_per_vcpu, r.max_memory_mb_per_vcpu, r.price_vcpu, r.price_memory_gb, r.price_disk_gb, r.currency, r.active]));
+        r.min_memory_mb_per_vcpu, r.max_memory_mb_per_vcpu, r.price_vcpu, r.price_memory_gb, r.price_disk_gb, r.currency, r.active, typeKey]);
+    }));
     await audit(req, 'catalog.custom_rule_set', 'success', req.user.id, { poolId: id });
     return { poolId: id };
   }
@@ -343,7 +410,7 @@ export class CatalogAdminController {
   @Get('packages') @Can('catalog.view', 'catalog.manage', 'dashboard.view')
   async packages() {
     const { rows } = await pool.query(`SELECT p.id, p.name, p.vcpu, p.memory_mb AS "memoryMb", p.disk_gb AS "diskGb", p.price_monthly::text AS "priceMonthly",
-      p.price_hourly::text AS "priceHourly", p.currency, p.active, p.sort, p.traffic_gb AS "trafficGb",
+      p.price_hourly::text AS "priceHourly", p.currency, p.active, p.sort, p.traffic_gb AS "trafficGb", p.type_key AS "typeKey",
       COALESCE((SELECT array_agg(pool_id) FROM package_pools WHERE package_id = p.id), '{}') AS "poolIds",
       COALESCE((SELECT array_agg(image_id) FROM package_images WHERE package_id = p.id), '{}') AS "imageIds"
       FROM packages p ORDER BY p.sort, p.name`);
@@ -354,8 +421,10 @@ export class CatalogAdminController {
   async createPackage(@Req() req: AuthedRequest, @Body() body: Input) {
     const v = readPackage(body);
     const id = await guarded(() => inTransaction(async (client) => {
-      const { rows: [p] } = await client.query(`INSERT INTO packages (name, vcpu, memory_mb, disk_gb, price_monthly, price_hourly, currency, sort, active, traffic_gb)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, [v.name, v.vcpu, v.memoryMb, v.diskGb, v.priceMonthly, v.priceHourly, v.currency, v.sort, v.active, v.trafficGb]);
+      await client.query('SELECT 1 FROM resource_pools WHERE id = ANY($1::uuid[]) ORDER BY id FOR SHARE', [v.poolIds]);
+      const typeKey = await typeFor(client, body.typeKey, undefined, v.poolIds, 'poolIds');
+      const { rows: [p] } = await client.query(`INSERT INTO packages (name, vcpu, memory_mb, disk_gb, price_monthly, price_hourly, currency, sort, active, traffic_gb, type_key)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, [v.name, v.vcpu, v.memoryMb, v.diskGb, v.priceMonthly, v.priceHourly, v.currency, v.sort, v.active, v.trafficGb, typeKey]);
       await client.query('INSERT INTO package_pools SELECT $1, unnest($2::uuid[])', [p.id, v.poolIds]);
       await client.query('INSERT INTO package_images SELECT $1, i.id FROM os_images i WHERE i.id = ANY($2::uuid[]) AND i.owner_id IS NULL', [p.id, v.imageIds]); // never a customer's own image
       return p.id as string;
@@ -369,9 +438,13 @@ export class CatalogAdminController {
   async updatePackage(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: Input) {
     const v = readPackage(body);
     const found = await guarded(() => inTransaction(async (client) => {
-      const { rowCount } = await client.query(`UPDATE packages SET name=$2, vcpu=$3, memory_mb=$4, disk_gb=$5, price_monthly=$6, price_hourly=$7, currency=$8, sort=$9,
-        active=$10, traffic_gb=$11 WHERE id=$1`, [id, v.name, v.vcpu, v.memoryMb, v.diskGb, v.priceMonthly, v.priceHourly, v.currency, v.sort, v.active, v.trafficGb]);
-      if (!rowCount) return false;
+      // The pools it was offered in are held too: an order there (it holds its pool) reads either the package as it was or as it becomes.
+      const { rows: [old] } = await client.query('SELECT type_key FROM packages WHERE id = $1 FOR NO KEY UPDATE', [id]);
+      if (!old) return false;
+      await client.query('SELECT 1 FROM resource_pools WHERE id = ANY($2::uuid[]) OR id IN (SELECT pool_id FROM package_pools WHERE package_id = $1) ORDER BY id FOR SHARE', [id, v.poolIds]);
+      const typeKey = await typeFor(client, body.typeKey, old.type_key, v.poolIds, 'poolIds');
+      await client.query(`UPDATE packages SET name=$2, vcpu=$3, memory_mb=$4, disk_gb=$5, price_monthly=$6, price_hourly=$7, currency=$8, sort=$9,
+        active=$10, traffic_gb=$11, type_key=$12 WHERE id=$1`, [id, v.name, v.vcpu, v.memoryMb, v.diskGb, v.priceMonthly, v.priceHourly, v.currency, v.sort, v.active, v.trafficGb, typeKey]);
       await client.query('DELETE FROM package_pools WHERE package_id = $1', [id]);
       await client.query('DELETE FROM package_images WHERE package_id = $1', [id]);
       await client.query('INSERT INTO package_pools SELECT $1, unnest($2::uuid[])', [id, v.poolIds]);
@@ -552,9 +625,11 @@ export class CatalogAdminController {
 }
 
 
-export type Order = { rp: Record<string, unknown>; shape: Shape; price: { monthly: string; currency: string }; extraIpv4: number; application: Application | null; packageId: string | null; imageId: string | null; trafficGb: number | null };
-// Validates the chosen pool, package or custom shape and image, and prices it. Shared by quote and create.
-export async function resolveOrder(poolId: string, body: Input, allowedLocations?: string[]): Promise<Order> {
+// typeKey, dedicated: the server type of the package or custom rule; none inside a virtual data center (vdc.ts), whose servers are never dedicated.
+export type Order = { rp: Record<string, unknown>; shape: Shape; price: { monthly: string; currency: string }; extraIpv4: number; application: Application | null; packageId: string | null; imageId: string | null; trafficGb: number | null; typeKey?: string; dedicated?: boolean };
+// Validates the chosen pool, package or custom shape and image, and prices it. Shared by quote, create and resize.
+// ownType: the type of the server being resized; what is of it stays available to it when the type is made inactive.
+export async function resolveOrder(poolId: string, body: Input, allowedLocations?: string[], ownType?: string): Promise<Order> {
     const { rows: [rp] } = await pool.query(`SELECT r.*, l.status AS location_status FROM resource_pools r LEFT JOIN locations l ON l.id = r.location_id
       WHERE r.id = $1 AND r.active`, [poolId]).catch(() => ({ rows: [] }));
     if (!rp) throw apiError(400, 'VALIDATION_FAILED', 'Unknown pool', { poolId: 'NOT_AVAILABLE' });
@@ -563,17 +638,19 @@ export async function resolveOrder(poolId: string, body: Input, allowedLocations
     // The member's role may limit where they order.
     if (allowedLocations && !allowedLocations.includes(rp.location_id)) throw apiError(403, 'LOCATION_NOT_ALLOWED', 'Your role cannot order in this location', { poolId: 'LOCATION_NOT_ALLOWED' });
 
+    let typeKey: string; let dedicated: boolean;
     let shape: Shape; let price: { monthly: string; currency: string };
     let trafficGb: number | null = (rp.traffic_gb as number | null) ?? null; // custom shapes: the location's allowance
     if (body.type === 'package') {
-      const { rows: [p] } = await pool.query(`SELECT p.vcpu, p.memory_mb, p.disk_gb, p.price_monthly::text, p.currency, p.traffic_gb FROM packages p
-        JOIN package_pools pp ON pp.package_id = p.id AND pp.pool_id = $2 WHERE p.id = $1 AND p.active`, [body.packageId, poolId]).catch(() => ({ rows: [] }));
+      const { rows: [p] } = await pool.query(`SELECT p.vcpu, p.memory_mb, p.disk_gb, p.price_monthly::text, p.currency, p.traffic_gb, p.type_key, t.guarantee = 'dedicated' AS dedicated FROM packages p
+        JOIN package_pools pp ON pp.package_id = p.id AND pp.pool_id = $2 JOIN server_types t ON t.key = p.type_key WHERE p.id = $1 AND p.active AND (t.active OR t.key = $3)`, [body.packageId, poolId, ownType ?? null]).catch(() => ({ rows: [] }));
       if (!p) throw apiError(400, 'VALIDATION_FAILED', 'Package not offered here', { packageId: 'NOT_AVAILABLE' });
       shape = { vcpu: p.vcpu, memoryMb: p.memory_mb, diskGb: p.disk_gb };
       price = { monthly: p.price_monthly, currency: p.currency };
       trafficGb = p.traffic_gb;
+      typeKey = p.type_key; dedicated = p.dedicated;
     } else if (body.type === 'custom') {
-      const { rows: [rule] } = await pool.query('SELECT * FROM custom_rules WHERE pool_id = $1 AND active', [poolId]);
+      const { rows: [rule] } = await pool.query("SELECT c.*, t.guarantee = 'dedicated' AS dedicated FROM custom_rules c JOIN server_types t ON t.key = c.type_key WHERE c.pool_id = $1 AND c.active AND (t.active OR t.key = $2)", [poolId, ownType ?? null]);
       if (!rule) throw apiError(400, 'VALIDATION_FAILED', 'No custom offering', { poolId: 'NO_CUSTOM_OFFERING' });
       shape = { vcpu: Number(body.vcpu), memoryMb: Number(body.memoryMb), diskGb: Number(body.diskGb) };
       const fields = checkCustom(rule, shape);
@@ -582,9 +659,11 @@ export async function resolveOrder(poolId: string, body: Input, allowedLocations
       const { rows: [q] } = await pool.query('SELECT ($1::int * price_vcpu + $2::numeric / 1024 * price_memory_gb + $3::int * price_disk_gb)::numeric(12,2)::text AS monthly FROM custom_rules WHERE pool_id = $4',
         [shape.vcpu, shape.memoryMb, shape.diskGb, poolId]);
       price = { monthly: q.monthly, currency: rule.currency };
+      typeKey = rule.type_key; dedicated = rule.dedicated;
     } else {
       throw apiError(400, 'VALIDATION_FAILED', 'Invalid input', { type: 'INVALID_VALUE' });
     }
+    if (dedicated && !(await guaranteesOf()).get(rp.id)) throw notGuaranteed(body.type === 'package');
     if (body.imageId !== undefined && body.imageId !== null) {
       // A package limited to some images (package_images) is sold with those only, as a reinstall also checks.
       const { rows: [img] } = await pool.query(`SELECT i.min_disk_gb FROM os_images i WHERE i.id = $1 AND i.active AND (NOT EXISTS (SELECT 1 FROM package_images pi WHERE pi.package_id = $2)
@@ -613,7 +692,23 @@ export async function resolveOrder(poolId: string, body: Input, allowedLocations
       price = { ...price, monthly: t.monthly };
       application = a;
     }
-  return { rp, shape, price, extraIpv4, application, packageId: body.type === 'package' ? String(body.packageId) : null, imageId: body.imageId ? String(body.imageId) : null, trafficGb };
+  return { rp, shape, price, extraIpv4, application, packageId: body.type === 'package' ? String(body.packageId) : null, imageId: body.imageId ? String(body.imageId) : null, trafficGb, typeKey, dedicated };
+}
+const notGuaranteed = (isPackage: boolean) => apiError(400, 'VALIDATION_FAILED', 'The guarantee does not hold here', isPackage ? { packageId: 'GUARANTEE_NOT_ENFORCED' } : { poolId: 'GUARANTEE_NOT_ENFORCED' });
+// What resolveOrder read without a lock, once more in the order's transaction, which holds the pool's row (rp, as it is
+// now): the pool still sells, the package or rule is still offered there with the same type, the type is still active
+// (its row is held until the end) and a dedicated server still gets its guarantee.
+export async function recheckOrder(client: PoolClient, order: Order, rp: Record<string, unknown> | undefined) {
+  if (!rp?.active) throw apiError(400, 'VALIDATION_FAILED', 'Unknown pool', { poolId: 'NOT_AVAILABLE' });
+  if (order.dedicated) await lockGuarantees(client);
+  const { rows: [t] } = await client.query("SELECT active, guarantee = 'dedicated' AS dedicated FROM server_types WHERE key = $1 FOR SHARE", [order.typeKey]);
+  const { rowCount: offered } = order.packageId
+    ? await client.query('SELECT 1 FROM packages p JOIN package_pools pp ON pp.package_id = p.id AND pp.pool_id = $2 WHERE p.id = $1 AND p.active AND p.type_key = $3', [order.packageId, rp.id, order.typeKey])
+    : await client.query('SELECT 1 FROM custom_rules WHERE pool_id = $1 AND active AND type_key = $2', [rp.id, order.typeKey]);
+  if (!t?.active || t.dedicated !== order.dedicated || !offered) {
+    throw apiError(400, 'VALIDATION_FAILED', 'No longer offered here', order.packageId ? { packageId: 'NOT_AVAILABLE' } : { poolId: 'NO_CUSTOM_OFFERING' });
+  }
+  if (order.dedicated && !(await guaranteesOf(client)).get(String(rp.id))) throw notGuaranteed(!!order.packageId);
 }
 
 // Whose limits limitsFor gave: a project's own quota, or the account's (the user's own, or the default with the role's).
@@ -676,20 +771,20 @@ export class CatalogController {
   @Get('catalog')
   async catalog(@Req() req: AuthedRequest) {
     const only = limitsOf(req.user.roles.join(',')).allowedLocations;
-    const [packages, pools, images, applications, locations] = await Promise.all([
+    const [packages, pools, images, applications, locations, types, guarantees, { showOnOrder }] = await Promise.all([
       pool.query(`SELECT p.id, p.name, p.vcpu, p.memory_mb AS "memoryMb", p.disk_gb AS "diskGb", p.price_monthly::text AS "priceMonthly",
-        p.price_hourly::text AS "priceHourly", p.currency, p.traffic_gb AS "trafficGb",
+        p.price_hourly::text AS "priceHourly", p.currency, p.traffic_gb AS "trafficGb", p.type_key AS "typeKey", t.guarantee = 'dedicated' AS dedicated,
         ARRAY(SELECT pp.pool_id FROM package_pools pp JOIN resource_pools r ON r.id = pp.pool_id AND r.active WHERE pp.package_id = p.id) AS "poolIds",
         ARRAY(SELECT pi.image_id FROM package_images pi JOIN os_images i ON i.id = pi.image_id AND i.active WHERE pi.package_id = p.id) AS "imageIds"
-        FROM packages p WHERE p.active ORDER BY p.sort, p.name`),
-      pool.query(`SELECT r.id, r.name, r.location, r.location_id AS "locationId", CASE WHEN c.active THEN json_build_object('cpuMin', c.cpu_min, 'cpuMax', c.cpu_max, 'cpuStep', c.cpu_step,
+        FROM packages p JOIN server_types t ON t.key = p.type_key WHERE p.active AND t.active ORDER BY p.sort, p.name`),
+      pool.query(`SELECT r.id, r.name, r.location, r.location_id AS "locationId", t.guarantee = 'dedicated' AS dedicated, CASE WHEN c.active AND t.active THEN json_build_object('typeKey', c.type_key, 'cpuMin', c.cpu_min, 'cpuMax', c.cpu_max, 'cpuStep', c.cpu_step,
         'memoryMinMb', c.memory_min_mb, 'memoryMaxMb', c.memory_max_mb, 'memoryStepMb', c.memory_step_mb, 'diskMinGb', c.disk_min_gb, 'diskMaxGb', c.disk_max_gb,
         'diskStepGb', c.disk_step_gb, 'minMemoryMbPerVcpu', c.min_memory_mb_per_vcpu, 'maxMemoryMbPerVcpu', c.max_memory_mb_per_vcpu,
         'priceVcpu', c.price_vcpu::text, 'priceMemoryGb', c.price_memory_gb::text, 'priceDiskGb', c.price_disk_gb::text, 'currency', c.currency) END AS custom,
         r.extra_ipv4_max AS "extraIpv4Max", r.extra_ipv4_price::text AS "extraIpv4Price", r.traffic_gb AS "trafficGb",
         EXISTS (SELECT 1 FROM ip_pools i WHERE i.pool_id = r.id AND i.ipv6_prefix IS NOT NULL) AS ipv6,
         (SELECT json_build_object('kind', x.kind, 'operations', x.operations) FROM vmware_connections x WHERE x.id = r.connection_id) AS platform
-        FROM resource_pools r LEFT JOIN custom_rules c ON c.pool_id = r.id LEFT JOIN locations l ON l.id = r.location_id
+        FROM resource_pools r LEFT JOIN custom_rules c ON c.pool_id = r.id LEFT JOIN server_types t ON t.key = c.type_key LEFT JOIN locations l ON l.id = r.location_id
         WHERE r.active AND (l.status IS NULL OR l.status <> 'hidden') ORDER BY r.name`),
       // The images everyone gets, and this person's own (personal images, images.ts).
       // poolIds: the locations an image can be ordered in (those of its own connection), as the order itself checks.
@@ -701,9 +796,13 @@ export class CatalogController {
         FROM applications a WHERE active ORDER BY name`),
       pool.query(`SELECT ${locationColumns} FROM locations l WHERE l.status <> 'hidden'
         AND EXISTS (SELECT 1 FROM resource_pools r WHERE r.location_id = l.id AND r.active) ORDER BY l.sort, l.name`),
+      pool.query(`SELECT ${typeColumns} FROM server_types t WHERE t.active ORDER BY t.sort, t.key`), guaranteesOf(), getSettings('serverTypes'),
     ]);
-    const pools2 = (only ? pools.rows.filter((p) => only.includes(p.locationId)) : pools.rows).map(({ platform, ...p }) => ({ ...p, capabilities: capabilitiesOf(platform?.kind ?? '', platform?.operations) }));
-    return { packages: packages.rows, pools: pools2, images: images.rows, applications: applications.rows, locations: only ? locations.rows.filter((l) => only.includes(l.id)) : locations.rows };
+    // A dedicated offer is shown only where its guarantee holds.
+    const packages2 = packages.rows.map(({ dedicated, ...p }) => ({ ...p, poolIds: dedicated ? p.poolIds.filter((id: string) => guarantees.get(id)) : p.poolIds }));
+    const pools2 = (only ? pools.rows.filter((p) => only.includes(p.locationId)) : pools.rows).map(({ platform, dedicated, ...p }) => ({ ...p, guarantee: guarantees.get(p.id) ?? null,
+      custom: dedicated && !guarantees.get(p.id) ? null : p.custom, capabilities: capabilitiesOf(platform?.kind ?? '', platform?.operations) }));
+    return { types: types.rows, showTypes: showOnOrder, packages: packages2, pools: pools2, images: images.rows, applications: applications.rows, locations: only ? locations.rows.filter((l) => only.includes(l.id)) : locations.rows };
   }
 
   // For the order page: which packages of a location can be ordered right now by this user, and if not, why
@@ -714,11 +813,12 @@ export class CatalogController {
     if (!rp) throw apiError(404, 'NOT_FOUND', 'Unknown pool');
     // The project the order is for, when it is the caller's: its own quota (if it has one) decides instead of the account's.
     const projectId = project && (await pool.query('SELECT 1 FROM projects WHERE id = $1 AND owner_id = $2', [project, req.user.id]).catch(() => ({ rowCount: 0 }))).rowCount ? project : undefined;
-    const [cap, limits, usage, { rows: pkgs }] = await Promise.all([capacityOf(rp), limitsFor(req.user.id, projectId), usageOf(req.user.id, projectId),
-      pool.query('SELECT p.id, p.vcpu, p.memory_mb, p.disk_gb FROM packages p JOIN package_pools pp ON pp.package_id = p.id AND pp.pool_id = $1 WHERE p.active', [rp.id])]);
+    const [cap, guarantees, limits, usage, { rows: pkgs }] = await Promise.all([capacityOf(rp), guaranteesOf(), limitsFor(req.user.id, projectId), usageOf(req.user.id, projectId),
+      pool.query(`SELECT p.id, p.vcpu, p.memory_mb, p.disk_gb, t.guarantee = 'dedicated' AS dedicated FROM packages p JOIN package_pools pp ON pp.package_id = p.id AND pp.pool_id = $1
+        JOIN server_types t ON t.key = p.type_key WHERE p.active AND t.active`, [rp.id])]);
     const packages = Object.fromEntries(pkgs.map((p) => {
       const shape = { vcpu: p.vcpu, memoryMb: p.memory_mb, diskGb: p.disk_gb };
-      const capacity = shape.vcpu <= cap.available.vcpu && shape.memoryMb <= cap.available.memoryMb && shape.diskGb <= cap.available.storageGb;
+      const capacity = (!p.dedicated || !!guarantees.get(rp.id)) && fits(cap.available, costOf(shape, p.dedicated, ratiosOf(rp)));
       return [p.id, { capacity, quota: exceededQuota(limits, usage, shape) }];
     }));
     return { packages, available: cap.available };
@@ -735,7 +835,7 @@ export class CatalogController {
       const { rowCount } = await pool.query('SELECT 1 FROM projects WHERE id = $1 AND owner_id = $2', [projectId, req.user.id]).catch(() => ({ rowCount: 0 }));
       if (!rowCount) throw apiError(404, 'NOT_FOUND', 'Unknown project');
     }
-    const { rp, shape, price, packageId, imageId } = await resolveOrder(poolId as string, body, limitsOf(req.user.roles.join(',')).allowedLocations);
+    const { rp, shape, price, packageId, imageId, typeKey, dedicated } = await resolveOrder(poolId as string, body, limitsOf(req.user.roles.join(',')).allowedLocations);
     // The same rule as the order itself (servers.ts): the image is the catalog's or the person's own, on this location's connection.
     if (imageId && !(await pool.query('SELECT 1 FROM os_images WHERE id = $1 AND (owner_id IS NULL OR owner_id = $2) AND connection_id = $3', [imageId, req.user.id, rp.connection_id])).rowCount) {
       throw apiError(400, 'VALIDATION_FAILED', 'Unknown image', { imageId: 'NOT_AVAILABLE' });
@@ -744,7 +844,6 @@ export class CatalogController {
     const usage = await usageOf(req.user.id, projectId);
     const over = exceededQuota(limits, usage, shape);
     const cap = await capacityOf(rp);
-    const fits = shape.vcpu <= cap.available.vcpu && shape.memoryMb <= cap.available.memoryMb && shape.diskGb <= cap.available.storageGb;
     // The budget after this order, so the page can warn before it is placed (never a block).
     const current = await budgetState(req.user.id);
     const budget = current && price.currency.trim() === current.currency ? await budgetState(req.user.id, Number(price.monthly)) : current;
@@ -757,6 +856,6 @@ export class CatalogController {
         })
       : null;
     // scope: whose quota this is ('project': the chosen project's own; 'account': the caller's). usage: what counts against it now.
-    return { shape, price, quota: { limits, exceeded: over, usage, scope: quotaScope(limits) }, capacityAvailable: fits, budget, coupon };
+    return { shape, price, quota: { limits, exceeded: over, usage, scope: quotaScope(limits) }, capacityAvailable: fits(cap.available, costOf(shape, !!dedicated, ratiosOf(rp))), type: { key: typeKey, guarantee: dedicated ? 'dedicated' : 'shared' }, budget, coupon };
   }
 }

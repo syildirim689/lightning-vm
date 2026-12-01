@@ -40,6 +40,12 @@ type CloneRequest struct {
 	// "appliance": no cloud-init; the template reads its settings from vApp (OVF) properties, as the nested ESXi
 	// appliance does. Matching template properties get these values, and each is also set as extraConfig.
 	VAppProperties map[string]string `json:"vappProperties"`
+	// A dedicated server: its CPU and memory are reserved on the host (see reservation). Absent or false changes nothing.
+	Reserve           bool  `json:"reserve"`
+	CPUReservationMhz int64 `json:"cpuReservationMhz"`
+	// The source VM may carry a reservation (a dedicated server's, or a template made from one) that vCenter's clone
+	// takes over: true sets both reservations to 0 and unlocks the memory one. Not with Reserve.
+	ClearReservation bool `json:"clearReservation"`
 }
 
 type VMState struct {
@@ -115,6 +121,9 @@ func cloneVM(ctx context.Context, g *netGuard, r CloneRequest) (map[string]any, 
 	if !strings.HasPrefix(r.Name, managedPrefix) || r.Template == "" || r.Pool == "" || r.Datastore == "" || r.Network == "" {
 		return nil, &Failure{Code: "INVALID_REQUEST", Message: "name, template, pool, datastore and network are required"}
 	}
+	if r.Reserve && r.CPUReservationMhz < 1 {
+		return nil, &Failure{Code: "INVALID_REQUEST", Message: "cpuReservationMhz is required to reserve"}
+	}
 	c, sm, err := connect(ctx, g, r.Request)
 	if err != nil {
 		return nil, err
@@ -162,6 +171,11 @@ func cloneVM(ctx context.Context, g *netGuard, r CloneRequest) (map[string]any, 
 	pool := types.ManagedObjectReference{Type: "ResourcePool", Value: r.Pool}
 	ds := types.ManagedObjectReference{Type: "Datastore", Value: r.Datastore}
 	config, customization := cloneConfig(r, tpl.Config)
+	if r.Reserve {
+		reservation(config, r.MemoryMB, r.CPUReservationMhz)
+	} else if r.ClearReservation {
+		clearReservation(config)
+	}
 	spec := types.VirtualMachineCloneSpec{
 		Location:      types.VirtualMachineRelocateSpec{Pool: &pool, Datastore: &ds, DeviceChange: changes},
 		PowerOn:       false,
@@ -222,6 +236,22 @@ func cloneConfig(r CloneRequest, tpl *types.VirtualMachineConfigInfo) (*types.Vi
 	}
 	config.ExtraConfig = extra
 	return config, customization
+}
+
+// reservation reserves the CPU (in MHz) and all of the memory of a dedicated server. It goes into the same spec as the
+// size: vCenter refuses a spec whose memory reservation does not fit the memory size, so a smaller size and its smaller
+// reservation (or a template that carries a reservation of its own) are one change, never two.
+func reservation(spec *types.VirtualMachineConfigSpec, memoryMB, cpuMhz int64) {
+	spec.CpuAllocation = &types.ResourceAllocationInfo{Reservation: types.NewInt64(cpuMhz)}
+	spec.MemoryAllocation = &types.ResourceAllocationInfo{Reservation: types.NewInt64(memoryMB)}
+	spec.MemoryReservationLockedToMax = types.NewBool(true)
+}
+
+// clearReservation is the opposite, in one spec as well: a server that is not dedicated holds nothing it did not pay for.
+func clearReservation(spec *types.VirtualMachineConfigSpec) {
+	spec.CpuAllocation = &types.ResourceAllocationInfo{Reservation: types.NewInt64(0)}
+	spec.MemoryAllocation = &types.ResourceAllocationInfo{Reservation: types.NewInt64(0)}
+	spec.MemoryReservationLockedToMax = types.NewBool(false)
 }
 
 func taskFault(f *types.LocalizedMethodFault) (string, string) {

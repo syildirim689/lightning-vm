@@ -113,7 +113,7 @@ export default {
     tag: 'servers',
     summary: { tr: 'Sunucularınızı listeler.', en: 'Lists your servers.' },
     details: { tr: 'Yalnız size ait, silinmemiş sunucular; en yenisi önce.', en: 'Only servers you own that are not deleted; newest first.' },
-    returns: { tr: '`servers`: durum, güç, boyut, fiyat, adres, konum, imaj, trafik, etiketler, kilit, silinme zamanı, firewall durumu ve son işlem.', en: '`servers`: state, power, shape, price, address, location, image, traffic, tags, lock, deletion time, firewall status and last operation.' },
+    returns: { tr: '`servers`: durum, güç, boyut, fiyat, adres, konum, imaj, trafik, etiketler, kilit, silinme zamanı, firewall durumu, son işlem, sunucu tipi (`typeKey`, `typeNameTr`, `typeNameEn`, `typeIcon`) ve `guarantee` (`reserved` veya `unshared`; dedicated değilse ya da rezervasyon hipervizörde henüz doğrulanmadıysa null) ile `guaranteePending` (dedicated sunucunun rezervasyonu doğrulanmayı bekliyor).', en: '`servers`: state, power, shape, price, address, location, image, traffic, tags, lock, deletion time, firewall status, last operation, the server type (`typeKey`, `typeNameTr`, `typeNameEn`, `typeIcon`) and `guarantee` (`reserved` or `unshared`; null unless dedicated, and while the reservation is not yet confirmed on the hypervisor) with `guaranteePending` (a dedicated server whose reservation waits to be confirmed).' },
   },
   'GET /operations/active': {
     tag: 'operations',
@@ -163,13 +163,13 @@ export default {
     tag: 'servers',
     summary: { tr: 'Bir sunucunun ayrıntılarını ve işlem geçmişini verir.', en: 'Returns one server with its operation history.' },
     params: [serverId],
-    returns: { tr: '`server`, son 50 `operations`, `own` (sizin mi), `allowed` (hangi işlemlere izniniz var) ve `deleteGraceHours`.', en: '`server`, the last 50 `operations`, `own` (yours or not), `allowed` (which actions you may take) and `deleteGraceHours`.' },
+    returns: { tr: '`server` (GET /servers ile aynı alanlar), son 50 `operations`, `own` (sizin mi), `allowed` (hangi işlemlere izniniz var) ve `deleteGraceHours`.', en: '`server` (the same fields as GET /servers), the last 50 `operations`, `own` (yours or not), `allowed` (which actions you may take) and `deleteGraceHours`.' },
     errors: ['NOT_FOUND'],
   },
   'POST /servers': {
     tag: 'servers',
     summary: { tr: 'Yeni bir sunucu sipariş eder.', en: 'Orders a new server.' },
-    details: { tr: 'Kota, kapasite ve IP aynı anda ayrılır; kurulum arka planda başlar. Faturalama açıksa ilk fatura kesilir; bakiye yeterse hemen ödenir, yoksa kurulum ödemeyi bekler (`awaitingPayment`).', en: 'Quota, capacity and addresses are taken at once; the build runs in the background. With billing on, the first invoice is issued; a sufficient balance pays it at once, otherwise the build waits for payment (`awaitingPayment`).' },
+    details: { tr: 'Kota, kapasite ve IP aynı anda ayrılır; kurulum arka planda başlar. Faturalama açıksa ilk fatura kesilir; bakiye yeterse hemen ödenir, yoksa kurulum ödemeyi bekler (`awaitingPayment`). Tipi pasif olan paket ya da kural sipariş edilemez; dedicated bir tip, garantinin sağlanmadığı konumda (GUARANTEE_NOT_ENFORCED) ve sanal veri merkezinde reddedilir.', en: 'Quota, capacity and addresses are taken at once; the build runs in the background. With billing on, the first invoice is issued; a sufficient balance pays it at once, otherwise the build waits for payment (`awaitingPayment`). A package or rule of an inactive type cannot be ordered; a dedicated type is refused in a location without the guarantee (GUARANTEE_NOT_ENFORCED) and in a virtual data center.' },
     body: [
       ...shapeFields,
       { name: 'poolId', type: 'uuid', required: true, text: { tr: 'Konum (kaynak havuzu). `vdcId` verilirse gerekmez.', en: 'The location (resource pool). Not needed with `vdcId`.' } },
@@ -241,7 +241,7 @@ export default {
   'POST /servers/:id/resize/quote': {
     tag: 'servers',
     summary: { tr: 'Boyut değiştirmenin fiyatını hesaplar; hiçbir şey değişmez.', en: 'Prices a resize without changing anything.' },
-    details: { tr: 'Aynı konumda paket veya serbest boyut. Disk küçülemez; artış kota ve kapasiteye sığmalı.', en: 'A package or custom shape in the same location. The disk cannot shrink; the increase must fit the quota and capacity.' },
+    details: { tr: 'Aynı konumda paket veya serbest boyut. Disk küçülemez; artış kota ve kapasiteye sığmalı. Yalnız aynı sunucu tipinde (TYPE_CHANGE_NOT_SUPPORTED); tip pasif olsa da.', en: 'A package or custom shape in the same location. The disk cannot shrink; the increase must fit the quota and capacity. Within the same server type only (TYPE_CHANGE_NOT_SUPPORTED), also when that type is inactive.' },
     params: [serverId],
     body: shapeFields,
     example: { type: 'custom', vcpu: 4, memoryMb: 8192, diskGb: 120 },
@@ -251,7 +251,7 @@ export default {
   'POST /servers/:id/resize': {
     tag: 'servers',
     summary: { tr: 'Sunucunun vCPU, bellek ve disk boyutunu değiştirir.', en: 'Changes the server\'s vCPU, memory and disk size.' },
-    details: { tr: 'Arka planda işlem başlatır. Yeni fiyat hemen geçerlidir: artış dönemin kalanı için faturalanır, azalış sonraki dönemden düşer. Disk büyütmek için önce anlık görüntüler silinmeli.', en: 'Starts a background operation. The new price applies at once: an increase is invoiced for the rest of the period, a decrease bills less from the next one. Growing the disk needs the snapshots removed first.' },
+    details: { tr: 'Arka planda işlem başlatır. Yeni fiyat hemen geçerlidir: artış dönemin kalanı için faturalanır, azalış sonraki dönemden düşer. Disk büyütmek için önce anlık görüntüler silinmeli. Sunucu tipi değişmez (TYPE_CHANGE_NOT_SUPPORTED).', en: 'Starts a background operation. The new price applies at once: an increase is invoiced for the rest of the period, a decrease bills less from the next one. Growing the disk needs the snapshots removed first. The server type does not change (TYPE_CHANGE_NOT_SUPPORTED).' },
     params: [serverId],
     body: shapeFields,
     example: { type: 'package', packageId: '7b9e2c41-3f6d-4e8a-a1c5-92d0e6f7b384' },

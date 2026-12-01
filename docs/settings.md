@@ -16,6 +16,35 @@ bilir. Bir gizli alanı boş bırakarak kaydetmek kayıtlı değeri korur.
 ## Genel
 Kullanıcı kaydının açık olup olmadığı. Varsayılan olarak kapalıdır.
 
+## Sunucu türleri
+Ayarlar → Sunucular → Türler (`servers` grubunun ikinci sekmesi). Türün ne olduğu, iki garanti sınıfı ve nerede
+satılabileceği: [catalog.md](catalog.md#sunucu-türleri).
+
+- **Yetki:** listeyi `catalog.view`, `catalog.manage`, `settings.view` ya da `settings.manage` olan görür
+  (`GET /api/admin/server-types`). Tür eklemek, değiştirmek ve kaldırmak için `catalog.manage` ya da
+  `settings.manage` gerekir; varsayılanları kaydetmek için `settings.manage`.
+- **Liste:** tür (ad, anahtar, "Yerleşik" ve "Varsayılan" işaretleri), garanti (Paylaşımlı / Ayrılmış), kaç paket ve
+  silinmemiş kaç sunucu kullandığı, durum ve sıra. Listenin üstünde, ayrılmış türün nerede satılabildiğini anlatan bir
+  not vardır.
+- **Tür formu:** anahtar (yalnızca oluştururken; 2–24 karakter, küçük harf, rakam ve tire, harfle başlar), iki dilde ad
+  (en çok 40 karakter) ve açıklama (en çok 300), simge (on seçenek), sıra (0–10000), "Satışta" ve garanti. Garanti
+  alanı, türü bir paket, özel kural ya da sunucu kullanırken kilitlidir (silinmiş sunucular dahil); yerleşik türde
+  hiç değişmez. Müşteri açıklamayı sipariş sayfasında tür seçeneğinin altında görür.
+- **Kaldırma:** onay ister, geri alınamaz. Yerleşik türde, varsayılan türde ve bir paket, kural ya da sunucu (silinmiş
+  olan dahil) kullanıyorsa düğme kapalıdır; API aynı durumlarda `TYPE_BUILTIN`, `TYPE_IS_DEFAULT` ve `409 IN_USE`
+  döner. Kullanımdaki türü kaldırmak yerine "Satışta"yı kapatın: paketleri siparişe kapanır, var olan sunucular
+  türünü korur.
+- **Varsayılanlar** (`PUT /api/admin/settings/server-types`, ayar anahtarı `serverTypes`, varsayılan
+  `{ defaultKey: 'vps', showOnOrder: true }`):
+  - **Varsayılan tür:** türü verilmeden oluşturulan paketler ve özel kurallar ile içe aktarılan sunucular için. Etkin
+    ve paylaşımlı bir tür olmalıdır (aksi halde `defaultKey`: `NOT_AVAILABLE` ya da `INVALID_VALUE`); varsayılan tür
+    pasif yapılamaz, ayrılmış yapılamaz, silinemez.
+  - **Türleri sipariş sayfasında göster:** açıksa ve satışta birden fazla tür varsa müşteri her tür için bir seçenek
+    görür; kapalıysa sipariş sayfası bütün paketleri birlikte listeler.
+- **Denetim kaydı:** `catalog.type_created`, `catalog.type_updated`, `catalog.type_deleted`, `settings.server_types`.
+- **Paket ve özel kural formları** (Katalog) bir tür seçimi taşır; boş bırakılırsa varsayılan tür kullanılır. Ayrılmış
+  tür seçilince sözü tutulamayan konumlar işaretlenemez, yerine neden yazılır.
+
 ## Marka
 - **Panel adı:** en fazla 40 karakter. Menüde, giriş sayfasında, sekme başlığında, e-postalarda ve SMS'lerde görünür.
 - **Vurgu rengi:** `#rrggbb`. Düğmelerdeki yazı rengi okunabilirliğe göre otomatik seçilir. Açık veya

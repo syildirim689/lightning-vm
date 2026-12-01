@@ -12,8 +12,8 @@ after(() => closeConnections());
 
 test('the lists and their parameters are the ones the panel uses', () => {
   assert.deepEqual(Object.keys(VIEW_LISTS).sort(), ['admin-audit', 'admin-invoices', 'admin-payments', 'admin-servers', 'admin-support', 'admin-users', 'servers']);
-  assert.deepEqual(VIEW_LISTS.servers, ['q', 'state', 'tag', 'project', 'sort']);
-  assert.deepEqual(VIEW_LISTS['admin-servers'], ['q', 'state', 'tag', 'owner', 'sort', 'starred']);
+  assert.deepEqual(VIEW_LISTS.servers, ['q', 'state', 'tag', 'project', 'type', 'sort']);
+  assert.deepEqual(VIEW_LISTS['admin-servers'], ['q', 'state', 'tag', 'owner', 'type', 'sort', 'starred']);
   assert.deepEqual(VIEW_LISTS['admin-support'], ['status', 'priority', 'department', 'assignee', 'q']);
   for (const keys of Object.values(VIEW_LISTS)) assert.ok(keys.length <= VIEW_PARAMS_MAX);
 });

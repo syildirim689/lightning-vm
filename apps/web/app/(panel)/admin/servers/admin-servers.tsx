@@ -13,7 +13,7 @@ import { apiFetch, useErrorText } from '../../../../lib/api';
 import { downloadCsv } from '../../../../lib/csv';
 import { fold } from '../../../../lib/note-line';
 import { useApiAction, useApiQuery } from '../../../../lib/query';
-import { FavoriteStar, moving, StateBadge, type Server } from '../../servers-ui';
+import { FavoriteStar, moving, ServerType, StateBadge, type Server } from '../../servers-ui';
 import { ServerFilters, ServerTotals, stateGroup, useServerFilters } from '../../server-filters';
 import { ImportVms } from './import-vms';
 import { UpdatesOverview, useUpdatesOverview } from './updates-overview';
@@ -26,6 +26,7 @@ type Finding = { id: number; kind: string; serverId: string | null; serverName: 
 
 export default function AdminServers() {
   const t = useTranslations('Servers');
+  const tt = useTranslations('ServerTypes.filter');
   const format = useFormatter();
   const { error, code: codeText } = useErrorText();
   // Tab and search live in the URL, so a view can be bookmarked and the back button works.
@@ -129,7 +130,7 @@ export default function AdminServers() {
               <p className="text-xs text-muted" aria-live="polite">{scope === 'shown' ? t('admin.bulkHelp') : chosen.length ? (pool.length > targets.length ? t('admin.bulkLimit', { n: pool.length, max: targets.length }) : t('list.select.rangeHint')) : t('admin.bulkPick')}</p>
             </div>}
             <DataTable label={t('admin.servers')} rows={shown} rowKey={(s) => s.id} empty={filters.servers.length ? t('admin.emptyFiltered') : t('admin.empty')} minWidth={900}
-              columns={[{ id: 'name', label: t('col.name') }, { id: 'owner', label: t('admin.owner') }, { id: 'state', label: t('col.state') }, { id: 'ip', label: 'IP' }, { id: 'size', label: t('col.size') }, { id: 'loc', label: t('col.location') }, { id: 'tags', label: t('admin.tags') }]}
+              columns={[{ id: 'name', label: t('col.name') }, { id: 'owner', label: t('admin.owner') }, { id: 'state', label: t('col.state') }, { id: 'ip', label: 'IP' }, { id: 'size', label: t('col.size') }, { id: 'type', label: tt('label') }, { id: 'loc', label: t('col.location') }, { id: 'tags', label: t('admin.tags') }]}
               cells={(s) => [<span key="n" className="flex items-center gap-1">{mayBulk && <button type="button" role="checkbox" aria-checked={picked.has(s.id)} aria-label={t('list.select.toggle', { name: s.name })} onClick={(e) => flip(s.id, e.shiftKey)}
                   onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); /* a range click must not select the text between */ }}
                   className="-ml-1 grid size-9 shrink-0 place-items-center rounded-lg outline-offset-2 hover:bg-default focus-visible:outline-2 focus-visible:outline-accent">
@@ -137,7 +138,7 @@ export default function AdminServers() {
                 s.ownerEmail && can(me?.permissions, 'users.view') ? <NextLink key="o" href={`/admin/users?q=${encodeURIComponent(s.ownerEmail)}`} className="text-accent hover:underline">{s.ownerEmail}</NextLink> : s.ownerEmail ?? '–', <span key="b" className="flex flex-wrap gap-1 [&>*]:whitespace-nowrap"><StateBadge server={s}/>{s.deleteAt && <StatusChip tone="danger">{t('trash.badge', { when: format.relativeTime(new Date(s.deleteAt), new Date()) })}</StatusChip>}</span>,
                 s.address ? <span key="ip" className="flex items-center gap-1"><Mono>{s.address}</Mono><Copy text={s.address} label={`${s.name} IP`}/></span> : '–', <span key="z" className="flex flex-col"><span>{t('size', { vcpu: s.vcpu, memory: memoryGb(format, s.memoryMb), disk: s.diskGb })}</span>
                   <span className={`text-xs ${s.trafficGb && (s.trafficBytes ?? 0) >= s.trafficGb * 1024 ** 3 ? 'text-danger' : 'text-muted'}`}>{bytes(s.trafficBytes ?? 0)}{s.trafficGb ? ` / ${s.trafficGb} GB` : ''}</span>
-                  {Number(s.priceMonthly) > 0 && <span className="text-xs font-medium tabular-nums">{t('list.perMonth', { price: format.number(Number(s.priceMonthly), { style: 'currency', currency: s.currency }) })}</span>}</span>, s.poolName,
+                  {Number(s.priceMonthly) > 0 && <span className="text-xs font-medium tabular-nums">{t('list.perMonth', { price: format.number(Number(s.priceMonthly), { style: 'currency', currency: s.currency }) })}</span>}</span>, <ServerType key="ty" server={s}/>, s.poolName,
                 s.tags?.length ? <span key="t" className="flex flex-wrap gap-1">{s.tags.map((x) => <span key={x} className="rounded-full bg-default px-2 py-0.5 text-xs">{x}</span>)}</span> : '–']}/>
             <ServerTotals servers={shown}/>
           </Tabs.Panel>
@@ -193,6 +194,6 @@ export default function AdminServers() {
 
 // The filtered rows as a spreadsheet (UTF-8 with BOM so Excel keeps Turkish letters; cells quoted, formulas defused).
 function exportCsv(rows: Server[]) {
-  downloadCsv('servers', ['name', 'owner', 'state', 'power', 'group', 'ip', 'vcpu', 'memory_mb', 'disk_gb', 'location', 'image', 'price_monthly', 'currency', 'traffic_month_bytes', 'traffic_allowance_gb', 'tags', 'created_at'],
-    rows.map((s) => [s.name, s.ownerEmail, s.state, s.powerState, stateGroup(s), s.address, s.vcpu, s.memoryMb, s.diskGb, s.location || s.poolName, s.imageName, s.priceMonthly, s.currency, s.trafficBytes ?? 0, s.trafficGb ?? '', (s.tags ?? []).join(' '), s.createdAt]));
+  downloadCsv('servers', ['name', 'owner', 'state', 'power', 'group', 'ip', 'vcpu', 'memory_mb', 'disk_gb', 'location', 'type', 'guarantee', 'image', 'price_monthly', 'currency', 'traffic_month_bytes', 'traffic_allowance_gb', 'tags', 'created_at'],
+    rows.map((s) => [s.name, s.ownerEmail, s.state, s.powerState, stateGroup(s), s.address, s.vcpu, s.memoryMb, s.diskGb, s.location || s.poolName, s.typeKey ?? '', s.guarantee ?? (s.guaranteePending ? 'pending' : ''), s.imageName, s.priceMonthly, s.currency, s.trafficBytes ?? 0, s.trafficGb ?? '', (s.tags ?? []).join(' '), s.createdAt]));
 }

@@ -18,11 +18,17 @@ type ResizeRequest struct {
 	VCPU     int32  `json:"vcpu"`
 	MemoryMB int64  `json:"memoryMb"`
 	DiskGB   int64  `json:"diskGb"`
+	// A dedicated server: its reservation is set again for the new size (see reservation).
+	Reserve           bool  `json:"reserve"`
+	CPUReservationMhz int64 `json:"cpuReservationMhz"`
 }
 
 func resizeVM(ctx context.Context, c *vim25.Client, r ResizeRequest) (any, error) {
 	if r.VCPU < 1 || r.MemoryMB < 256 || r.DiskGB < 1 {
 		return nil, &Failure{Code: "INVALID_REQUEST", Message: "vcpu, memoryMb and diskGb are required"}
+	}
+	if r.Reserve && r.CPUReservationMhz < 1 {
+		return nil, &Failure{Code: "INVALID_REQUEST", Message: "cpuReservationMhz is required to reserve"}
 	}
 	ref := types.ManagedObjectReference{Type: "VirtualMachine", Value: r.VM}
 	vm := object.NewVirtualMachine(c, ref)
@@ -34,6 +40,9 @@ func resizeVM(ctx context.Context, c *vim25.Client, r ResizeRequest) (any, error
 		return nil, &Failure{Code: "NOT_MANAGED", Message: "refusing to change a VM this platform did not create"}
 	}
 	spec := types.VirtualMachineConfigSpec{NumCPUs: r.VCPU, MemoryMB: r.MemoryMB}
+	if r.Reserve {
+		reservation(&spec, r.MemoryMB, r.CPUReservationMhz)
+	}
 	devices, err := vmDevices(v)
 	if err != nil {
 		return nil, err

@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { I } from '../../../components/icon';
-import { ButtonLink, CheckboxList, Empty, Notice, NumberInput, PageHeader, Section, SelectInput, TextInput, Loading } from '../../../components/ui';
+import { ButtonLink, CheckboxList, Empty, Notice, NumberInput, PageHeader, Section, SelectInput, StatusChip, TextInput, Loading } from '../../../components/ui';
 import { apiFetch, useErrorText, type ApiError } from '../../../lib/api';
 import { hostnameSchema, orderBody, useOrder } from '../../../lib/order-store';
 import { LocationPicker, type OrderLocation } from './locations';
@@ -16,6 +16,7 @@ import { needs, pick, snap, type Traffic, type Workload } from '../../../lib/siz
 import { useApiQuery } from '../../../lib/query';
 import type { Summary } from '../../../lib/billing';
 import { SshKeys, useIntentKey, useSshKeys } from '../servers-ui';
+import { Claim, typeIconName, useTypeText, type Guarantee, type TypeNames } from '../server-types-ui';
 import { Copy } from '../server-extras';
 import { strongPassword } from '../../../lib/password';
 import { copyText, useCopy } from '../../../lib/clipboard';
@@ -26,10 +27,12 @@ import { useEmailVerification } from '../account/email-verification';
 import { hostName } from '../../../lib/proposals';
 import { lastChoices, type LastServer, type Remembered } from '../../../lib/last-order';
 
-type Custom = { cpuMin: number; cpuMax: number; cpuStep: number; memoryMinMb: number; memoryMaxMb: number; memoryStepMb: number; diskMinGb: number; diskMaxGb: number; diskStepGb: number; currency: string };
-type Catalog = { packages: { id: string; name: string; vcpu: number; memoryMb: number; diskGb: number; priceMonthly: string; currency: string; poolIds: string[]; imageIds: string[] }[];
+type Custom = { typeKey?: string; cpuMin: number; cpuMax: number; cpuStep: number; memoryMinMb: number; memoryMaxMb: number; memoryStepMb: number; diskMinGb: number; diskMaxGb: number; diskStepGb: number; currency: string };
+type Catalog = { packages: { id: string; name: string; vcpu: number; memoryMb: number; diskGb: number; priceMonthly: string; currency: string; poolIds: string[]; imageIds: string[]; typeKey?: string }[];
+  // types: the active ones (a package's or rule's typeKey names one); showTypes: Settings → Servers → Types lets the order page show them.
+  types?: (TypeNames & { key: string; guarantee: 'shared' | 'dedicated'; icon: string })[]; showTypes?: boolean;
   locations: OrderLocation[];
-  pools: ({ id: string; name: string; location: string; locationId: string | null; custom: Custom | null; extraIpv4Max: number; extraIpv4Price: string; ipv6: boolean } & Platformed)[]; images: { id: string; name: string; family: string; minDiskGb: number; poolIds?: string[] }[];
+  pools: ({ id: string; name: string; location: string; locationId: string | null; custom: Custom | null; extraIpv4Max: number; extraIpv4Price: string; ipv6: boolean; guarantee?: Guarantee } & Platformed)[]; images: { id: string; name: string; family: string; minDiskGb: number; poolIds?: string[] }[];
   applications: { id: string; name: string; kind: string; description: string; minMemoryMb: number; minDiskGb: number; priceMonthly: string; available: boolean }[] };
 // quota.scope: 'project' when the chosen project has a quota of its own (it then decides instead of the account's).
 // limits / usage: absent from an older API.
@@ -40,6 +43,13 @@ type Quote = { shape: { vcpu: number; memoryMb: number; diskGb: number }; price:
   coupon: { code: string; monthly: string; periods: number | null } | { error: string } | null };
 type Project = { id: string; name: string };
 type Availability = { packages: Record<string, { capacity: boolean; quota: string[] }> };
+
+// The types worth a tab: the admin shows them and more than one has something on sale (a package or a custom rule).
+function typeTabs(c: Catalog | undefined) {
+  if (!c?.showTypes || !c.types) return [];
+  const on = c.types.filter((x) => c.packages.some((p) => p.typeKey === x.key) || c.pools.some((p) => p.custom?.typeKey === x.key));
+  return on.length > 1 ? on : [];
+}
 
 // Builds, prices and places an order. Every value is validated again by the API.
 export default function Order() {
@@ -67,6 +77,14 @@ export default function Order() {
   // Not kept in the draft (sessionStorage): a password stays only on this page.
   const [rootPassword, setRootPassword] = useState('');
   const catalog = useApiQuery<Catalog>(['catalog'], '/catalog').data;
+  const tt = useTranslations('ServerTypes.order');
+  const tg = useTranslations('ServerTypes.guarantee');
+  const typeText = useTypeText();
+  // The type tab in view: the one chosen, else the selected package's, else the first that sells something here.
+  const [typeState, setTypeState] = useState('');
+  const tabs = typeTabs(catalog);
+  const activeType = !tabs.length ? null : tabs.find((x) => x.key === typeState)?.key ?? tabs.find((x) => x.key === catalog?.packages.find((p) => p.id === d.packageId)?.typeKey)?.key
+    ?? tabs.find((x) => catalog?.packages.some((p) => p.typeKey === x.key && p.poolIds.includes(d.poolId)))?.key ?? tabs[0].key;
   const projects = useApiQuery<{ projects: Project[] }>(['projects'], '/projects').data?.projects ?? [];
   const mineQ = useApiQuery<{ servers: LastServer[] }>(['servers'], '/servers');
   const mine = mineQ.data?.servers ?? [];
@@ -108,13 +126,18 @@ export default function Order() {
     // Only the images of the chosen location; one picked for another location is dropped when the location changes.
     const here = catalog.images.filter((i) => !i.poolIds || !d.poolId || i.poolIds.includes(d.poolId));
     if (d.imageId ? !here.some((i) => i.id === d.imageId) : here.length === 1) patch.imageId = here.length === 1 ? here[0].id : '';
-    const packagesHere = catalog.packages.filter((p) => p.poolIds.includes(d.poolId));
+    const packagesHere = catalog.packages.filter((p) => p.poolIds.includes(d.poolId) && (!activeType || p.typeKey === activeType));
     if (d.type === 'package' && !d.packageId && packagesHere.length === 1) patch.packageId = packagesHere[0].id;
     const img = catalog.images.find((i) => i.id === (patch.imageId ?? d.imageId));
     // A free host name from the image's first word ("ubuntu-1", "debian-2"), lib/proposals.ts.
     if (!d.name && img && mineQ.data) patch.name = hostName(img.name.split(/\s/)[0] ?? '', mineQ.data.servers.map((m) => m.name));
     if (Object.keys(patch).length) d.set(patch);
-  }, [catalog, d.poolId, d.imageId, d.type, mineQ.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [catalog, d.poolId, d.imageId, d.type, mineQ.data, activeType]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A package chosen some other way (a shared link, the last order) brings its type tab with it.
+  useEffect(() => {
+    const k = catalog?.packages.find((p) => p.id === d.packageId)?.typeKey;
+    if (k && k !== typeState) setTypeState(k);
+  }, [catalog, d.packageId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A shared link (/order?loc=…&pkg=…): read once, when the catalog and what this account may pay by are known.
   // Only what the catalog offers is taken (lib/order-link.ts); then the address is cleaned, so a reload keeps the
@@ -147,7 +170,9 @@ export default function Order() {
   const pool = catalog?.pools.find((p) => p.id === d.poolId);
   // Another location may sell fewer extra addresses (or none).
   useEffect(() => { if (pool && (d.extraIpv4 ?? 0) > pool.extraIpv4Max) d.set({ extraIpv4: pool.extraIpv4Max }); }, [pool?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const ready = !!d.poolId && (d.type === 'custom' ? !!pool?.custom : !!d.packageId);
+  // The custom rule of this location, when it is of the type in view.
+  const customHere = pool?.custom && (!activeType || pool.custom.typeKey === activeType) ? pool.custom : null;
+  const ready = !!d.poolId && (d.type === 'custom' ? !!customHere : !!d.packageId);
   const quote = useQuery<Quote, ApiError>({
     queryKey: ['quote', body], enabled: ready,
     queryFn: () => apiFetch<Quote>('/catalog/quote', { method: 'POST', body }),
@@ -155,7 +180,7 @@ export default function Order() {
 
   if (!catalog) return <Loading of={['catalog']}/>;
   if (!catalog.pools.length) return <><PageHeader title={t('title')}/><Empty icon={<I name="map-pin" size={28}/>} title={t('nothingOffered')}/></>;
-  const packages = catalog.packages.filter((p) => p.poolIds.includes(d.poolId));
+  const packages = catalog.packages.filter((p) => p.poolIds.includes(d.poolId) && (!activeType || p.typeKey === activeType));
   const image = catalog.images.find((i) => i.id === d.imageId);
   // Why a package cannot be ordered right now, if it cannot (the API checks again on create).
   const blocked = (p: Catalog['packages'][number]) => image && p.diskGb < image.minDiskGb ? t('why.imageDisk', { min: image.minDiskGb })
@@ -202,7 +227,18 @@ export default function Order() {
   ];
   const pkg = catalog.packages.find((p) => p.id === d.packageId);
   const application = catalog.applications.find((a) => a.id === d.applicationId);
-  const custom = pool?.custom;
+  const custom = customHere;
+  // What this order is of (its package's or custom rule's type); a dedicated one says what the location really does.
+  const orderType = catalog.types?.find((x) => x.key === (d.type === 'custom' ? custom?.typeKey : pkg?.typeKey));
+  const orderDedicated = orderType?.guarantee === 'dedicated';
+  const typeInView = tabs.find((x) => x.key === activeType);
+  const switchType = (k: string) => {
+    setTypeState(k);
+    const patch: Partial<typeof d> = {};
+    if (pkg && pkg.typeKey !== k) patch.packageId = '';
+    if (d.type === 'custom' && pool?.custom?.typeKey !== k) patch.type = 'package';
+    if (Object.keys(patch).length) d.set(patch);
+  };
   const money = (v: string | number, currency: string) => format.number(Number(v), { style: 'currency', currency });
   const gb = (mb: number) => format.number(mb / 1024, { maximumFractionDigits: 1 });
   const quoteField = (name: string) => field(quote.error?.fields?.[name]) ?? field(failure?.fields?.[name]);
@@ -224,7 +260,7 @@ export default function Order() {
   }
 
   return <>
-    <PageHeader title={t('title')} description={t('customNote')}/>
+    <PageHeader title={t('title')} description={orderDedicated || typeInView?.guarantee === 'dedicated' ? undefined : t('customNote')}/>
     <ol className="mb-6 flex flex-wrap items-center gap-2" aria-label={t('steps.label')}>
       {steps.map((st, i) => <li key={st.label} className="flex items-center gap-2">
         <button type="button" onClick={() => st.at ? jump(st.at) : document.getElementById('order-summary')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
@@ -259,6 +295,25 @@ export default function Order() {
         </Section>
 
         <Section title={t('kind')}>
+          {typeInView && <div className="mb-4 flex flex-col gap-3">
+            {/* One choice of several: a radio group (arrow keys move and choose), not tabs: there is no panel per type. */}
+            <div role="radiogroup" aria-label={tt('label')} className="flex flex-wrap gap-2"
+              onKeyDown={(e) => { const by = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+                if (!by) return; e.preventDefault();
+                const group = e.currentTarget; // gone from the event by the next frame
+                const next = tabs[(tabs.findIndex((x) => x.key === typeInView.key) + by + tabs.length) % tabs.length]!; switchType(next.key);
+                requestAnimationFrame(() => (group.querySelector('[aria-checked="true"]') as HTMLElement | null)?.focus()); }}>
+              {tabs.map((x) => <button key={x.key} type="button" role="radio" aria-checked={x.key === typeInView.key} tabIndex={x.key === typeInView.key ? 0 : -1} onClick={() => switchType(x.key)}
+                className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-accent ${x.key === typeInView.key ? 'border-accent bg-accent-soft text-accent-soft-foreground' : 'border-border hover:border-accent'}`}>
+                <I name={typeIconName(x.icon)} size={15}/>{typeText.name(x)}</button>)}
+            </div>
+            <div className="flex flex-col items-start gap-1.5 text-sm" aria-live="polite">
+              {typeText.description(typeInView) && <p className="text-muted">{typeText.description(typeInView)}</p>}
+              {typeInView.guarantee === 'dedicated' && <StatusChip tone="accent">{tg('dedicated')}</StatusChip>}
+              {typeInView.guarantee === 'dedicated' && <Claim guarantee={pool?.guarantee}/>}
+              {!packages.length && !custom && <p className="flex items-center gap-1.5 text-warning"><I name="triangle-alert" size={14}/>{tt('notHere', { type: typeText.name(typeInView) })}</p>}
+            </div>
+          </div>}
           <RadioGroup aria-label={t('kind')} value={d.type} onChange={(v) => d.set({ type: v as 'package' | 'custom' })} orientation="horizontal" className="mb-4">
             <Radio value="package"><Radio.Content><Radio.Control><Radio.Indicator/></Radio.Control>{t('package')}</Radio.Content></Radio>
             <Radio value="custom" isDisabled={!custom}><Radio.Content><Radio.Control><Radio.Indicator/></Radio.Control>{t('custom')}{!custom && ` (${t('noCustom')})`}</Radio.Content></Radio>
@@ -340,9 +395,10 @@ export default function Order() {
               : quote.error ? <p role="alert" className="text-danger">{error(quote.error)}</p>
               : quote.data && <motion.div key={quote.data.price.monthly} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }} className="quote flex flex-col gap-2">
                   <p>{t('shape', { vcpu: quote.data.shape.vcpu, memory: gb(quote.data.shape.memoryMb), disk: quote.data.shape.diskGb })}</p>
+                  {orderDedicated && <Claim guarantee={pool?.guarantee}/>}
                   <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
                     {([[t('location'), pool ? [pool.name, pool.location].filter(Boolean).join(' · ') : '–'], [t('image'), image?.name ?? '–'],
-                      [t('steps.plan'), d.type === 'custom' ? t('custom') : pkg?.name ?? '–'], [t('name'), d.name || '–'],
+                      [t('steps.plan'), d.type === 'custom' ? t('custom') : pkg?.name ?? '–'], ...(orderType && (tabs.length > 0 || orderDedicated) ? [[tt('type'), typeText.name(orderType)]] : []), [t('name'), d.name || '–'],
                       ...((d.extraIpv4 ?? 0) > 0 ? [[t('extraIpv4'), String(d.extraIpv4)]] : []), ...(application ? [[t('application'), application.name]] : []),
                       ...(firewallIds.length ? [[tf('title'), String(firewallIds.length)]] : [])] as [string, string][]).map(([k, v]) =>
                       <div key={k} className="contents"><dt className="text-muted">{k}</dt><dd className="truncate text-right font-medium" title={v}>{v}</dd></div>)}

@@ -8,9 +8,9 @@ import { apiError } from './errors';
 import { actedOn, actingFor, audit, SessionGuard, type AuthedRequest } from './auth';
 import { Can, PermissionGuard } from './rbac';
 import { can, limitsOf, type Permission } from './permissions';
-import { capacityOf, limitsFor, quotaExceeded, resolveOrder, usageOf } from './catalog';
+import { capacityOf, limitsFor, quotaExceeded, ratiosOf, recheckOrder, resolveOrder, usageOf } from './catalog';
 import { orderNeedsVerifiedAddress } from './address-check';
-import { capabilitiesOf, exceededQuota } from './capacity';
+import { capabilitiesOf, costOf, exceededQuota, fits, reservingKinds } from './capacity';
 import { checkBudget } from './budget';
 import { openConsole } from './console';
 import { callAdapter, storedTarget } from './vmware';
@@ -270,8 +270,12 @@ async function resizeTarget(req: AuthedRequest, server: Record<string, any>, bod
   if (server.vdc_id) throw apiError(409, 'VDC_SERVER', 'Change the virtual data center instead');
   const order = await resolveOrder(server.pool_id, { type: body?.type, packageId: body?.packageId, vcpu: body?.vcpu, memoryMb: body?.memoryMb, diskGb: body?.diskGb,
     extraIpv4: server.extra_ipv4, imageId: server.image_id, ...(server.application_id && { applicationId: server.application_id }) },
-    can(req.user.permissions, 'servers.manage_all') || forBilling(req) ? undefined : limitsOf(req.user.roles.join(',')).allowedLocations);
+    can(req.user.permissions, 'servers.manage_all') || forBilling(req) ? undefined : limitsOf(req.user.roles.join(',')).allowedLocations, server.type_key);
   const { shape } = order;
+  // The same type only, and what the server was sold as (a dedicated type's package is never taken by a server that is not).
+  if (order.typeKey !== server.type_key || order.dedicated !== server.dedicated) {
+    throw apiError(400, 'VALIDATION_FAILED', 'Another server type', order.packageId ? { packageId: 'TYPE_CHANGE_NOT_SUPPORTED' } : { type: 'TYPE_CHANGE_NOT_SUPPORTED' });
+  }
   if (shape.diskGb < server.disk_gb) throw apiError(400, 'VALIDATION_FAILED', 'A disk can only grow', { diskGb: 'DISK_SHRINK_NOT_SUPPORTED' });
   if (shape.vcpu === server.vcpu && shape.memoryMb === server.memory_mb && shape.diskGb === server.disk_gb) throw apiError(400, 'VALIDATION_FAILED', 'Nothing changes', { type: 'NO_CHANGE' });
   const { rows: [img] } = await pool.query('SELECT family FROM os_images WHERE id = $1', [server.image_id]);
@@ -281,7 +285,7 @@ async function resizeTarget(req: AuthedRequest, server: Record<string, any>, bod
   const over = forBilling(req) ? [] : exceededQuota({ ...(await limitsFor(server.owner_id, server.project_id ?? undefined)), max_servers: null }, await usageOf(server.owner_id, server.project_id ?? undefined, pool, server.id), more);
   if (over.length) throw quotaExceeded(await limitsFor(server.owner_id, server.project_id ?? undefined), over);
   const cap = await capacityOf(order.rp, pool, server.id);
-  if (more.vcpu > cap.available.vcpu || more.memoryMb > cap.available.memoryMb || more.diskGb > cap.available.storageGb) throw apiError(409, 'CAPACITY_EXHAUSTED', 'Not enough capacity in this location');
+  if (!fits(cap.available, costOf(more, server.dedicated, ratiosOf(order.rp)))) throw apiError(409, 'CAPACITY_EXHAUSTED', 'Not enough capacity in this location');
   const reseller = await resellerOf(server.owner_id);
   if (reseller) {
     order.price = { ...order.price, monthly: discounted(order.price.monthly, reseller.discountPct) };
@@ -298,10 +302,11 @@ type Growth = { vcpu: number; memoryMb: number; diskGb: number };
 // counted on `db`: a transaction that already holds the owner's account and the server's row and then writes what it
 // counted (an open resize, a disk). The location's row is locked first, as an order locks it, then the reseller's
 // (checkResellerRoom): both are counted across accounts, so the owner's lock alone does not keep two requests apart.
-export async function admitRoom(db: PoolClient, server: { owner_id: string; pool_id: string }, more: Growth, what = 'capacity') {
+// dedicated: what it gains is weighted as its size is (costOf); a disk is not.
+export async function admitRoom(db: PoolClient, server: { owner_id: string; pool_id: string; dedicated?: boolean }, more: Growth, what = 'capacity') {
   const { rows: [rp] } = await db.query('SELECT * FROM resource_pools WHERE id = $1 FOR UPDATE', [server.pool_id]);
   const cap = await capacityOf(rp, db);
-  if (more.vcpu > cap.available.vcpu || more.memoryMb > cap.available.memoryMb || more.diskGb > cap.available.storageGb) throw apiError(409, 'CAPACITY_EXHAUSTED', `Not enough ${what} in this location`);
+  if (!fits(cap.available, costOf(more, !!server.dedicated, ratiosOf(rp)))) throw apiError(409, 'CAPACITY_EXHAUSTED', `Not enough ${what} in this location`);
   const reseller = await resellerOf(server.owner_id, db);
   if (reseller) await checkResellerRoom(reseller, { servers: 0, ...more }, db, true);
 }
@@ -310,7 +315,7 @@ export async function admitRoom(db: PoolClient, server: { owner_id: string; pool
 // holds the owner's lock and then writes the operation whose growth is counted from then on (catalog.ts, openResize).
 // An order and an extra disk count under the same locks, so none of them is measured against room another request
 // has just been given.
-async function admitGrowth(db: PoolClient, server: { owner_id: string; project_id?: string | null; pool_id: string }, more: Growth, quota = true) {
+async function admitGrowth(db: PoolClient, server: { owner_id: string; project_id?: string | null; pool_id: string; dedicated: boolean }, more: Growth, quota = true) {
   if (quota) {
     const limits = await limitsFor(server.owner_id, server.project_id ?? undefined, db);
     const over = exceededQuota({ ...limits, max_servers: null }, await usageOf(server.owner_id, server.project_id ?? undefined, db), more);
@@ -323,6 +328,7 @@ const serverColumns = `s.id, s.name, s.state, s.power_state AS "powerState", s.g
   s.price_monthly::text AS "priceMonthly", s.currency, s.traffic_gb AS "trafficGb", s.billing_mode AS "billingMode", s.price_hourly::text AS "priceHourly", s.traffic_throttled AS "trafficThrottled",
   (SELECT COALESCE(sum(t.rx_bytes + t.tx_bytes), 0)::float8 FROM server_traffic t WHERE t.server_id = s.id AND t.day >= date_trunc('month', current_date)) AS "trafficBytes", s.error_code AS "errorCode", s.created_at AS "createdAt", s.project_id AS "projectId",
   s.tags, s.notes, s.locked, s.billing_hold AS "billingHold", s.delete_at AS "deleteAt", s.pool_id AS "poolId", s.image_id AS "imageId", s.package_id AS "packageId", s.vdc_id AS "vdcId",
+  s.type_key AS "typeKey", st.name_tr AS "typeNameTr", st.name_en AS "typeNameEn", st.icon AS "typeIcon", s.dedicated, s.reserved_at IS NOT NULL AS reserved,
   p.name AS "poolName", p.location, l.city AS "locationCity", l.country_code AS "locationCountry", l.datacenter AS "locationDatacenter", i.name AS "imageName", host(a.address) AS address,
   CASE WHEN s.firewall_applied_version >= s.firewall_version THEN 'applied' WHEN s.firewall_error IS NOT NULL THEN 'failed' ELSE 'pending' END AS "firewallStatus",
   s.firewall_error AS "firewallError", s.root_password_enc IS NOT NULL AS "hasRootPassword",
@@ -331,9 +337,12 @@ const serverColumns = `s.id, s.name, s.state, s.power_state AS "powerState", s.g
     WHERE server_id = s.id ORDER BY created_at DESC LIMIT 1) o) AS "lastOperation",
   (SELECT json_build_object('kind', c.kind, 'operations', c.operations) FROM vmware_connections c WHERE c.id = p.connection_id) AS platform`;
 // What the server's platform can do (capacity.ts), instead of the connection's own details.
-// platform: the connection's kind (vcenter, proxmox, ...).
-const withCapabilities = <T extends Record<string, any>>({ platform, ...row }: T) => ({ ...row, platform: (platform?.kind ?? null) as string | null, capabilities: capabilitiesOf(platform?.kind ?? '', platform?.operations) }); // eslint-disable-line @typescript-eslint/no-explicit-any
-const serverJoins = "FROM servers s JOIN resource_pools p ON p.id = s.pool_id LEFT JOIN locations l ON l.id = p.location_id JOIN os_images i ON i.id = s.image_id LEFT JOIN ip_allocations a ON a.server_id = s.id AND a.kind = 'primary'";
+// platform: the connection's kind (vcenter, proxmox, ...). guarantee: what a dedicated server has (null: not dedicated). On a platform that
+// reserves, only once the worker has seen the reservation (servers.reserved_at); until then guaranteePending and no claim.
+const withCapabilities = <T extends Record<string, any>>({ platform, dedicated, reserved, ...row }: T) => ({ ...row, platform: (platform?.kind ?? null) as string | null,
+  guarantee: !dedicated ? null : !reservingKinds.includes(platform?.kind) ? 'unshared' : reserved ? 'reserved' : null,
+  guaranteePending: !!dedicated && reservingKinds.includes(platform?.kind) && !reserved, capabilities: capabilitiesOf(platform?.kind ?? '', platform?.operations) }); // eslint-disable-line @typescript-eslint/no-explicit-any
+const serverJoins = "FROM servers s JOIN server_types st ON st.key = s.type_key JOIN resource_pools p ON p.id = s.pool_id LEFT JOIN locations l ON l.id = p.location_id JOIN os_images i ON i.id = s.image_id LEFT JOIN ip_allocations a ON a.server_id = s.id AND a.kind = 'primary'";
 
 type VmDetails = { nics: Record<string, unknown>[]; disks: Record<string, unknown>[]; cdroms: { iso: string }[]; placement: unknown; annotation: string } & Record<string, unknown>;
 
@@ -572,6 +581,10 @@ export class ServersController {
       throw apiError(404, 'NOT_FOUND', 'Unknown project');
     }
     // Inside a virtual data center the shape is free within its allocation, with no price of its own.
+    // Never dedicated: a package of such a type is refused rather than ignored.
+    if (body.vdcId && body.packageId && (await pool.query("SELECT 1 FROM packages p JOIN server_types t ON t.key = p.type_key WHERE p.id = $1 AND t.guarantee = 'dedicated'", [body.packageId]).catch(() => ({ rowCount: 0 }))).rowCount) {
+      throw apiError(400, 'VALIDATION_FAILED', 'No dedicated servers in a virtual data center', { packageId: 'NOT_AVAILABLE' });
+    }
     const vdc = body.vdcId ? await resolveVdcOrder(req.user.id, body) : null;
     const order = vdc ? vdc.order : await resolveOrder(String(body.poolId ?? ''), body, external ? undefined : limitsOf(req.user.roles.join(',')).allowedLocations);
     const { rows: keys } = await pool.query('SELECT public_key FROM ssh_keys WHERE owner_id = $1 AND id = ANY($2::uuid[])', [req.user.id, sshKeyIds]).catch(() => ({ rows: [] }));
@@ -639,17 +652,18 @@ export class ServersController {
     try {
       await client.query('BEGIN');
       await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [req.user.id]);
-      await client.query('SELECT 1 FROM resource_pools WHERE id = $1 FOR UPDATE', [order.rp.id]);
+      const { rows: [rp] } = await client.query('SELECT * FROM resource_pools WHERE id = $1 FOR UPDATE', [order.rp.id]);
       const again = await client.query('SELECT 1 FROM operations WHERE idempotency_key = $1', [key]);
       if (again.rowCount) { await client.query('ROLLBACK'); return (await replay(key, requestHash))!; }
       if (vdc) await checkVdcRoom(client, vdc.vdcId, order.shape); // reserved in the pool already; the VDC's own limits apply
       else {
+        await recheckOrder(client, order, rp);
         // The project's own quota when it has one (PROJECT_QUOTA_EXCEEDED), else the account's (QUOTA_EXCEEDED).
         const quota = await limitsFor(req.user.id, projectId ?? undefined, client);
         const over = external ? [] : exceededQuota(quota, await usageOf(req.user.id, projectId ?? undefined, client), order.shape);
         if (over.length) throw quotaExceeded(quota, over);
-        const cap = await capacityOf(order.rp, client);
-        if (order.shape.vcpu > cap.available.vcpu || order.shape.memoryMb > cap.available.memoryMb || order.shape.diskGb > cap.available.storageGb) {
+        const cap = await capacityOf(rp, client);
+        if (!fits(cap.available, costOf(order.shape, !!order.dedicated, ratiosOf(rp)))) {
           throw apiError(409, 'CAPACITY_EXHAUSTED', 'Not enough capacity in this location');
         }
       }
@@ -668,10 +682,10 @@ export class ServersController {
         roomy AS (SELECT id, name FROM free GROUP BY id, name HAVING count(*) >= $2 ORDER BY name LIMIT 1)
         SELECT f.id AS ip_pool_id, host(f.a) AS address FROM free f JOIN roomy r ON r.id = f.id ORDER BY f.g LIMIT $2`, [order.rp.id, wanted]);
       if (ips.length < wanted) throw apiError(409, 'IP_EXHAUSTED', 'No free IP address in this location');
-      const { rows: [s] } = await client.query(`INSERT INTO servers (owner_id, project_id, pool_id, image_id, package_id, name, vcpu, memory_mb, disk_gb, price_monthly, currency, state, ssh_public_keys, extra_ipv4, root_password_hash, root_password_enc)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'provisioning', $12, $13, $14, $15) RETURNING id`,
+      const { rows: [s] } = await client.query(`INSERT INTO servers (owner_id, project_id, pool_id, image_id, package_id, name, vcpu, memory_mb, disk_gb, price_monthly, currency, state, ssh_public_keys, extra_ipv4, root_password_hash, root_password_enc, type_key, dedicated)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'provisioning', $12, $13, $14, $15, $16, $17) RETURNING id`,
         [req.user.id, projectId, order.rp.id, order.imageId, order.packageId, name, order.shape.vcpu, order.shape.memoryMb, order.shape.diskGb, order.price.monthly, order.price.currency, keys.map((k) => k.public_key), order.extraIpv4,
-          root ? sha512Crypt(root.password) : null, root ? encryptSecret(root.password, 'server-root-password') : null]);
+          root ? sha512Crypt(root.password) : null, root ? encryptSecret(root.password, 'server-root-password') : null, order.typeKey ?? 'vps', order.dedicated ?? false]);
       for (const [i, ip] of ips.entries()) {
         await client.query('INSERT INTO ip_allocations (ip_pool_id, address, server_id, kind) VALUES ($1, $2, $3, $4)', [ip.ip_pool_id, ip.address, s.id, i === 0 ? 'primary' : 'extra']);
       }
@@ -858,7 +872,7 @@ export class ServersController {
       // locks, in the transaction that accepts the resize. Two servers grown at the same moment were each measured
       // against the same free room (resizeTarget reads without a lock, and what is used rose only when the worker had
       // finished). The billing system's change of package is not held to the quota, as in resizeTarget.
-      }, (db) => admitGrowth(db, server as { owner_id: string; project_id: string | null; pool_id: string }, r.more, !forBilling(req)));
+      }, (db) => admitGrowth(db, server as { owner_id: string; project_id: string | null; pool_id: string; dedicated: boolean }, r.more, !forBilling(req)));
     return { serverId: id, operation, ...(invoiceId && { invoiceId }) };
   }
 
@@ -1132,7 +1146,7 @@ export class ServersAdminController {
     // A failed resize that still has to grow the server stopped counting (quota, location, reseller) when it failed,
     // and the room may have been given to something else since: it is admitted again like a new resize, under the same
     // locks (admitGrowth). A server billed elsewhere is not held to the quota: its resize was the billing system's.
-    const { rows: [grow] } = await pool.query(`SELECT s.id, s.owner_id, s.project_id, s.pool_id, s.external_source IS NULL AS quota, greatest(0, (o.params->>'vcpu')::int - s.vcpu) AS vcpu,
+    const { rows: [grow] } = await pool.query(`SELECT s.id, s.owner_id, s.project_id, s.pool_id, s.dedicated, s.external_source IS NULL AS quota, greatest(0, (o.params->>'vcpu')::int - s.vcpu) AS vcpu,
       greatest(0, (o.params->>'memoryMb')::int - s.memory_mb) AS "memoryMb", greatest(0, (o.params->>'diskGb')::int - s.disk_gb) AS "diskGb" FROM operations o JOIN servers s ON s.id = o.server_id
       WHERE o.id = $1 AND o.kind = 'resize' AND o.status = 'failed' AND s.vdc_id IS NULL AND s.state <> 'deleted'`, [id]);
     let op;
@@ -1153,11 +1167,11 @@ export class ServersAdminController {
     else if (op.kind === 'create' || op.kind === 'reinstall') await pool.query("UPDATE servers SET state = 'provisioning', error_code = NULL WHERE id = $1 AND state = 'error'", [op.server_id]);
     // A failed resize took the old price back and withdrew its unpaid invoice (worker): the retry is for the new shape at
     // the new price again, with a new invoice for what is left of the period. ("on": only starting it failed; nothing was
-    // undone. OUTCOME_UNKNOWN: nothing was undone either.) The operation's prices are from the day it was asked for: what
+    // undone. OUTCOME_UNKNOWN, RESERVATION_NOT_APPLIED: nothing was undone either.) The operation's prices are from the day it was asked for: what
     // the server costs now may hold more (an extra disk added since), so the retry adds the difference the resize makes
     // to the current price instead of writing the old target over it, and only while the server still has the shape and
     // package the operation started from. Changed since (another resize): refused, and staff ask for a new resize.
-    const to = op.kind === 'resize' && op.step !== 'on' && op.was !== 'OUTCOME_UNKNOWN' ? op.params?.to : null;
+    const to = op.kind === 'resize' && op.step !== 'on' && !['OUTCOME_UNKNOWN', 'RESERVATION_NOT_APPLIED'].includes(op.was) ? op.params?.to : null;
     if (to) {
       const f = op.params.from ?? {};
       const { rows: [s] } = f.priceMonthly == null ? { rows: [] } : await pool.query(`UPDATE servers SET price_monthly = greatest(0, price_monthly + $2::numeric - $3::numeric), package_id = $4, traffic_gb = $5,

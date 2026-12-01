@@ -13,9 +13,10 @@ import { apiFetch, type ApiError, useErrorText } from '../../lib/api';
 import { useApiQuery } from '../../lib/query';
 import { createOnce, sameKey } from '../../lib/once';
 import type { Server } from './servers-ui';
+import { useTypeText } from './server-types-ui';
 
-type Custom = { cpuMin: number; cpuMax: number; cpuStep: number; memoryMinMb: number; memoryMaxMb: number; memoryStepMb: number; diskMinGb: number; diskMaxGb: number; diskStepGb: number };
-type Catalog = { packages: { id: string; name: string; vcpu: number; memoryMb: number; diskGb: number; priceMonthly: string; currency: string; poolIds: string[]; imageIds: string[] }[];
+type Custom = { typeKey?: string; cpuMin: number; cpuMax: number; cpuStep: number; memoryMinMb: number; memoryMaxMb: number; memoryStepMb: number; diskMinGb: number; diskMaxGb: number; diskStepGb: number };
+type Catalog = { packages: { id: string; name: string; vcpu: number; memoryMb: number; diskGb: number; priceMonthly: string; currency: string; poolIds: string[]; imageIds: string[]; typeKey?: string }[];
   pools: { id: string; custom: Custom | null }[]; images: { id: string; name: string; family: string; minDiskGb: number; poolIds?: string[] }[] };
 type Quote = { shape: { vcpu: number; memoryMb: number; diskGb: number }; priceMonthly: string; currency: string; chargeNow: string; periodEnd: string | null };
 
@@ -28,12 +29,17 @@ async function send(path: string, body: object) {
 export function ServerResize({ server, busy }: { server: Server; busy: boolean }) {
   const { memory } = useUnits();
   const t = useTranslations('ServerChange');
+  const tt = useTranslations('ServerTypes.resize');
+  const typeText = useTypeText();
   const format = useFormatter();
   const { error } = useErrorText();
   const client = useQueryClient();
   const catalog = useApiQuery<Catalog>(['catalog'], '/catalog').data;
-  const custom = catalog?.pools.find((p) => p.id === server.poolId)?.custom ?? null;
-  const packages = (catalog?.packages ?? []).filter((p) => p.poolIds.includes(server.poolId) && p.id !== server.packageId);
+  // A resize never changes the type (the API refuses it): only plans and rules of the server's own type are offered.
+  const sameType = (k?: string) => !server.typeKey || !k || k === server.typeKey;
+  const rule = catalog?.pools.find((p) => p.id === server.poolId)?.custom ?? null;
+  const custom = rule && sameType(rule.typeKey) ? rule : null;
+  const packages = (catalog?.packages ?? []).filter((p) => p.poolIds.includes(server.poolId) && p.id !== server.packageId && sameType(p.typeKey));
   const [type, setType] = useState<'package' | 'custom'>(packages.length || !custom ? 'package' : 'custom');
   const [packageId, setPackageId] = useState('');
   const [shape, setShape] = useState({ vcpu: server.vcpu, memoryMb: server.memoryMb, diskGb: server.diskGb });
@@ -59,6 +65,7 @@ export function ServerResize({ server, busy }: { server: Server; busy: boolean }
 
   return <Section title={t('resize.title')} description={t('resize.help')}>
     <div className="flex flex-col gap-4">
+      {server.typeKey && <p className="text-xs text-muted">{tt('sameType', { type: typeText.name({ nameTr: server.typeNameTr ?? server.typeKey, nameEn: server.typeNameEn ?? server.typeKey }) })}</p>}
       {packages.length > 0 && custom && <SelectInput className="max-w-xs" label={t('resize.kind')} value={type} onChange={(v) => setType(v as 'package' | 'custom')}
         options={[{ id: 'package', label: t('resize.package') }, { id: 'custom', label: t('resize.custom') }]}/>}
       {type === 'package' ? <SelectInput className="max-w-md" label={t('resize.package')} value={packageId} onChange={setPackageId}

@@ -10,8 +10,8 @@ export const VIEW_NAME_MAX = 60;
 // Every list that has views, with its parameters (the API keeps the same names: apps/api saved-views.ts). The lists'
 // pages take their keys from here, and so does the upload at sign-out, which has no page to ask.
 export const VIEW_LISTS = {
-  servers: { q: '', state: 'all', tag: '', project: '', sort: 'newest' },
-  'admin-servers': { q: '', state: 'all', tag: '', owner: '', sort: 'newest', starred: 'false' },
+  servers: { q: '', state: 'all', tag: '', project: '', type: '', sort: 'newest' },
+  'admin-servers': { q: '', state: 'all', tag: '', owner: '', type: '', sort: 'newest', starred: 'false' },
   'admin-users': { q: '', role: '', status: '' },
   'admin-audit': { q: '', outcome: '', category: '' },
   'admin-invoices': { status: '', q: '' },

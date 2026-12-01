@@ -127,6 +127,7 @@
     "CANCELLED": "İşlem iptal edildi.",
     "CLONE_RESULT_MISSING": "Kopyalama bitti ama VM bulunamadı.",
     "INVENTORY_STALE": "Envanter güncel değil; bağlantıyı yeniden keşfedin.",
+    "RESERVATION_NOT_APPLIED": "Bu sunucu için vaat edilen işlemci ve bellek ayırması hipervizörde yapılamadı; bu yüzden işlem tamamlanmadı. Destek ekibine başvurun.",
     "VM_MISSING": "VM VMware'de bulunamıyor.",
     "VM_STILL_PRESENT": "VMware VM'yi hâlâ listeliyor; kaynaklar serbest bırakılmadı.",
     "WRITE_RESTRICTED": "VMware lisansı API ile değişikliğe izin vermiyor (ücretsiz lisans).",
@@ -595,6 +596,11 @@
     "INVALID_ADDRESS": "Geçerli bir IPv4 adresi veya alt ağ girin.",
     "RANGE_OVERLAPS": "Bu aralık aynı havuzdaki başka bir IP havuzuyla çakışıyor.",
     "NOT_AVAILABLE": "Bu seçim bu konumda sunulmuyor.",
+    "GUARANTEE_NOT_ENFORCED": "Ayrılmış (dedicated) tür yalnızca sözünü tutabilen konumlarda satılabilir: hipervizörde ayrılmış kaynak (vCenter, Hyper-V) ya da fazla satış yapılmayan konum (CPU ve bellek oranı 1, işlemci kaynağı başka konumla paylaşılmıyor). Başka bir konum ya da paylaşımlı bir tür seçin.",
+    "GUARANTEE_IN_USE": "Ayrılmış paketler, kurallar veya sunucular bu garantiye dayanıyor; şu anda değiştirilemez.",
+    "TYPE_CHANGE_NOT_SUPPORTED": "Yeniden boyutlandırma sunucunun türünü değiştirmez. Aynı türden bir paket seçin.",
+    "TYPE_IS_DEFAULT": "Bu varsayılan tür. Önce başka bir varsayılan seçin.",
+    "TYPE_BUILTIN": "Bu yerleşik bir tür; kaldırılamaz.",
     "NO_CUSTOM_OFFERING": "Bu konumda özel kaynaklı sunucu sunulmuyor.",
     "BELOW_IMAGE_MINIMUM": "Disk, seçilen işletim sistemi imajının en az disk boyutundan küçük.",
     "INVALID_HOSTNAME": "Küçük harf, rakam ve tire kullanın (en çok 63 karakter, tireyle başlayıp bitemez).",
@@ -1538,6 +1544,7 @@
       "headroom": "Yönetim ve güvenlik payı",
       "offered": "Satışa açılan",
       "reserved": "Rezerve (oluşturulan sunucular)",
+      "dedicated": "Ayrılmış sunucular (kendi boyutuyla)",
       "used": "Gerçek kullanım (mevcut VM'ler)",
       "available": "Kalan satılabilir"
     },
@@ -1613,6 +1620,7 @@
     },
     "packages": {
       "title": "Paketler",
+      "type": "Tür",
       "new": "Yeni paket",
       "create": "Paket oluştur",
       "needPool": "Önce bir kaynak havuzu oluşturun.",
@@ -3031,8 +3039,8 @@
         "body": "Yedekten sonra nelerin değiştiğine bakın, ardından Sistem sayfasından beklemeyi kaldırın. O zamana kadar panel kendiliğinden hiçbir işlem yapmaz."
       },
       "OPERATIONS_NEED_DECISION": {
-        "title": "{n} işlemin sonucu belirsiz, kararınızı bekliyor",
-        "body": "Platformda ne olduğu öğrenilemedi. Hiçbir şey geri alınmadı ve kendiliğinden yeniden denenmeyecek. İşlemler sekmesinde her birine bakıp yeniden deneyin."
+        "title": "{n} işlem kararınızı bekliyor",
+        "body": "Bu işlemler sizin bakmanız gereken bir durumda bitti: ya platformda ne olduğu öğrenilemedi ya da vaat edilen işlemci ve bellek ayırması yapılamadı. Hiçbir şey geri alınmadı ve kendiliğinden yeniden denenmeyecek. İşlemler sekmesinde her birine bakıp yeniden deneyin."
       },
       "SNAPSHOTS_OLD": {
         "title": "{servers, plural, =1 {{name} sunucusunda {n} eski anlık görüntü var} other {# sunucuda toplam {n} eski anlık görüntü var}}",
@@ -3988,6 +3996,7 @@
       "security": "Giriş güvenliği",
       "domain": "Alan adı ve SSL",
       "servers": "Sunucular",
+      "types": "Sunucu türleri",
       "announcement": "Duyuru",
       "chat": "Mesajlaşma",
       "directory": "Dizin ve SSO",
@@ -5871,6 +5880,9 @@
       "catalog_pool_location": "Havuzun lokasyonu değişti",
       "catalog_quota_set": "Kota değişti",
       "catalog_quota_removed": "Kota kaldırıldı",
+      "catalog_type_created": "Sunucu türü eklendi",
+      "catalog_type_updated": "Sunucu türü değişti",
+      "catalog_type_deleted": "Sunucu türü kaldırıldı",
       "console_revoked": "Konsol oturumları sonlandırıldı",
       "console_session_issued": "Konsol oturumu başlatıldı",
       "console_opened": "Konsol açıldı",
@@ -5911,6 +5923,7 @@
       "settings_registration_open": "Kayıt açıldı veya kapandı",
       "settings_security": "Giriş güvenliği değişti",
       "settings_servers": "Sunucu ayarları değişti",
+      "settings_server_types": "Sunucu türü varsayılanları değişti",
       "settings_sms": "SMS ayarları değişti",
       "settings_sms_test": "Deneme SMS’i gönderildi",
       "setup_admin_created": "İlk yönetici oluşturuldu",
@@ -9968,5 +9981,121 @@
     "copied": "{what} kopyalandı",
     "invoiceNumber": "Fatura numarası",
     "ticketNumber": "Talep numarası"
+  },
+  "ServerTypes": {
+    "tab": {
+      "title": "Sunucu türleri",
+      "intro": "Sattığınız sunucu çeşitlerini (VPS, VDS ya da kendi türleriniz) tanımlayın ve her birinin neyi taahhüt ettiğini belirleyin. Her paket ve her özel kaynak kuralı bir türe bağlıdır; sipariş sayfası müşterilere tür başına bir sekme gösterebilir."
+    },
+    "list": {
+      "title": "Sunucu türleri",
+      "add": "Yeni tür",
+      "empty": "Henüz sunucu türü yok.",
+      "name": "Tür",
+      "guarantee": "Garanti",
+      "packages": "Paketler",
+      "servers": "Sunucular",
+      "active": "Durum",
+      "order": "Sıra",
+      "actions": "İşlemler",
+      "on": "Açık",
+      "off": "Kapalı",
+      "builtin": "Yerleşik",
+      "edit": "Düzenle",
+      "editOf": "{name} türünü düzenle",
+      "remove": "Kaldır",
+      "removeOf": "{name} türünü kaldır",
+      "removeConfirm": "“{name}” türü kaldırılsın mı? Bu işlem geri alınamaz. Paketlerin, kuralların veya sunucuların hâlâ bağlı olduğu bir tür kaldırılamaz.",
+      "cancel": "Vazgeç",
+      "removed": "Tür kaldırıldı.",
+      "inUseOther": "Özel boyut kuralı veya kaldırılmış sunucular tarafından kullanılıyor."
+    },
+    "form": {
+      "newTitle": "Yeni sunucu türü",
+      "editTitle": "{name} türünü düzenle",
+      "key": "Anahtar",
+      "keyHelp": "2–24 karakter: küçük harf, rakam ve tire; harfle başlamalı. Sonradan değiştirilemez.",
+      "keyFixed": "Anahtar: {key} (değiştirilemez)",
+      "nameTr": "Ad (Türkçe)",
+      "nameEn": "Ad (İngilizce)",
+      "descriptionTr": "Açıklama (Türkçe)",
+      "descriptionEn": "Açıklama (İngilizce)",
+      "descriptionHelp": "Müşterilere türün sekmesinin altında gösterilir. En çok 300 karakter.",
+      "guarantee": "Garanti",
+      "guaranteeShared": "Paylaşımlı: yalnızca bir etiket. Sunucular diğerleri gibi yerleştirilir ve konumun olağan fazla satış (overcommit) oranı geçerlidir.",
+      "guaranteeDedicated": "Ayrılmış: her vCPU ve her GB bellek konumun kapasitesinden bire bir düşülür. Yalnızca platformun bu sözü tutabildiği yerlerde satılır (listenin üstündeki nota bakın).",
+      "guaranteeLocked": "Paketler, kurallar veya sunucular bu türü kullandığı sürece kilitli (paket: {packages}, sunucu: {servers}).",
+      "guaranteeLockedOther": "Kilitli: bir özel boyut kuralı veya kaldırılmış sunucular bu türü hâlâ kullanıyor.",
+      "guaranteeBuiltin": "Yerleşik bir türün garantisi sabittir.",
+      "icon": "Simge",
+      "iconNames": {
+        "server": "Sunucu",
+        "cpu": "İşlemci",
+        "cloud": "Bulut",
+        "gamepad-2": "Oyun kolu",
+        "hard-drive": "Disk",
+        "zap": "Yıldırım",
+        "layers": "Katmanlar",
+        "rocket": "Roket",
+        "boxes": "Kutular",
+        "database": "Veritabanı"
+      },
+      "sort": "Sıra",
+      "sortHelp": "Küçük sayı önce gelir.",
+      "active": "Satışta",
+      "activeHelp": "Kapalıysa paketleri sipariş sayfasından kalkar. Var olan sunucular türünü korur.",
+      "activeDefault": "Varsayılan tür kapatılamaz. Önce başka bir varsayılan seçin.",
+      "cancel": "Vazgeç",
+      "create": "Tür oluştur",
+      "save": "Değişiklikleri kaydet",
+      "saved": "Tür kaydedildi.",
+      "type": "Tür",
+      "typeHelp": "Ayrılmış bir tür yalnızca sözünü tutabilen konumlarda satılır.",
+      "poolOff": "ayrılmış türler için uygun değil",
+      "poolBlocked": "Ayrılmış bir tür {pools} konumunda satılamaz: konum fazla satış yapıyor ya da işlemci kaynağını başka bir konumla paylaşıyor. İşaretini kaldırın ya da paylaşımlı bir tür seçin.",
+      "ruleBlocked": "Bu konum ayrılmış bir sözü tutamıyor (fazla satış yapıyor ya da işlemci kaynağını başka bir konumla paylaşıyor); bu yüzden ayrılmış türde özel kural burada kaydedilemez."
+    },
+    "guarantee": {
+      "shared": "Paylaşımlı",
+      "dedicated": "Ayrılmış"
+    },
+    "claim": {
+      "reserved": "Bu sunucu için işlemci ve bellek hipervizörde ayrılmıştır.",
+      "unshared": "Bu konumda işlemci ve bellek fazla satılmaz (1:1)."
+    },
+    "platformNote": "Ayrılmış türler yalnızca sözün tutulabildiği yerde satılır. vCenter ve Hyper-V'de her sunucunun işlemcisi ve belleği, konumun fazla satış oranı ne olursa olsun hipervizörde ayrılır. Diğer platformlarda konumun CPU ve bellek oranı 1 olmalı ve işlemci kaynağını başka bir konumla paylaşmamalıdır. Ayrılmış türdeki paketler diğer konumlara bağlanamaz.",
+    "default": {
+      "title": "Varsayılanlar",
+      "help": "Yeni paketlerin hangi türle başlayacağı ve müşterilerin sipariş verirken türleri görüp görmeyeceği.",
+      "type": "Varsayılan tür",
+      "typeHelp": "Türü seçilmeden oluşturulan paketler ve içe aktarılan VM'ler için kullanılır. Kaldırılamaz ve kapatılamaz.",
+      "typeNoDedicated": "Ayrılmış bir tür varsayılan olamaz: yalnızca sözünün tutulduğu yerlerde satılır, varsayılan ise her yerde çalışmalıdır.",
+      "showOnOrder": "Türleri sipariş sayfasında göster",
+      "showOnOrderHelp": "Birden fazla türde satılacak ürün olduğunda müşteriler her tür için bir sekme görür. Kapalıysa sipariş sayfası tüm paketleri birlikte listeler.",
+      "saved": "Varsayılanlar kaydedildi.",
+      "chip": "Varsayılan"
+    },
+    "order": {
+      "label": "Sunucu türü",
+      "notHere": "Bu konumda {type} paketi satılmıyor. Başka bir konum ya da tür seçin.",
+      "type": "Tür"
+    },
+    "filter": {
+      "label": "Sunucu türü",
+      "all": "Tüm türler"
+    },
+    "badge": {
+      "reserved": "Ayrılmış türe uygun: hipervizörde ayrılır",
+      "unshared": "Ayrılmış türe uygun: işlemci ve bellek fazla satılmaz (1:1)",
+      "none": "Ayrılmış tür satılamaz",
+      "noneHelp": "Bu konum fazla satış yapıyor ya da işlemci kaynağını başka bir konumla paylaşıyor; bu yüzden burada ayrılmış tür satılamaz."
+    },
+    "detail": {
+      "type": "Tür",
+      "pending": "Bu sunucunun ayırması henüz doğrulanmadı; doğrulandığında bu kısımda garanti bilgisi görünür."
+    },
+    "resize": {
+      "sameType": "Yeniden boyutlandırma sunucunun türünü ({type}) değiştirmez; bu yüzden yalnızca aynı türdeki paketler listelenir."
+    }
   }
 }

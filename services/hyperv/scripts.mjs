@@ -142,7 +142,7 @@ const BODIES = {
   # The VM's folder is closed before anything is put in it. Hyper-V's own group (NT VIRTUAL MACHINE\Virtual Machines)
   # stays in: the VM's worker process reads its files as a member of it.
   New-Item -ItemType Directory -Force -Path $dir | Out-Null; Guard $dir 'S-1-5-83-0'
-  $job = [ordered]@{ id = $id; name = $p.name; template = [string]$t.Id; source = $src.Path; dir = $dir; switch = $sw.Name; vcpu = $p.vcpu; memoryMb = $p.memoryMb; diskGb = $p.diskGb; nestedHv = [bool]$p.nestedHv; notes = $p.notes; iso = $p.iso; mac = [string]$p.mac }
+  $job = [ordered]@{ id = $id; name = $p.name; template = [string]$t.Id; source = $src.Path; dir = $dir; switch = $sw.Name; vcpu = $p.vcpu; memoryMb = $p.memoryMb; diskGb = $p.diskGb; nestedHv = [bool]$p.nestedHv; reserve = [bool]$p.reserve; notes = $p.notes; iso = $p.iso; mac = [string]$p.mac }
   [IO.File]::WriteAllText((Join-Path $tasks ($id + '.job.json')), (ConvertTo-Json -InputObject $job -Depth 4 -Compress), [Text.Encoding]::UTF8)
   [IO.File]::WriteAllText((Join-Path $tasks ($id + '.json')), '{"state":"running"}', [Text.Encoding]::ASCII)
   [IO.File]::WriteAllText((Join-Path $tasks ($p.name + '.task')), $id, [Text.Encoding]::ASCII)
@@ -212,6 +212,8 @@ const BODIES = {
   if ($p.diskGb -gt $now -and @(Get-VMSnapshot -VM $v).Count) { Fail 'DISK_HAS_SNAPSHOTS' 'remove the checkpoints before growing the disk' }
   if ($v.State -ne 'Off') { Fail 'INVALID_STATE' 'the server must be shut down to change its size' }
   Set-VM -VM $v -ProcessorCount ([int]$p.vcpu) -StaticMemory -MemoryStartupBytes ([int64]$p.memoryMb * 1MB)
+  # A dedicated server keeps all of its processors reserved (a percentage: it follows the new count). A failure here fails the resize.
+  if ($p.reserve) { Set-VMProcessor -VM $v -Reserve 100 }
   if ($p.diskGb -gt $now) { Resize-VHD -Path $d.path -SizeBytes ([int64]$p.diskGb * 1GB) }
   Done ([ordered]@{ task = '' })`,
 
@@ -306,6 +308,8 @@ try {
     Set-VMFirmware -VM $vm -FirstBootDevice (Get-VMHardDiskDrive -VM $vm | Select-Object -First 1)
   }
   if ($j.nestedHv) { Set-VMProcessor -VM $vm -ExposeVirtualizationExtensions $true }
+  # A dedicated server: all of its processors reserved (memory is static already). A failure fails the copy, which cleans up below.
+  if ($j.reserve) { Set-VMProcessor -VM $vm -Reserve 100 }
   if ($j.diskGb -gt 0 -and ([int64]$j.diskGb * 1GB) -gt (Get-VHD -Path $disk).Size) { Resize-VHD -Path $disk -SizeBytes ([int64]$j.diskGb * 1GB) }
   if ($j.iso) {
     # The cloud-init settings of the server, as a small read-only disc it reads at its first start.

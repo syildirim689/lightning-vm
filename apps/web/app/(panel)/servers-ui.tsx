@@ -52,11 +52,23 @@ import { useLatest } from '../../lib/latest';
 import { Ago, ButtonLink, CheckboxInput, ConfirmButton, DataTable, Empty, LoadFailed, Mono, Notice, PageHeader, Section, StatusChip, TextInput, type Tone, Loading, returnFocus } from '../../components/ui';
 import { SectionNav } from '../../components/section-nav';
 import { ConnectCheck } from './connect-check';
+import { Claim, TypeBadge, type Guarantee } from './server-types-ui';
 
 export type Server = { id: string; name: string; state: string; powerState: string; guestReady: boolean; vcpu: number; memoryMb: number; diskGb: number;
   priceMonthly: string; currency: string; trafficGb?: number | null; trafficBytes?: number; billingMode?: 'monthly' | 'hourly'; priceHourly?: string | null; trafficThrottled?: boolean; errorCode: string | null; poolName: string; location: string; locationCity?: string | null; locationCountry?: string | null; locationDatacenter?: string | null; imageName: string; address: string | null;
-  createdAt: string; platform?: string | null; capabilities?: Capabilities | null; favorite?: boolean; locked?: boolean; billingHold?: boolean; deleteAt?: string | null; tags?: string[]; notes?: string; poolId: string; imageId: string; packageId: string | null; vdcId?: string | null; projectId?: string | null; ownerEmail?: string; hasRootPassword?: boolean; applicationName?: string | null; appState?: 'pending' | 'installing' | 'installed' | 'failed' | null; appMessage?: string | null; firewallStatus?: 'applied' | 'pending' | 'failed'; firewallError?: string | null; firewallCount?: number; lastOperation: { id: string; kind: string; status: string; step: string | null; errorCode: string | null } | null };
+  createdAt: string; platform?: string | null; capabilities?: Capabilities | null; favorite?: boolean; locked?: boolean; billingHold?: boolean; deleteAt?: string | null; tags?: string[]; notes?: string; poolId: string; imageId: string; packageId: string | null; vdcId?: string | null; projectId?: string | null; ownerEmail?: string; hasRootPassword?: boolean; typeKey?: string; typeNameTr?: string; typeNameEn?: string; typeIcon?: string; guarantee?: Guarantee; guaranteePending?: boolean; applicationName?: string | null; appState?: 'pending' | 'installing' | 'installed' | 'failed' | null; appMessage?: string | null; firewallStatus?: 'applied' | 'pending' | 'failed'; firewallError?: string | null; firewallCount?: number; lastOperation: { id: string; kind: string; status: string; step: string | null; errorCode: string | null } | null };
 const firewallFailed = (s: Server) => s.firewallStatus === 'failed';
+// A server's type as a badge (a dedicated one in colour); nothing from an API that does not send it yet.
+export function ServerType({ server }: { server: Server }) {
+  if (!server.typeKey) return null;
+  return <TypeBadge type={{ nameTr: server.typeNameTr ?? server.typeKey, nameEn: server.typeNameEn ?? server.typeKey, icon: server.typeIcon }} dedicated={!!server.guarantee || !!server.guaranteePending}/>;
+}
+// The detail page's line for it, with what it promises on this platform.
+function ServerTypeRow({ server }: { server: Server }) {
+  const t = useTranslations('ServerTypes.detail');
+  if (!server.typeKey) return null;
+  return <div><dt className="text-muted">{t('type')}</dt><dd className="mt-0.5 flex flex-col items-start gap-1"><ServerType server={server}/><Claim guarantee={server.guarantee}/>{server.guaranteePending && <span className="text-xs text-muted">{t('pending')}</span>}</dd></div>;
+}
 // Something on this server is still changing (a task, an application install, firewall rules being applied).
 export const moving = (s: Server) => ['pending', 'running'].includes(s.lastOperation?.status ?? '') || s.appState === 'pending' || s.appState === 'installing' || s.firewallStatus === 'pending';
 type Operation = { id: string; kind: string; status: string; step: string | null; attempts: number; errorCode: string | null; createdAt: string; finishedAt: string | null };
@@ -165,6 +177,8 @@ export function ServerList() {
   useEffect(() => { try { if (localStorage.getItem('lvm-server-view') === 'rows') setView('rows'); } catch { /* storage blocked */ } }, []);
   const pickView = (v: 'cards' | 'rows') => { setView(v); try { localStorage.setItem('lvm-server-view', v); } catch { /* storage blocked */ } };
   const rows = view === 'rows';
+  // The type is named on a server only when it tells servers apart: more than one type among them, or a promise.
+  const showType = new Set((servers ?? []).map((s) => s.typeKey)).size > 1 || (servers ?? []).some((s) => s.guarantee);
   const stopPicking = () => { setPicking(false); setPicked(new Set()); };
   useEffect(() => {
     if (!picking) return;
@@ -211,6 +225,7 @@ export function ServerList() {
     {shown.map((s, i) => { const on = picked.has(s.id); const card = rows ? <div data-row className={`flex h-full flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-border bg-surface py-3 pl-4 pr-32 text-sm transition-shadow ${on ? 'ring-2 ring-accent' : ''}`}>
           <span className="flex min-w-0 items-center gap-1.5 font-semibold sm:w-44"><span className="truncate">{s.name}</span>{s.locked && <I name="lock" size={13} className="shrink-0 text-warning"/>}</span>
           <StateBadge server={s}/>
+          {showType && <ServerType server={s}/>}
           <span className="min-w-0 sm:w-32">{s.address ? <Mono>{s.address}</Mono> : <span className="text-muted">–</span>}</span>
           <span className="flex items-center gap-1.5 text-muted"><I name="cpu" size={14}/>{size(t, format, s)}</span>
           {price(s) && <span className="text-xs font-medium tabular-nums">{price(s)}</span>}
@@ -229,6 +244,7 @@ export function ServerList() {
             <span className="flex items-center gap-2"><span className="text-muted">IP</span>{s.address ? <Mono>{s.address}</Mono> : '–'}</span>
             <span className="flex items-center justify-between gap-2"><span className="flex min-w-0 items-center gap-2 text-muted"><I name="cpu" size={14} className="shrink-0"/><span className="truncate">{size(t, format, s)}</span></span>
               {price(s) && <span className="shrink-0 text-xs font-semibold tabular-nums">{price(s)}</span>}</span>
+            {showType && <span className="flex"><ServerType server={s}/></span>}
             {traffic(s)}
             <span className="flex items-center justify-between gap-2 text-xs text-muted"><span className="truncate">{s.imageName}</span>
               {!!s.firewallCount && <span className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 font-medium ${s.firewallStatus === 'failed' ? 'bg-danger/10 text-danger' : s.firewallStatus === 'pending' ? 'bg-accent-soft text-accent' : 'bg-success/10 text-success'}`}>
@@ -698,6 +714,7 @@ export function ServerDetail({ id }: { id: string }) {
             <span><span aria-hidden className="mr-1.5">{flag(s.locationCountry ?? '')}</span>{s.location || s.poolName}</span>
             {(s.locationCity || s.locationDatacenter) && <span className="text-xs text-muted">{[s.locationCity, s.locationDatacenter].filter(Boolean).join(' · ')}</span>}</dd></div>
           <div><dt className="text-muted">{t('detail.image')}</dt><dd className="mt-0.5">{s.imageName}</dd></div>
+          <ServerTypeRow server={s}/>
           <div><dt className="text-muted">{t('detail.price')}</dt><dd className="mt-0.5">{s.billingMode === 'hourly' && s.priceHourly
             ? t('detail.hourly', { price: format.number(Number(s.priceHourly), { style: 'currency', currency: s.currency, maximumFractionDigits: 4 }) })
             : format.number(Number(s.priceMonthly), { style: 'currency', currency: s.currency })}</dd></div>

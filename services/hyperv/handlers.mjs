@@ -86,7 +86,7 @@ export async function clone(ps, b) {
   const { files, ips } = driveFiles(b.metadata, b.userdata, b.serverId ?? '', mac);
   // The copy runs on the host on its own (a large disk takes minutes); this call only starts it.
   const out = await run(ps, 'clone', { name: b.name, template: b.template, datastore: String(b.datastore).replace(/:$/, ''), network: b.network, vcpu: Number(b.vcpu) || 1, memoryMb: Number(b.memoryMb) || 1024,
-    diskGb: Number(b.diskGb) || 0, nestedHv: !!b.nestedHv, notes: `${note(b.serverId ?? '')}\nlvm-ips=${ips.join(',')}`, iso: configDrive(files).toString('base64'), mac: mac.replace(/:/g, '').toUpperCase(), worker: Buffer.from(CLONE_WORKER, 'utf8').toString('base64') });
+    diskGb: Number(b.diskGb) || 0, nestedHv: !!b.nestedHv, ...(b.reserve === true && { reserve: true }), notes: `${note(b.serverId ?? '')}\nlvm-ips=${ips.join(',')}`, iso: configDrive(files).toString('base64'), mac: mac.replace(/:/g, '').toUpperCase(), worker: Buffer.from(CLONE_WORKER, 'utf8').toString('base64') });
   return out.existed ? { vm: out.vm, existed: true } : { task: out.task, existed: false };
 }
 export async function task(ps, b) {
@@ -112,7 +112,7 @@ export const destroy = (ps, b) => run(ps, 'destroy', { vm: b.vm });
 export async function resize(ps, b) {
   const vcpu = Number(b.vcpu), memoryMb = Number(b.memoryMb), diskGb = Number(b.diskGb);
   if (!(vcpu >= 1) || !(memoryMb >= 256) || !(diskGb >= 1)) throw new Failure('INVALID_REQUEST', 'vcpu, memoryMb and diskGb are required');
-  return run(ps, 'resize', { vm: b.vm, vcpu, memoryMb, diskGb });
+  return run(ps, 'resize', { vm: b.vm, vcpu, memoryMb, diskGb, ...(b.reserve === true && { reserve: true }) });
 }
 export async function rename(ps, b) {
   if (!String(b.name ?? '').startsWith(PREFIX) || String(b.name).length > 80) throw new Failure('INVALID_REQUEST', 'name must start with lvm- and be at most 80 characters');

@@ -109,3 +109,58 @@ func TestCloneFromServer(t *testing.T) {
 		t.Fatalf("clone of a running server: %+v", s)
 	}
 }
+
+// A dedicated server's reservation follows its size, up and down; a resize that does not reserve leaves it alone.
+func TestResizeReappliesTheReservation(t *testing.T) {
+	e := setupVPX(t)
+	ctx := context.Background()
+	out, err := cloneVM(ctx, testGuard(), CloneRequest{Request: e.req, Name: "lvm-resded", Template: e.template, Pool: e.pool, Datastore: e.store,
+		Network: e.network, VCPU: 4, MemoryMB: 4096, DiskGB: 10, Metadata: metadata, ServerID: "resded", Reserve: true, CPUReservationMhz: 9600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	vm := waitTask(t, e, out["task"].(string)).VM
+	ref := types.ManagedObjectReference{Type: "VirtualMachine", Value: vm}
+	reserved := func() int64 {
+		var v mo.VirtualMachine
+		if err := object.NewVirtualMachine(e.c, ref).Properties(ctx, ref, []string{"config"}, &v); err != nil {
+			t.Fatal(err)
+		}
+		if a := v.Config.CpuAllocation; a != nil && a.Reservation != nil {
+			return *a.Reservation
+		}
+		return 0
+	}
+	before := reserved() // the simulator's clone does not copy the reservation
+	if _, err := resizeVM(ctx, e.c, ResizeRequest{VM: vm, VCPU: 2, MemoryMB: 2048, DiskGB: 10, Reserve: true}); err == nil || err.(*Failure).Code != "INVALID_REQUEST" {
+		t.Fatalf("reserve without cpuReservationMhz: %v", err)
+	}
+	if got := reserved(); got != before {
+		t.Fatalf("a refused resize changed the reservation: %d", got)
+	}
+	for _, c := range []struct {
+		vcpu int32
+		mem  int64
+		mhz  int64
+	}{{8, 8192, 19200}, {2, 2048, 4800}} { // up, then down: never more reserved than the VM has
+		r, err := resizeVM(ctx, e.c, ResizeRequest{VM: vm, VCPU: c.vcpu, MemoryMB: c.mem, DiskGB: 10, Reserve: true, CPUReservationMhz: c.mhz})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := waitTask(t, e, r.(map[string]any)["task"].(string)); s.State != "success" {
+			t.Fatalf("resize: %+v", s)
+		}
+		if got := reserved(); got != c.mhz {
+			t.Fatalf("after resize to %d vCPU: reserved %d MHz, want %d", c.vcpu, got, c.mhz)
+		}
+	}
+	// Not reserving: the spec carries no allocation at all, so the VM keeps whatever it has.
+	r, err := resizeVM(ctx, e.c, ResizeRequest{VM: vm, VCPU: 2, MemoryMB: 2048, DiskGB: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTask(t, e, r.(map[string]any)["task"].(string))
+	if got := reserved(); got != 4800 {
+		t.Fatalf("a resize without reserve touched the reservation: %d", got)
+	}
+}

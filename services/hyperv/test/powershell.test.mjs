@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLONE_WORKER, names, script } from '../scripts.mjs';
+import * as h from '../handlers.mjs';
 
 const exe = 'powershell.exe';
 const skip = (process.platform !== 'win32' || spawnSync(exe, ['-NoProfile', '-Command', 'exit 0']).status !== 0) && 'needs Windows PowerShell';
@@ -23,7 +24,7 @@ const SETS = {
   'Remove-VM': [['Name', 'Force'], ['VM', 'Force']], 'Rename-VM': [['VM', 'NewName'], ['Name', 'NewName']],
   'New-VM': [['Name', 'MemoryStartupBytes', 'Generation', 'VHDPath', 'SwitchName', 'Path']], 'New-VHD': [['Path', 'SizeBytes', 'Dynamic']], 'Resize-VHD': [['Path', 'SizeBytes']],
   'Set-VM': [['VM', 'ProcessorCount', 'StaticMemory', 'MemoryStartupBytes', 'Notes', 'AutomaticStartAction', 'AutomaticStopAction', 'AutomaticCheckpointsEnabled']],
-  'Set-VMProcessor': [['VM', 'ExposeVirtualizationExtensions']], 'Get-VMFirmware': [['VM']], 'Set-VMFirmware': [['VM', 'EnableSecureBoot', 'SecureBootTemplate', 'FirstBootDevice']],
+  'Set-VMProcessor': [['VM', 'ExposeVirtualizationExtensions', 'Reserve']], 'Get-VMFirmware': [['VM']], 'Set-VMFirmware': [['VM', 'EnableSecureBoot', 'SecureBootTemplate', 'FirstBootDevice']],
   'Get-VMHardDiskDrive': [['VM']], 'Add-VMHardDiskDrive': [['VM', 'ControllerType', 'Path']], 'Remove-VMHardDiskDrive': [['VMHardDiskDrive']],
   'Get-VMDvdDrive': [['VM']], 'Add-VMDvdDrive': [['VM', 'Path']], 'Get-VMIntegrationService': [['VM']],
   'Get-VMNetworkAdapter': [['VM']], 'Set-VMNetworkAdapter': [['VMNetworkAdapter', 'StaticMacAddress']], 'Get-VMNetworkAdapterVlan': [['VMNetworkAdapter']],
@@ -110,4 +111,24 @@ test('the helpers that need no Hyper-V do what they say: closed folders, a folde
     writeFileSync(join(dir, 'task.ps1'), whole);
     assert.match(ps(join(dir, 'task.ps1'), { ProgramData: dir }).stdout, /^LVMOK \{"state":"error"\}/m);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// Not Windows-only: what the handlers hand to the scripts, and what the scripts do with it.
+test('a dedicated server\'s clone and resize reach the scripts as reserve; any other request is unchanged', async () => {
+  const calls = [];
+  const ps = async () => { throw new Error('answers by name'); };
+  ps.named = async (name, p) => { calls.push([name, p]); return name === 'clone' ? { task: 'x', existed: false } : { task: '' }; };
+  const order = { name: 'lvm-s1', serverId: 's1', template: 'tpl', pool: 'HW', datastore: 'D', network: 'sw', vcpu: 2, memoryMb: 2048, diskGb: 20 };
+  const size = { vm: 'vm-1', vcpu: 4, memoryMb: 4096, diskGb: 40 };
+  for (const extra of [{}, { reserve: false }, { reserve: true, cpuReservationMhz: 9600 }]) {
+    await h.clone(ps, { ...order, ...extra }); await h.resize(ps, { ...size, ...extra });
+    const [clone, resize] = calls.splice(0);
+    assert.equal('reserve' in clone[1], !!extra.reserve); assert.equal('reserve' in resize[1], !!extra.reserve);
+    if (extra.reserve) assert.deepEqual([clone[1].reserve, resize[1].reserve], [true, true]);
+    assert.equal('cpuReservationMhz' in clone[1] || 'cpuReservationMhz' in resize[1], false, 'Hyper-V reserves a percentage; the MHz is not needed');
+  }
+  // The scripts act on it: the job file carries the flag, the worker and the resize reserve all processors.
+  assert.match(script('clone'), /reserve = \[bool\]\$p\.reserve/);
+  assert.match(CLONE_WORKER, /if \(\$j\.reserve\) \{ Set-VMProcessor -VM \$vm -Reserve 100 \}/);
+  assert.match(script('resize'), /if \(\$p\.reserve\) \{ Set-VMProcessor -VM \$v -Reserve 100 \}/);
 });

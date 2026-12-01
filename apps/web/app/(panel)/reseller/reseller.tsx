@@ -13,11 +13,13 @@ import { apiFetch, type ApiError, useErrorText } from '../../../lib/api';
 import { fold } from '../../../lib/note-line';
 import { useApiQuery } from '../../../lib/query';
 import { Copy } from '../server-extras';
+import { useTypeText, type TypeNames } from '../server-types-ui';
 
 type Allocation = { discountPct: number; maxCustomers: number | null; maxServers: number | null; maxVcpu: number | null; maxMemoryMb: number | null; maxDiskGb: number | null };
 type Usage = { servers: number; vcpu: number; memoryMb: number; diskGb: number; monthly: string; currency: string | null; customers: number };
 type Customer = { id: string; email: string; name: string; createdAt: string; lastSeenAt: string | null; servers: number; monthly: string; currency: string | null };
-type Catalog = { packages: { id: string; name: string; vcpu: number; memoryMb: number; diskGb: number; priceMonthly: string; currency: string; poolIds: string[]; imageIds: string[] }[];
+type Catalog = { packages: { id: string; name: string; vcpu: number; memoryMb: number; diskGb: number; priceMonthly: string; currency: string; poolIds: string[]; imageIds: string[]; typeKey?: string }[];
+  types?: ({ key: string } & TypeNames)[];
   pools: { id: string; name: string; location: string }[]; images: { id: string; name: string; minDiskGb: number; poolIds?: string[] }[] };
 
 function Meter({ label, used, max, unit = '' }: { label: string; used: number; max: number | null; unit?: string }) {
@@ -36,6 +38,7 @@ function OrderForCustomer({ customer, discount, onDone }: { customer: Customer; 
   const format = useFormatter();
   const { error, field } = useErrorText();
   const catalog = useApiQuery<Catalog>(['catalog'], '/catalog').data;
+  const typeText = useTypeText();
   const keys = useApiQuery<{ keys: { id: string; name: string; fingerprint: string }[] }>(['ssh-keys'], '/ssh-keys').data?.keys;
   const [picked, setPicked] = useState({ poolId: '', packageId: '', imageId: '', name: '', sshKey: '', sshKeyId: '' });
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -44,6 +47,8 @@ function OrderForCustomer({ customer, discount, onDone }: { customer: Customer; 
   // Smart defaults: a list with one choice is chosen for you, and your newest saved key is offered first.
   const only = <T extends { id: string }>(list: T[], id: string) => (id || list.length !== 1 ? id : list[0]!.id);
   const poolId = only(catalog.pools, picked.poolId);
+  // With more than one type on sale, a plan says which it is (VPS, VDS…).
+  const typeName = (k?: string) => { const x = catalog.types && catalog.types.length > 1 ? catalog.types.find((y) => y.key === k) : undefined; return x ? `${typeText.name(x)} · ` : ''; };
   const packages = catalog.packages.filter((p) => !poolId || p.poolIds.includes(poolId));
   const packageId = only(packages, picked.packageId);
   const pkg = catalog.packages.find((p) => p.id === packageId);
@@ -65,7 +70,7 @@ function OrderForCustomer({ customer, discount, onDone }: { customer: Customer; 
   return <form onSubmit={submit} noValidate className="grid gap-3 rounded-xl border border-accent/40 bg-accent-soft/40 p-3 sm:grid-cols-2">
     <SelectInput label={t('location')} value={v.poolId} onChange={(x) => setV({ ...v, poolId: x, packageId: '' })} error={field(fields.poolId)} options={catalog.pools.map((p) => ({ id: p.id, label: p.location ? `${p.name} · ${p.location}` : p.name }))}/>
     <SelectInput label={t('package')} value={v.packageId} onChange={set('packageId')} error={field(fields.packageId)}
-      options={packages.map((p) => ({ id: p.id, label: p.name, description: `${p.vcpu} vCPU · ${memory(p.memoryMb)} · ${p.diskGb} GB` }))}/>
+      options={packages.map((p) => ({ id: p.id, label: p.name, description: `${typeName(p.typeKey)}${p.vcpu} vCPU · ${memory(p.memoryMb)} · ${p.diskGb} GB` }))}/>
     <SelectInput label={t('image')} value={v.imageId} onChange={set('imageId')} error={field(fields.imageId)} options={images.map((i) => ({ id: i.id, label: i.name }))}/>
     <TextInput format="serverName" label={t('hostname')} value={v.name} onChange={(x) => setV({ ...v, name: x.toLowerCase() })} error={field(fields.name)} placeholder="web-1"/>
     {!!keys?.length && <div className="sm:col-span-2"><SelectInput label={t('sshKeyPick')} value={v.sshKeyId || 'paste'} onChange={(x) => setPicked({ ...v, sshKeyId: x })} error={field(fields.sshKeyId)}

@@ -6,6 +6,7 @@ import { audit, type AuthedRequest } from './auth';
 import { pool } from './db';
 import { apiError } from './errors';
 import { Can, PermissionGuard } from './rbac';
+import { defaultType } from './catalog';
 import { callAdapter, storedTarget } from './vmware';
 
 type Input = Record<string, unknown>;
@@ -49,9 +50,9 @@ export class ImportController {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const { rows: [s] } = await client.query(`INSERT INTO servers (owner_id, pool_id, image_id, name, vcpu, memory_mb, disk_gb, price_monthly, currency, state, power_state, ssh_public_keys)
-        VALUES ($1, $2, $3, $4, $5, $6, 1, $7, $8, 'provisioning', $9, '{}') RETURNING id`,
-        [owner.id, rp.id, img.id, name, Math.max(1, vm.cpu ?? 1), Math.max(512, vm.memory_mb ?? 512), price, String(body?.currency ?? 'EUR').slice(0, 3).toUpperCase(), vm.power_state ?? 'unknown']);
+      const { rows: [s] } = await client.query(`INSERT INTO servers (owner_id, pool_id, image_id, name, vcpu, memory_mb, disk_gb, price_monthly, currency, state, power_state, ssh_public_keys, type_key)
+        VALUES ($1, $2, $3, $4, $5, $6, 1, $7, $8, 'provisioning', $9, '{}', $10) RETURNING id`,
+        [owner.id, rp.id, img.id, name, Math.max(1, vm.cpu ?? 1), Math.max(512, vm.memory_mb ?? 512), price, String(body?.currency ?? 'EUR').slice(0, 3).toUpperCase(), vm.power_state ?? 'unknown', await defaultType(client)]); // the default type, never dedicated: nothing is reserved for this VM
       if (ip) await client.query("INSERT INTO ip_allocations (ip_pool_id, address, server_id, kind) VALUES ($1, $2, $3, 'primary')", [ip.id, address, s.id]);
       await client.query('COMMIT');
       id = s.id;

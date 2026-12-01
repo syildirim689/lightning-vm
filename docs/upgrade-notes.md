@@ -5,6 +5,20 @@ madde neyin değiştiğini ve işletmecinin yapması gereken bir şey varsa onu 
 davranışı değiştirmeyen işler burada yoktur. Tahsilat çalıştırması API içinde beş dakikada bir çalışır; yani "ilk
 çalıştırma" yükseltmeden birkaç dakika sonradır.
 
+## Yayımlanmamış: sunucu türleri (VPS, VDS ve kendi türleriniz)
+
+Bir migration vardır (`093_server_types`: yeni `server_types` tablosu; `packages`, `custom_rules` ve `servers`
+tablolarına varsayılanlı sütunlar). Yeni `.env` değişkeni ve yeni bağımlılık yoktur.
+
+- **Var olan her şey VPS olur** (paylaşımlı); fiyat, kapasite ve davranış değişmez. VDS satmak için bir paketin türünü
+  kendiniz seçersiniz. Ayrıntı ve platform tablosu: [catalog.md](catalog.md#sunucu-türleri).
+- **API'ye yalnızca ekleme yapıldı:** paket ve özel kuralda isteğe bağlı `typeKey`; sunucularda tür alanları, `guarantee`
+  ve `guaranteePending`; `/api/admin/server-types`. Yeni işlem hatası: `RESERVATION_NOT_APPLIED`.
+- **Eski sürüme dönerseniz:** eski kod yeni şemayla çalışır, ama ayrılmış sunucuları ağırlıksız sayar (konum fazla
+  satılabilir) ve yeniden kurulumda ya da boyut değişikliğinde rezervasyonu uygulamaz. Ayrılmış sunucu sattıysanız geri
+  dönmeyin ya da dönüşten sonra o konumlarda satışı kapatın.
+- Gerçek vCenter ve gerçek Hyper-V ile denenmedi.
+
 ## 0.9.0 (beta): iç ağ modu, kurulum, ajan ve tek başına ESXi düzeltmeleri (2026-12-01)
 
 Migration ve yeni bağımlılık yoktur; yeni `.env` değişkenini (`PANEL_AGENT`) betik kendisi yazar. Kurulu bir panelin

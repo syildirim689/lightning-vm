@@ -572,6 +572,18 @@ export default {
     returns: { tr: '`id`.', en: '`id`.' },
     errors: ['NOT_FOUND'],
   },
+  'PUT /admin/settings/server-types': {
+    tag: 'admin-settings',
+    summary: { tr: 'Sunucu tipi varsayılanlarını kaydeder.', en: 'Saves the server type defaults.' },
+    details: { tr: 'settings.manage yetkisi gerekir. GET /admin/server-types ikisini de verir.', en: 'Needs settings.manage. GET /admin/server-types returns both.' },
+    body: [
+      { name: 'defaultKey', type: 'string', required: true, text: { tr: 'Tip verilmeden oluşturulan paketlerin, özel boyut kurallarının ve içe aktarılan sunucuların tipi; etkin ve shared olmalı.', en: 'The type of packages and custom rules made without one and of imported servers; must be active and shared.' } },
+      { name: 'showOnOrder', type: 'boolean', text: { tr: 'Sipariş sayfasında tipler gösterilsin. Gönderilmezse kapanır.', en: 'Show the types on the order page. Turned off when not sent.' } },
+    ],
+    example: { defaultKey: 'vps', showOnOrder: true },
+    returns: { tr: 'Kaydedilen ayarlar.', en: 'The saved settings.' },
+    errors: ['VALIDATION_FAILED'],
+  },
   'GET /admin/settings/abuse': {
     tag: 'admin-settings',
     summary: { tr: 'Kötüye kullanım izleme ayarlarını verir.', en: 'Returns the abuse monitoring settings.' },

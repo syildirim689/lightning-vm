@@ -24,6 +24,7 @@ import Security from './security';
 import ApiSettings from './api';
 import AnnouncementSettings from './announcement';
 import ServerSettings from './servers';
+import ServerTypes from './server-types';
 import ChatSettings from './chat';
 import DirectorySettings from './directory';
 import SsoSettings from './sso';
@@ -34,11 +35,11 @@ import GeneralSettings from './general';
 import BillingSettings from './billing';
 import EinvoiceSettings from './einvoice';
 
-// Twenty sections, grouped by what they are about, so the one wanted is found by its group instead of a long row.
+// Twenty-one sections, grouped by what they are about, so the one wanted is found by its group instead of a long row.
 const groups = [
   ['panel', ['general', 'branding', 'domain', 'announcement', 'status']],
   ['access', ['security', 'signin', 'directory', 'captcha', 'api']],
-  ['servers', ['servers', 'rdns']],
+  ['servers', ['servers', 'types', 'rdns']],
   ['messages', ['mail', 'sms', 'chat', 'notifications']],
   ['money', ['payments', 'billing', 'einvoice']],
   ['help', ['support']],
@@ -55,7 +56,7 @@ export default function Settings() {
   // Sections the overview flags (the same list the General section shows) get a dot in the menu.
   const overview = useApiQuery<{ items: { tab: string | null; state: string }[] }>(['settings', 'overview'], '/admin/settings/overview').data;
   const warn = new Set((overview?.items ?? []).filter((i) => i.state === 'warn' && i.tab).map((i) => i.tab));
-  const icon = { general: <I name="settings-2" size={16}/>, branding: <I name="palette" size={16}/>, domain: <I name="globe-lock" size={16}/>, security: <I name="shield-check" size={16}/>, api: <I name="code-xml" size={16}/>, signin: <I name="log-in" size={16}/>, directory: <I name="network" size={16}/>, servers: <I name="server-cog" size={16}/>, mail: <I name="mail" size={16}/>, captcha: <I name="bot" size={16}/>,
+  const icon = { general: <I name="settings-2" size={16}/>, branding: <I name="palette" size={16}/>, domain: <I name="globe-lock" size={16}/>, security: <I name="shield-check" size={16}/>, api: <I name="code-xml" size={16}/>, signin: <I name="log-in" size={16}/>, directory: <I name="network" size={16}/>, servers: <I name="server-cog" size={16}/>, types: <I name="boxes" size={16}/>, mail: <I name="mail" size={16}/>, captcha: <I name="bot" size={16}/>,
     sms: <I name="message-square" size={16}/>, chat: <I name="messages-square" size={16}/>, payments: <I name="credit-card" size={16}/>, billing: <I name="receipt" size={16}/>, einvoice: <I name="file-check-2" size={16}/>, rdns: <I name="globe" size={16}/>, notifications: <I name="bell" size={16}/>, announcement: <I name="megaphone" size={16}/>, status: <I name="activity" size={16}/>, support: <I name="life-buoy" size={16}/> };
   return <>
     <PageHeader eyebrow={t('eyebrow')} title={t('title')} description={t('intro')}/>
@@ -66,6 +67,7 @@ export default function Settings() {
         {current === 'branding' && <Branding readOnly={readOnly}/>}
         {current === 'domain' && <Domain readOnly={readOnly || !can(me?.permissions, 'system.update')}/>}
         {current === 'servers' && <ServerSettings readOnly={readOnly}/>}
+        {current === 'types' && <ServerTypes readOnly={readOnly} canManage={!readOnly || can(me?.permissions, 'catalog.manage')}/>}
         {current === 'security' && <Security readOnly={readOnly}/>}
         {current === 'api' && <ApiSettings readOnly={readOnly}/>}
         {current === 'signin' && <SignInMethods readOnly={readOnly}/>}

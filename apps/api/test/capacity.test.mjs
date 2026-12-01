@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-const { poolCapacity, checkCustom, exceededQuota } = await import('../dist/capacity.js');
+const { poolCapacity, checkCustom, exceededQuota, costOf, fits, guaranteeOf } = await import('../dist/capacity.js');
 
 const GiB = 1024 ** 3;
 const pool = { cpu_overcommit: 4, memory_overcommit: 1, storage_overcommit: 2, reserve_cpu_pct: 10, reserve_memory_pct: 10, reserve_storage_pct: 15 };
@@ -63,4 +63,40 @@ test('what a platform can do: from the connection kind and the operations its se
     assert.deepEqual(capabilitiesOf(kind, all), { console: false, firewall: false, migrate: false, image: false, backup: false, iso: false, metrics: kind === 'proxmox' });
   }
   assert.deepEqual(capabilitiesOf('vcenter', null), { console: false, firewall: false, migrate: true, image: true, backup: true, iso: true, metrics: true });
+});
+
+test('a dedicated server costs its size times the overcommit, a shared one its size; disk is never weighted', () => {
+  const shape = { vcpu: 2, memoryMb: 4096, diskGb: 40 };
+  assert.deepEqual(costOf(shape, true, { cpu_overcommit: 4, memory_overcommit: 1.5 }), { vcpu: 8, memoryMb: 6144, diskGb: 40 });
+  assert.deepEqual(costOf(shape, false, { cpu_overcommit: 4, memory_overcommit: 1.5 }), shape);
+  assert.deepEqual(costOf(shape, true, { cpu_overcommit: 1, memory_overcommit: 1 }), shape);
+  // Rounded up, and exactly: 10 x 1.1 is 11, not the 11.000000000000002 of binary floating point.
+  assert.deepEqual(costOf({ vcpu: 3, memoryMb: 1025, diskGb: 1 }, true, { cpu_overcommit: 1.5, memory_overcommit: 1.5 }), { vcpu: 5, memoryMb: 1538, diskGb: 1 });
+  assert.equal(costOf({ vcpu: 10, memoryMb: 1024, diskGb: 1 }, true, { cpu_overcommit: 1.1, memory_overcommit: 1 }).vcpu, 11);
+});
+
+test('where a dedicated server is guaranteed: reserved by the hypervisor, or nothing oversold and no shared hosts', () => {
+  const even = { cpu_overcommit: 1, memory_overcommit: 1 };
+  const cpu = { cpu_overcommit: 4, memory_overcommit: 1 }, memory = { cpu_overcommit: 1, memory_overcommit: 1.01 };
+  for (const kind of ['vcenter', 'hyperv']) {
+    for (const p of [even, cpu, memory]) for (const shares of [false, true]) assert.equal(guaranteeOf(kind, p, shares), 'reserved', kind);
+  }
+  for (const kind of ['esxi', 'proxmox', 'xcpng', 'ovirt', 'libvirt', 'incus']) {
+    assert.equal(guaranteeOf(kind, even, false), 'unshared', kind);
+    assert.equal(guaranteeOf(kind, even, true), null, `${kind}: shared hosts`);
+    assert.equal(guaranteeOf(kind, cpu, false), null, `${kind}: CPU oversold`);
+    assert.equal(guaranteeOf(kind, memory, false), null, `${kind}: memory oversold`);
+  }
+});
+
+test('a cost fits only when every resource does; exactly what is left fits', () => {
+  const left = { vcpu: 4, memoryMb: 8192, storageGb: 80 }, cost = { vcpu: 4, memoryMb: 8192, diskGb: 80 };
+  assert.equal(fits(left, cost), true);
+  for (const k of ['vcpu', 'memoryMb', 'diskGb']) assert.equal(fits(left, { ...cost, [k]: cost[k] + 1 }), false, k);
+});
+
+test('what dedicated servers have is shown apart; reserved stays in offered units', () => {
+  const c = poolCapacity(pool, hosts, datastores, vms, { vcpu: 8, memoryMb: 4096, diskGb: 40 }, { vcpu: 2, memoryMb: 4096 });
+  assert.deepEqual([c.reserved, c.dedicated, c.available.vcpu], [{ vcpu: 8, memoryMb: 4096, diskGb: 40 }, { vcpu: 2, memoryMb: 4096 }, 96]);
+  assert.deepEqual(poolCapacity(pool, hosts, datastores, vms, none).dedicated, { vcpu: 0, memoryMb: 0 });
 });

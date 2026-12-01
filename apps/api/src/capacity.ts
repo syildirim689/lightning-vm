@@ -13,7 +13,8 @@ export type Reserved = { vcpu: number; memoryMb: number; diskGb: number };
 const GiB = 1024 ** 3;
 const n = (v: number | string | null | undefined) => Number(v ?? 0);
 
-export function poolCapacity(p: PoolSettings, hosts: Host[], datastores: Datastore[], vms: Vm[], reserved: Reserved) {
+// reserved: in offered units, a dedicated server with its weight (costOf); dedicated: those servers' own sizes.
+export function poolCapacity(p: PoolSettings, hosts: Host[], datastores: Datastore[], vms: Vm[], reserved: Reserved, dedicated: { vcpu: number; memoryMb: number } = { vcpu: 0, memoryMb: 0 }) {
   // vCPUs are counted against physical cores (not hyper-threads); CPU overcommit applies on top.
   const physical = {
     cores: hosts.reduce((s, h) => s + n(h.cpu_cores), 0),
@@ -50,7 +51,7 @@ export function poolCapacity(p: PoolSettings, hosts: Host[], datastores: Datasto
     ...(used.storageProvisionedGb > physical.storageGb ? ['STORAGE_OVERPROVISIONED'] : []),
     ...(used.memoryMb > physical.memoryMb ? ['MEMORY_OVERCOMMITTED'] : []),
   ];
-  return { physical, headroom, offered, used, reserved, available, realFreeGb, warnings };
+  return { physical, headroom, offered, used, reserved, dedicated, available, realFreeGb, warnings };
 }
 
 export type CustomRule = {
@@ -76,6 +77,29 @@ export function checkCustom(rule: CustomRule, s: Shape): Record<string, string> 
     if (perCpu < rule.min_memory_mb_per_vcpu || perCpu > rule.max_memory_mb_per_vcpu) fields.memoryMb = 'RATIO_NOT_ALLOWED';
   }
   return fields;
+}
+
+// Server types (server-types.ts). Where a dedicated server's guarantee holds: 'reserved' on a platform whose adapter sets
+// a hypervisor reservation, whatever is oversold around it; 'unshared' elsewhere, only in a location that oversells
+// neither CPU nor memory and shares its hosts with no other location; null: not sold there.
+export const typeIcons = ['server', 'cpu', 'cloud', 'gamepad-2', 'hard-drive', 'zap', 'layers', 'rocket', 'boxes', 'database'];
+export const reservingKinds = ['vcenter', 'hyperv'];
+export type Guarantee = 'reserved' | 'unshared' | null;
+export type Ratios = { cpu_overcommit: number; memory_overcommit: number };
+export function guaranteeOf(kind: string, p: Ratios, sharesCompute: boolean): Guarantee {
+  if (reservingKinds.includes(kind)) return 'reserved';
+  return p.cpu_overcommit === 1 && p.memory_overcommit === 1 && !sharesCompute ? 'unshared' : null;
+}
+// What a server takes of the pool's offered (oversold) units: a dedicated one its size times the ratios, so that it is
+// counted 1:1 against the hardware. The ratios have two decimals; the product is made in hundredths, so that it rounds
+// up exactly as PostgreSQL's numeric does in reservedFor (10 x 1.1 is 11, not 12).
+export function costOf(s: Shape, dedicated: boolean, p: Ratios): Shape {
+  if (!dedicated) return s;
+  const times = (v: number, ratio: number) => Math.ceil((v * Math.round(ratio * 100)) / 100);
+  return { vcpu: times(s.vcpu, p.cpu_overcommit), memoryMb: times(s.memoryMb, p.memory_overcommit), diskGb: s.diskGb };
+}
+export function fits(available: { vcpu: number; memoryMb: number; storageGb: number }, cost: Shape): boolean {
+  return cost.vcpu <= available.vcpu && cost.memoryMb <= available.memoryMb && cost.diskGb <= available.storageGb;
 }
 
 export type Limits = { max_servers: number | null; max_vcpu: number | null; max_memory_mb: number | null; max_disk_gb: number | null };

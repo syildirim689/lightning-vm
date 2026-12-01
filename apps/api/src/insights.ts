@@ -7,7 +7,8 @@ import { audit, SessionGuard, type AuthedRequest } from './auth';
 import { budgetState } from './budget';
 import { budgetForecast } from './cost-forecast';
 import { paymentsInReview } from './billing';
-import { capacityOf, limitsFor, usageOf } from './catalog';
+import { capacityOf, guaranteesOf, limitsFor, ratiosOf, usageOf } from './catalog';
+import { costOf, fits } from './capacity';
 import { pool, redis } from './db';
 import { apiError } from './errors';
 import { logEvent } from './log';
@@ -54,12 +55,13 @@ export async function staffInsights(): Promise<Insight[]> {
       if (offered > 0 && used >= 90) add('POOL_NEARLY_FULL', 'danger', { pool: p.name, resource: res, used, unit }, '/admin/catalog?tab=pools', `pool:${p.id}:${res}`);
       else if (offered > 0 && used >= 75) add('POOL_FILLING', 'warning', { pool: p.name, resource: res, used, unit }, '/admin/catalog?tab=pools', `pool:${p.id}:${res}`);
     }
-    // Linear forecast per resource: what the last 30 days added (new servers less removed ones) against what is free.
+    // Linear forecast per resource: what the last 30 days added (new servers less removed ones) against what is free
+    // (a dedicated server with its weight, as in what is free).
     const { rows: [g] } = await pool.query(`SELECT
-        coalesce(sum(vcpu) FILTER (WHERE created_at > now() - interval '30 days'), 0) - coalesce(sum(vcpu) FILTER (WHERE deleted_at > now() - interval '30 days'), 0) AS vcpu,
-        coalesce(sum(memory_mb) FILTER (WHERE created_at > now() - interval '30 days'), 0) - coalesce(sum(memory_mb) FILTER (WHERE deleted_at > now() - interval '30 days'), 0) AS "memoryMb",
+        coalesce(sum(CASE WHEN dedicated THEN ceil(vcpu * $2::numeric) ELSE vcpu END) FILTER (WHERE created_at > now() - interval '30 days'), 0) - coalesce(sum(CASE WHEN dedicated THEN ceil(vcpu * $2::numeric) ELSE vcpu END) FILTER (WHERE deleted_at > now() - interval '30 days'), 0) AS vcpu,
+        coalesce(sum(CASE WHEN dedicated THEN ceil(memory_mb * $3::numeric) ELSE memory_mb END) FILTER (WHERE created_at > now() - interval '30 days'), 0) - coalesce(sum(CASE WHEN dedicated THEN ceil(memory_mb * $3::numeric) ELSE memory_mb END) FILTER (WHERE deleted_at > now() - interval '30 days'), 0) AS "memoryMb",
         coalesce(sum(disk_gb) FILTER (WHERE created_at > now() - interval '30 days'), 0) - coalesce(sum(disk_gb) FILTER (WHERE deleted_at > now() - interval '30 days'), 0) AS "storageGb"
-      FROM servers WHERE pool_id = $1 AND vdc_id IS NULL`, [p.id]);
+      FROM servers WHERE pool_id = $1 AND vdc_id IS NULL`, [p.id, ratiosOf(p).cpu_overcommit, ratiosOf(p).memory_overcommit]);
     const soonest = (['vcpu', 'memoryMb', 'storageGb'] as const).map((res) => ({ res, perDay: Number(g[res]) / 30, free: cap.available[res] ?? 0 }))
       .filter((x) => x.perDay > 0 && x.free > 0).map((x) => ({ res: x.res, days: x.free / x.perDay })).sort((a, b) => a.days - b.days)[0];
     if (soonest && soonest.days < 30) add('POOL_FORECAST', soonest.days < 7 ? 'danger' : 'warning', { pool: p.name, days: Math.max(1, Math.round(soonest.days)), resource: soonest.res }, '/admin/catalog?tab=pools', `forecast:${p.id}`);
@@ -85,11 +87,12 @@ export async function staffInsights(): Promise<Insight[]> {
   if (ops.stuck) add('OPERATIONS_STUCK', 'danger', { count: ops.stuck }, '/admin/servers?tab=operations');
   if (ops.failed) add('OPERATIONS_FAILED', 'warning', { count: ops.failed }, '/admin/servers?tab=operations');
 
-  // Ended without learning what the platform did (OUTCOME_UNKNOWN) or on a VM that is not the server's (VM_MISMATCH):
+  // Ended without learning what the platform did (OUTCOME_UNKNOWN), on a VM that is not the server's (VM_MISMATCH) or
+  // without the reservation of a dedicated server (RESERVATION_NOT_APPLIED):
   // nothing was undone and nothing retries by itself, so someone has to look. Gone once the server has an operation
   // that succeeded afterwards (a retry of the same operation takes it out of "failed" at once).
   const { rows: [decide] } = await pool.query(`SELECT count(*)::int AS n FROM operations o JOIN servers s ON s.id = o.server_id
-    WHERE o.status = 'failed' AND o.error_code IN ('OUTCOME_UNKNOWN', 'VM_MISMATCH') AND coalesce(o.finished_at, o.updated_at) > now() - interval '14 days' AND s.deleted_at IS NULL
+    WHERE o.status = 'failed' AND o.error_code IN ('OUTCOME_UNKNOWN', 'VM_MISMATCH', 'RESERVATION_NOT_APPLIED') AND coalesce(o.finished_at, o.updated_at) > now() - interval '14 days' AND s.deleted_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM operations l WHERE l.server_id = o.server_id AND l.status = 'succeeded' AND l.created_at > o.created_at)`);
   if (decide.n) add('OPERATIONS_NEED_DECISION', 'danger', { n: decide.n }, '/admin/servers?tab=operations');
 
@@ -109,11 +112,14 @@ export async function staffInsights(): Promise<Insight[]> {
   else if (!m.lastSuccessfulBackup) add('BACKUP_NEVER', 'warning', {}, '/admin/system');
   else if (Date.now() - Date.parse(m.lastSuccessfulBackup.time) > 26 * 3600_000) add('BACKUP_STALE', 'warning', { hours: Math.round((Date.now() - Date.parse(m.lastSuccessfulBackup.time)) / 3600_000) }, '/admin/system');
 
-  // Packages no active location can currently host.
-  const { rows: pkgs } = await pool.query(`SELECT p.id, p.name, p.vcpu, p.memory_mb, p.disk_gb, ARRAY(SELECT pool_id FROM package_pools WHERE package_id = p.id) AS pools FROM packages p WHERE p.active`);
+  // Packages no active location can currently host (a dedicated one: where its guarantee holds). Those of an inactive type are not for sale.
+  const { rows: pkgs } = await pool.query(`SELECT p.id, p.name, p.vcpu, p.memory_mb, p.disk_gb, t.guarantee = 'dedicated' AS dedicated, ARRAY(SELECT pool_id FROM package_pools WHERE package_id = p.id) AS pools
+    FROM packages p JOIN server_types t ON t.key = p.type_key WHERE p.active AND t.active`);
+  const ratios = new Map(pools.map((p) => [p.id, ratiosOf(p)]));
+  const guarantees = await guaranteesOf();
   for (const k of pkgs) {
-    const fits = k.pools.some((id: string) => { const c = caps.get(id); return c && k.vcpu <= c.available.vcpu && k.memory_mb <= c.available.memoryMb && k.disk_gb <= c.available.storageGb; });
-    if (!fits) add('PACKAGE_UNSELLABLE', 'warning', { package: k.name }, '/admin/catalog?tab=packages', `pkg:${k.id}`);
+    const sellable = k.pools.some((id: string) => { const c = caps.get(id); return c && (!k.dedicated || guarantees.get(id)) && fits(c.available, costOf({ vcpu: k.vcpu, memoryMb: k.memory_mb, diskGb: k.disk_gb }, k.dedicated, ratios.get(id)!)); });
+    if (!sellable) add('PACKAGE_UNSELLABLE', 'warning', { package: k.name }, '/admin/catalog?tab=packages', `pkg:${k.id}`);
   }
 
   const { rows: [a] } = await pool.query(`SELECT count(*)::int AS n FROM users WHERE 'admin' = ANY(string_to_array(coalesce(role, ''), ',')) AND NOT two_factor_enabled AND NOT coalesce(banned, false)`);

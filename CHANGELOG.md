@@ -14,6 +14,17 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
 
 ## [Unreleased]
 
+### Added
+- **Server types: VPS, VDS and your own** (Settings → Servers → Server types; [docs/catalog.md](docs/catalog.md#sunucu-türleri)).
+  A package and a custom size rule belong to a type, with its name and description in both languages, icon, order and
+  state; the order page, the lists, the filters and the CSV files show it. A type is *shared* (a label) or *dedicated*: a
+  dedicated server counts one to one against its location and is sold only where the promise holds. On vCenter and
+  Hyper-V its CPU and memory are reserved on the hypervisor; on vCenter the reservation is read back before the server
+  is handed over, and the customer sees the claim only once it is confirmed. Elsewhere the location must not oversell CPU
+  and memory (1:1, sharing its compute with no other location). No pinned or physical cores are promised. Not tried on a
+  real vCenter or Hyper-V host.
+- One migration (`093_server_types`). Every existing package, rule and server becomes VPS and keeps working as it did.
+
 ## [0.9.0] - 2026-12-01
 
 Eighth public release, still **beta**. What was found by installing 0.8.0 on a private network without a domain name,

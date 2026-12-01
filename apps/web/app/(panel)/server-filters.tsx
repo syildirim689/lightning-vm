@@ -13,6 +13,7 @@ import { apiFetch } from '../../lib/api';
 import { fold } from '../../lib/note-line';
 import { useApiAction, useApiQuery } from '../../lib/query';
 import type { Server } from './servers-ui';
+import { typeIconName, useTypeText } from './server-types-ui';
 
 const groups = ['all', 'running', 'stopped', 'problem', 'busy', 'trash'] as const;
 // Running, stopped, problem, busy (being created or deleted), or waiting out its deletion grace period.
@@ -28,12 +29,13 @@ export function useServerFilters(all: Server[]) {
   const [state, setState] = useQueryState('state', parseAsStringLiteral(groups).withDefault('all'));
   const [tag, setTag] = useQueryState('tag', parseAsString.withDefault(''));
   const [project, setProject] = useQueryState('project', parseAsString.withDefault('')); // the customer's own projects; "none" = in no project
+  const [type, setType] = useQueryState('type', parseAsString.withDefault('')); // a server type's key
   const [owner, setOwner] = useQueryState('owner', parseAsString.withDefault('')); // staff: one customer's servers, by exact e-mail
   const [sort, setSort] = useQueryState('sort', parseAsStringLiteral(['newest', 'name', 'size', 'price', 'state'] as const).withDefault('newest'));
   const servers = owner ? all.filter((s) => s.ownerEmail === owner) : all; // the counts and tags follow the chosen owner too
   const needle = fold(q.trim());
   const shown = servers.filter((s) => (state === 'all' || stateGroup(s) === state) && (!tag || !!s.tags?.includes(tag))
-    && (!project || (project === 'none' ? !s.projectId : s.projectId === project))
+    && (!project || (project === 'none' ? !s.projectId : s.projectId === project)) && (!type || s.typeKey === type)
     && (!needle || [s.name, s.address, s.location, s.poolName, s.imageName, s.ownerEmail, s.notes, ...(s.tags ?? [])].some((x) => x && fold(x).includes(needle))))
     // Names sort numerically (web-2 before web-10); size puts the biggest machines (RAM, then vCPU) first;
     // state puts what needs a look first (problems, then busy, stopped, running, trash), newest first within each.
@@ -41,15 +43,19 @@ export function useServerFilters(all: Server[]) {
       : sort === 'size' ? b.memoryMb - a.memoryMb || b.vcpu - a.vcpu
       : sort === 'price' ? Number(b.priceMonthly) - Number(a.priceMonthly) || a.name.localeCompare(b.name, undefined, { numeric: true })
       : (sort === 'state' ? attention.indexOf(stateGroup(a)) - attention.indexOf(stateGroup(b)) : 0) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
-  const filtered = !!q || state !== 'all' || !!tag || !!project;
-  const clear = () => { void setQ(null); void setState(null); void setTag(null); void setProject(null); };
-  return { shown, servers, q, setQ, state, setState, tag, setTag, project, setProject, owner, setOwner, sort, setSort, filtered, clear };
+  const filtered = !!q || state !== 'all' || !!tag || !!project || !!type;
+  const clear = () => { void setQ(null); void setState(null); void setTag(null); void setProject(null); void setType(null); };
+  return { shown, servers, q, setQ, state, setState, tag, setTag, project, setProject, type, setType, owner, setOwner, sort, setSort, filtered, clear };
 }
 
 // manageTags: the chosen tag can be renamed or removed on all of the caller's own servers (the customer's list).
 export function ServerFilters({ f, placeholder, manageTags }: { f: ReturnType<typeof useServerFilters>; placeholder: string; manageTags?: boolean }) {
   const t = useTranslations('Servers');
   const tags = [...new Set(f.servers.flatMap((s) => s.tags ?? []))].sort((a, b) => a.localeCompare(b));
+  const tt = useTranslations('ServerTypes.filter');
+  const typeText = useTypeText();
+  // One tap per type, once the servers are of more than one (with how many each).
+  const types = [...new Map(f.servers.filter((s) => s.typeKey).map((s) => [s.typeKey!, s])).values()];
   const counts = f.servers.reduce<Record<string, number>>((acc, s) => { acc[stateGroup(s)] = (acc[stateGroup(s)] ?? 0) + 1; return acc; }, {});
   return <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end">
     <SearchField aria-label={t('list.search')} value={f.q} onChange={(v) => f.setQ(v || null)} className="w-full md:w-72">
@@ -63,6 +69,11 @@ export function ServerFilters({ f, placeholder, manageTags }: { f: ReturnType<ty
         className={`min-h-11 rounded-lg border px-3 text-sm transition-colors duration-150 ${f.state === k ? 'border-accent bg-accent-soft text-accent-soft-foreground' : 'border-border hover:border-accent'}`}>
         {t(`list.filter.${k}`)} <span className="tabular-nums text-muted">{k === 'all' ? f.servers.length : counts[k] ?? 0}</span></button>)}
     </div>
+    {(types.length > 1 || !!f.type) && <div role="group" aria-label={tt('label')} className="flex flex-wrap gap-1.5">
+      {types.map((s) => <button key={s.typeKey} type="button" aria-pressed={f.type === s.typeKey} onClick={() => f.setType(f.type === s.typeKey ? null : s.typeKey!)}
+        className={`flex min-h-11 items-center gap-1.5 rounded-lg border px-3 text-sm transition-colors duration-150 ${f.type === s.typeKey ? 'border-accent bg-accent-soft text-accent-soft-foreground' : 'border-border hover:border-accent'}`}>
+        <I name={typeIconName(s.typeIcon)} size={13} className="text-muted"/>{typeText.name({ nameTr: s.typeNameTr ?? s.typeKey!, nameEn: s.typeNameEn ?? s.typeKey! })} <span className="tabular-nums text-muted">{f.servers.filter((x) => x.typeKey === s.typeKey).length}</span></button>)}
+    </div>}
     {/* A few tags are one tap each (with how many servers carry them); many go in a menu. */}
     {tags.length > 0 && tags.length <= 12 ? <div role="group" aria-label={t('list.tag')} className="flex flex-wrap gap-1.5">
       {tags.map((x) => <button key={x} type="button" aria-pressed={f.tag === x} onClick={() => f.setTag(f.tag === x ? null : x)}

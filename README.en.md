@@ -142,6 +142,11 @@ What is not the same everywhere (the table under "Platform kapsamı" above has e
   ticket's subject) the field stays empty and the proposal is one click away. Authenticator apps and passkey
   managers now show the installation's own name and the account's e-mail address
   ([docs/proposals.md](docs/proposals.md), Turkish).
+- **Server types (2026-12-01, not yet in a release).** VPS, VDS and your own: a type on packages and custom size rules, a
+  choice by type on the order page, labels and filters in the lists. A dedicated type (VDS) counts 1:1 against the
+  location and is sold only where the promise holds: a hypervisor reservation on vCenter (read back) and Hyper-V,
+  elsewhere a location that does not oversell CPU and memory. No pinned cores are promised; not tried on a real vCenter
+  or Hyper-V host ([docs/catalog.md](docs/catalog.md), Turkish).
 - **Stability, accessibility and new helpers (2026-11-23, in 0.8.0).** Round two of the usability review
   (15 candidates: 9 done, 1 in part, 5 left with the reason; 14 defects found and fixed on the way). A server's page
   says what to do next from its real state (no recent backup, no firewall, the panel still keeping the root password,

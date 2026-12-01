@@ -20,16 +20,19 @@ import { VdcAdmin } from './vdc-ui';
 import { IpAddresses, IpPoolEdit, PoolIpOptions, type IpPoolRow } from './ip-ui';
 import { packageName, uniqueName } from '../../../../lib/proposals';
 import { useProposal } from '../../../../lib/use-proposal';
+import { TypeBadge, useServerTypes, useTypeText, type Guarantee } from '../../server-types-ui';
 
 type Inventory = { compute: { moref: string; name: string; kind: string }[]; datastores: { moref: string; name: string }[]; networks: { moref: string; name: string; vlan: number | null }[]; vms: { moref: string; name: string; template: boolean }[] };
 type Connection = { id: string; name: string };
 type Layer = Record<string, number>;
-type Capacity = { physical: Layer; headroom: Layer; offered: Layer; used: Layer; reserved: Layer; available: Layer; realFreeGb: number; warnings: string[] };
+type Capacity = { physical: Layer; headroom: Layer; offered: Layer; used: Layer; reserved: Layer; available: Layer; realFreeGb: number; warnings: string[];
+  dedicated?: { vcpu: number; memoryMb: number } }; // dedicated: what dedicated servers add up to, at their own size
 type Pool = { id: string; name: string; location: string; locationId: string | null; connectionName: string; cpuOvercommit: number; memoryOvercommit: number; storageOvercommit: number; capacity: Capacity; customRule: Record<string, unknown> | null;
   extraIpv4Max: number; extraIpv4Price: string; trafficGb: number | null; connectionId: string; computeMoref: string; networkMoref: string; datastoreMorefs: string[];
+  guarantee?: Guarantee; // what a dedicated type may promise here: reserved on the hypervisor, not oversold (1:1), or null: nothing
   reserveCpuPct: number; reserveMemoryPct: number; reserveStoragePct: number; active: boolean; backupDatastore: string | null; extraDiskPriceGb: string | null; privatePortgroup: string | null; privateVlanMin: number | null; privateVlanMax: number | null };
 type Pkg = { id: string; name: string; vcpu: number; memoryMb: number; diskGb: number; priceMonthly: string; priceHourly: string | null; currency: string; poolIds: string[]; imageIds: string[];
-  trafficGb: number | null; sort: number; active: boolean };
+  trafficGb: number | null; sort: number; active: boolean; typeKey?: string };
 type Image = { id: string; name: string; family: string; connectionId: string; templateMoref: string; templateName: string | null; minDiskGb: number; cloudInit: boolean };
 type IpPool = IpPoolRow;
 // projectName: on a project's row (email is then its owner). usage: what counts against the row today (absent on the default row and from an older API).
@@ -65,6 +68,10 @@ export default function Catalog() {
   const [tab, setTab] = useQueryState('tab', parseAsString.withDefault('pools'));
   const [find, setFind] = useQueryState('q', parseAsString.withDefault('').withOptions({ history: 'replace', throttleMs: 300 }));
   const pools = useApiQuery<{ pools: Pool[] }>(keys.pools, '/admin/pools').data?.pools;
+  const types = useServerTypes().data?.types ?? [];
+  const typeText = useTypeText();
+  const tf = useTranslations('ServerTypes.filter');
+  const [typeFilter, setTypeFilter] = useQueryState('type', parseAsString.withDefault(''));
   const packages = useApiQuery<{ packages: Pkg[] }>(keys.packages, '/admin/packages').data?.packages ?? [];
   const images = useApiQuery<{ images: Image[] }>(keys.images, '/admin/images').data?.images ?? [];
   const ipPools = useApiQuery<{ ipPools: IpPool[] }>(keys.ip, '/admin/ip-pools').data?.ipPools ?? [];
@@ -84,7 +91,8 @@ export default function Catalog() {
       {[0, 1, 2].map((i) => <div key={i} className="h-28 animate-pulse rounded-2xl bg-default/50"/>)}</div></>;
   // Search across a tab's rows once there are more than a handful (kept in the address).
   const match = (...parts: (string | number | null | undefined)[]) => !find.trim() || fold(parts.join(' ')).includes(fold(find.trim()));
-  const shownPackages = packages.filter((p) => match(p.name, p.currency, p.poolIds.map((id) => pools.find((x) => x.id === id)?.name).join(' ')));
+  const typeOf = (k?: string) => types.find((x) => x.key === k);
+  const shownPackages = packages.filter((p) => (!typeFilter || p.typeKey === typeFilter) && match(p.name, p.currency, typeOf(p.typeKey) && typeText.name(typeOf(p.typeKey)!), p.poolIds.map((id) => pools.find((x) => x.id === id)?.name).join(' ')));
   const shownImages = images.filter((i) => match(i.name, i.family, i.templateName));
   const search = (n: number) => n > 6 && <SearchField aria-label={t('find')} value={find} onChange={setFind} className="w-full sm:w-72">
     <SearchField.Group><SearchField.SearchIcon/><SearchField.Input placeholder={t('find')}/><SearchField.ClearButton/></SearchField.Group>
@@ -117,17 +125,21 @@ export default function Catalog() {
       </Tabs.Panel>
 
       <Tabs.Panel id="packages" className="flex flex-col gap-4 pt-5">
-        <div className="flex flex-wrap items-center justify-end gap-2">{search(packages.length)}<span className="flex-1"/>{packages.length > 0 && <Button variant="secondary" onPress={() => downloadCsv('packages', ['name', 'vcpu', 'memory_gb', 'disk_gb', 'price_monthly', 'currency', 'traffic_gb', 'locations'],
-          packages.map((p) => [p.name, p.vcpu, p.memoryMb / 1024, p.diskGb, p.priceMonthly, p.currency, p.trafficGb ?? '', p.poolIds.map((id) => pools.find((x) => x.id === id)?.name ?? id).join(' / ')]))}>
+        <div className="flex flex-wrap items-end justify-end gap-2">{search(packages.length)}
+          {types.length > 1 && <SelectInput className="w-full sm:w-56" label={tf('label')} value={typeFilter} onChange={(v) => setTypeFilter(v || null)}
+            options={[{ id: '', label: tf('all') }, ...types.map((x) => ({ id: x.key, label: typeText.name(x) }))]}/>}
+          <span className="flex-1"/>{packages.length > 0 && <Button variant="secondary" onPress={() => downloadCsv('packages', ['name', 'vcpu', 'memory_gb', 'disk_gb', 'price_monthly', 'currency', 'traffic_gb', 'locations', 'type'],
+          packages.map((p) => [p.name, p.vcpu, p.memoryMb / 1024, p.diskGb, p.priceMonthly, p.currency, p.trafficGb ?? '', p.poolIds.map((id) => pools.find((x) => x.id === id)?.name ?? id).join(' / '), p.typeKey ?? '']))}>
           <I name="download" size={15}/>{t('export')}</Button>}
           {pools.length > 0 && <FormModal title={t('packages.new')} label={t('packages.new')}>{(close) => <PackageForm pools={pools} images={images} taken={packages.map((x) => x.name)} onSaved={close}/>}</FormModal>}</div>
         {!pools.length && <Notice tone="warning"><span className="flex flex-wrap items-center gap-3">{t('packages.needPool')}
           <Button size="sm" variant="secondary" onPress={() => setTab('pools')}>{t('packages.toPools')}<I name="arrow-right" size={14}/></Button></span></Notice>}
         <DataTable label={t('packages.title')} rows={shownPackages} rowKey={(p) => p.id} empty={find ? t('noMatch') : t('packages.empty')}
-          sortBy={{ name: (p) => p.name, cpu: (p) => p.vcpu, ram: (p) => p.memoryMb, disk: (p) => p.diskGb, price: (p) => Number(p.priceMonthly) }}
-          columns={[{ id: 'name', label: t('col.name') }, { id: 'cpu', label: 'vCPU' }, { id: 'ram', label: 'RAM' }, { id: 'disk', label: t('col.disk') }, { id: 'price', label: t('col.price') }, { id: 'sell', label: t('packages.sellable') }, { id: 'act', label: <span className="sr-only">{t('remove')}</span> }]}
-          cells={(p) => [<span key="n" className="flex flex-col"><span className="font-medium">{p.name}</span><span className="text-xs text-muted">{p.trafficGb ? t('packages.trafficShort', { gb: p.trafficGb }) : t('packages.unlimited')}</span></span>, p.vcpu, `${format.number(p.memoryMb / 1024, { maximumFractionDigits: 1 })} GB`, `${p.diskGb} GB`,
-            <span key="p" className="flex flex-col"><span className="tabular-nums">{money(p.priceMonthly, p.currency)}</span><span className="text-xs tabular-nums text-muted">{t('packages.perVcpu', { price: money(String(Number(p.priceMonthly) / p.vcpu), p.currency) })}</span></span>, <Sellable key="s" pkg={p} pools={pools}/>,
+          sortBy={{ name: (p) => p.name, type: (p) => p.typeKey ?? '', cpu: (p) => p.vcpu, ram: (p) => p.memoryMb, disk: (p) => p.diskGb, price: (p) => Number(p.priceMonthly) }}
+          columns={[{ id: 'name', label: t('col.name') }, { id: 'type', label: t('packages.type') }, { id: 'cpu', label: 'vCPU' }, { id: 'ram', label: 'RAM' }, { id: 'disk', label: t('col.disk') }, { id: 'price', label: t('col.price') }, { id: 'sell', label: t('packages.sellable') }, { id: 'act', label: <span className="sr-only">{t('remove')}</span> }]}
+          cells={(p) => [<span key="n" className="flex flex-col"><span className="font-medium">{p.name}</span><span className="text-xs text-muted">{p.trafficGb ? t('packages.trafficShort', { gb: p.trafficGb }) : t('packages.unlimited')}</span></span>,
+            typeOf(p.typeKey) ? <TypeBadge key="ty" type={typeOf(p.typeKey)!} dedicated={typeOf(p.typeKey)!.guarantee === 'dedicated'}/> : p.typeKey ?? '–', p.vcpu, `${format.number(p.memoryMb / 1024, { maximumFractionDigits: 1 })} GB`, `${p.diskGb} GB`,
+            <span key="p" className="flex flex-col"><span className="tabular-nums">{money(p.priceMonthly, p.currency)}</span><span className="text-xs tabular-nums text-muted">{t('packages.perVcpu', { price: money(String(Number(p.priceMonthly) / p.vcpu), p.currency) })}</span></span>, <Sellable key="s" pkg={p} pools={pools} dedicated={typeOf(p.typeKey)?.guarantee === 'dedicated'}/>,
             <span key="a" className="flex justify-end gap-1"><FormModal edit title={t('packages.editTitle', { name: p.name })} label={t('edit')} ariaLabel={t('editOf', { name: p.name })}>
               {(close) => <PackageForm pools={pools} images={images} pkg={p} onSaved={close}/>}</FormModal>{removeButton(`/admin/packages/${p.id}`, p.name)}</span>]}/>
       </Tabs.Panel>
@@ -193,12 +205,14 @@ function PoolCard({ pool, actions }: { pool: Pool; actions: React.ReactNode }) {
   const row = (key: string, layer: Layer, cpu: string, mem: string, disk: string) => ({ key, cells: [t(`layer.${key as 'physical'}`), format.number(layer[cpu] ?? 0),
     `${format.number(Math.round((layer[mem] ?? 0) / 1024))} GB`, `${format.number(layer[disk] ?? 0)} GB`] });
   const rows = [row('physical', c.physical, 'cores', 'memoryMb', 'storageGb'), row('headroom', c.headroom, 'cores', 'memoryMb', 'storageGb'), row('offered', c.offered, 'vcpu', 'memoryMb', 'storageGb'),
-    row('reserved', c.reserved, 'vcpu', 'memoryMb', 'diskGb'), row('used', c.used, 'vcpu', 'memoryMb', 'storageProvisionedGb'), row('available', c.available, 'vcpu', 'memoryMb', 'storageGb')];
+    row('reserved', c.reserved, 'vcpu', 'memoryMb', 'diskGb'),
+    ...(c.dedicated && (c.dedicated.vcpu || c.dedicated.memoryMb) ? [{ key: 'dedicated', cells: [t('layer.dedicated'), format.number(c.dedicated.vcpu), `${format.number(Math.round(c.dedicated.memoryMb / 1024))} GB`, '–'] }] : []), row('used', c.used, 'vcpu', 'memoryMb', 'storageProvisionedGb'), row('available', c.available, 'vcpu', 'memoryMb', 'storageGb')];
   return <Card>
     <Card.Header className="flex flex-row items-start justify-between gap-3">
       <div className="min-w-0">
         <Card.Title className="text-base font-semibold">{pool.name} <span className="text-sm font-normal text-muted">· {pool.location || '–'} · {pool.connectionName}</span></Card.Title>
         <Card.Description className="text-xs text-muted">{t('pools.ratios', { cpu: pool.cpuOvercommit, memory: pool.memoryOvercommit, storage: pool.storageOvercommit })}</Card.Description>
+        {pool.guarantee !== undefined && <div className="mt-1.5 flex"><PoolGuarantee guarantee={pool.guarantee}/></div>}
       </div>
       {actions}
     </Card.Header>
@@ -215,7 +229,7 @@ function PoolCard({ pool, actions }: { pool: Pool; actions: React.ReactNode }) {
       {c.warnings.map((w) => <Notice key={w} tone="warning">{t(`warning.${w as 'STORAGE_OVERPROVISIONED'}`)}</Notice>)}
       <Disclosure>
         <Disclosure.Heading><Disclosure.Trigger className="flex items-center gap-2 text-sm font-medium text-accent">{pool.customRule ? t('rule.edit') : t('rule.add')}<Disclosure.Indicator/></Disclosure.Trigger></Disclosure.Heading>
-        <Disclosure.Content><Disclosure.Body className="pt-3"><RuleForm poolId={pool.id} rule={pool.customRule}/></Disclosure.Body></Disclosure.Content>
+        <Disclosure.Content><Disclosure.Body className="pt-3"><RuleForm poolId={pool.id} rule={pool.customRule} guarantee={pool.guarantee}/></Disclosure.Body></Disclosure.Content>
       </Disclosure>
       <Disclosure>
         <Disclosure.Heading><Disclosure.Trigger className="flex items-center gap-2 text-sm font-medium text-accent">{t('ipm.extraTitle', { n: pool.extraIpv4Max })}<Disclosure.Indicator/></Disclosure.Trigger></Disclosure.Heading>
@@ -226,6 +240,22 @@ function PoolCard({ pool, actions }: { pool: Pool; actions: React.ReactNode }) {
       <PoolPrivateNetworks pool={pool}/>
     </Card.Content>
   </Card>;
+}
+
+// Whether a dedicated type can be sold in this location, and on what ground (the platform reserves, or nothing is oversold).
+function PoolGuarantee({ guarantee }: { guarantee: Guarantee }) {
+  const t = useTranslations('ServerTypes.badge');
+  return <span title={guarantee ? undefined : t('noneHelp')}><StatusChip tone={guarantee ? 'success' : 'default'}>{guarantee ? t(guarantee) : t('none')}</StatusChip></span>;
+}
+
+// Which type a package or custom rule belongs to: the active ones, and its current one when that was switched off since.
+function TypeSelect({ value, onChange, error }: { value: string; onChange: (v: string) => void; error?: string }) {
+  const tt = useTranslations('ServerTypes');
+  const typeText = useTypeText();
+  const doc = useServerTypes().data;
+  if (!doc) return null;
+  return <SelectInput label={tt('form.type')} help={tt('form.typeHelp')} value={value} onChange={onChange} error={error}
+    options={doc.types.filter((x) => x.active || x.key === value).map((x) => ({ id: x.key, label: typeText.name(x), description: tt(`guarantee.${x.guarantee}`) }))}/>;
 }
 
 // Private networks here: the distributed port group whose switch carries them and the VLANs they may take.
@@ -358,17 +388,25 @@ const ruleDefaults = { cpuMin: '1', cpuMax: '16', cpuStep: '1', memoryMinMb: '10
   minMemoryMbPerVcpu: '1024', maxMemoryMbPerVcpu: '8192', priceVcpu: '', priceMemoryGb: '', priceDiskGb: '', currency: 'EUR' };
 const currencies = ['EUR', 'USD', 'TRY', 'GBP'];
 
-function RuleForm({ poolId, rule }: { poolId: string; rule: Record<string, unknown> | null }) {
+function RuleForm({ poolId, rule, guarantee }: { poolId: string; rule: Record<string, unknown> | null; guarantee?: Guarantee }) {
   const t = useTranslations('Catalog');
+  const tt = useTranslations('ServerTypes.form');
   const saved = useSaved();
-  const f = useApiForm(Object.fromEntries(ruleKeys.map((k) => [k, rule ? String(rule[ruleColumns[k]]) : ruleDefaults[k]])) as Record<(typeof ruleKeys)[number], string>);
+  const types = useServerTypes().data;
+  const f = useApiForm({ ...Object.fromEntries(ruleKeys.map((k) => [k, rule ? String(rule[ruleColumns[k]]) : ruleDefaults[k]])) as Record<(typeof ruleKeys)[number], string>,
+    typeKey: String(rule?.type_key ?? rule?.typeKey ?? types?.settings.defaultKey ?? '') });
+  const dedicated = types?.types.find((x) => x.key === f.values.typeKey)?.guarantee === 'dedicated';
   // Memory is entered in GB here and stored in MB.
   const field = (k: (typeof ruleKeys)[number], gb = false) => <NumberInput key={k} label={t(`rule.${k}`)} error={f.fieldError(k)} minValue={0}
     value={num(f.values[k]) !== undefined ? (gb ? num(f.values[k])! / 1024 : num(f.values[k])) : undefined} step={gb ? 0.5 : 1}
     onChange={(v) => f.set(k)(str(v === undefined ? undefined : gb ? Math.round(v * 1024) : v))}/>;
   const money = (k: 'priceVcpu' | 'priceMemoryGb' | 'priceDiskGb') => <TextInput format="money" key={k} label={t(`rule.${k}`)} value={f.values[k]} onChange={f.set(k)} error={f.fieldError(k)} placeholder="0.00"/>;
-  return <form className="flex flex-col gap-4" noValidate onSubmit={async (e) => { e.preventDefault(); saved(await f.submit('PUT', `/admin/pools/${poolId}/custom-rule`)); }}>
+  return <form className="flex flex-col gap-4" noValidate onSubmit={async (e) => { e.preventDefault(); saved(await f.submit('PUT', `/admin/pools/${poolId}/custom-rule`, { ...f.values, typeKey: f.values.typeKey || undefined })); }}>
     <p className="text-sm text-muted">{t('rule.explain')}</p>
+    <FieldGroup title={tt('type')} cols={1}>
+      <TypeSelect value={f.values.typeKey} onChange={f.set('typeKey')} error={f.fieldError('typeKey')}/>
+      {dedicated && guarantee === null && <Notice tone="warning">{tt('ruleBlocked')}</Notice>}
+    </FieldGroup>
     <FieldGroup title={t('form.cpuRange')} cols={3}>{field('cpuMin')}{field('cpuMax')}{field('cpuStep')}</FieldGroup>
     <FieldGroup title={t('form.memoryRange')} cols={3}>{field('memoryMinMb', true)}{field('memoryMaxMb', true)}{field('memoryStepMb', true)}</FieldGroup>
     <FieldGroup title={t('form.diskRange')} cols={3}>{field('diskMinGb')}{field('diskMaxGb')}{field('diskStepGb')}</FieldGroup>
@@ -411,10 +449,12 @@ function ImageForm({ connections, image, taken = [], onSaved }: { connections: C
 function PackageForm({ pools, images, pkg, taken = [], onSaved }: { pools: Pool[]; images: Image[]; pkg?: Pkg; taken?: string[]; onSaved: () => void }) {
   const t = useTranslations('Catalog');
   const format = useFormatter();
+  const tt = useTranslations('ServerTypes.form');
+  const types = useServerTypes().data;
   const saved = useSaved(onSaved);
   const f = useApiForm(pkg ? { name: pkg.name, vcpu: String(pkg.vcpu), memoryMb: String(pkg.memoryMb), diskGb: String(pkg.diskGb), trafficGb: pkg.trafficGb ? String(pkg.trafficGb) : '',
-    priceMonthly: pkg.priceMonthly, priceHourly: pkg.priceHourly ?? '', currency: pkg.currency }
-    : { name: '', vcpu: '2', memoryMb: '4096', diskGb: '40', trafficGb: '', priceMonthly: '', priceHourly: '', currency: 'EUR' });
+    priceMonthly: pkg.priceMonthly, priceHourly: pkg.priceHourly ?? '', currency: pkg.currency, typeKey: pkg.typeKey ?? '' }
+    : { name: '', vcpu: '2', memoryMb: '4096', diskGb: '40', trafficGb: '', priceMonthly: '', priceHourly: '', currency: 'EUR', typeKey: types?.settings.defaultKey ?? '' });
   const [poolIds, setPoolIds] = useState<string[]>(pkg ? pkg.poolIds : pools.length === 1 ? [pools[0].id] : []);
   // A new package is named by what it gives ("2 vCPU · 4 GB · 40 GB") and follows the sizes until a name is typed.
   const { proposed: nameProposed } = useProposal(pkg ? undefined : packageName(Number(f.values.vcpu), Number(f.values.memoryMb), Number(f.values.diskGb), taken) ?? '', f.values.name, f.set('name'));
@@ -422,14 +462,19 @@ function PackageForm({ pools, images, pkg, taken = [], onSaved }: { pools: Pool[
   const price = Number(f.values.priceMonthly.replace(',', '.'));
   // Hourly price suggested from the monthly one (730 hours), unless the admin typed their own.
   const hourly = Number.isFinite(price) && price > 0 ? (price / 730).toFixed(4) : '';
+  // A dedicated type is sold only where its promise holds: the locations that cannot keep it are not offered.
+  const dedicated = types?.types.find((x) => x.key === f.values.typeKey)?.guarantee === 'dedicated';
+  const cannot = (p: Pool) => dedicated && p.guarantee === null;
+  const blocked = pools.filter((p) => cannot(p) && poolIds.includes(p.id));
   const tooSmall = images.filter((i) => imageIds.includes(i.id) && i.minDiskGb > Number(f.values.diskGb));
   return <form className="flex flex-col gap-4" noValidate
     onSubmit={async (e) => { e.preventDefault();
-      const body = { ...f.values, priceMonthly: f.values.priceMonthly.replace(',', '.'), priceHourly: (f.values.priceHourly || hourly).replace(',', '.'), poolIds, imageIds };
+      const body = { ...f.values, priceMonthly: f.values.priceMonthly.replace(',', '.'), priceHourly: (f.values.priceHourly || hourly).replace(',', '.'), poolIds, imageIds, typeKey: f.values.typeKey || undefined };
       // Sort order and on/off are not on this form; an edit keeps them.
       saved(await (pkg ? f.submit('PUT', `/admin/packages/${pkg.id}`, { ...body, sort: pkg.sort, active: pkg.active }) : f.submit('POST', '/admin/packages', body))); }}>
     <FieldGroup title={t('form.identity')} cols={1}>
       <TextInput maxLength={100} label={t('col.name')} value={f.values.name} onChange={f.set('name')} error={f.fieldError('name')} isRequired placeholder="Standard 2" proposed={nameProposed}/>
+      <TypeSelect value={f.values.typeKey} onChange={f.set('typeKey')} error={f.fieldError('typeKey')}/>
     </FieldGroup>
     <FieldGroup title={t('form.resources')} description={t('form.resourcesHelp')} cols={3}>
       <NumberInput label="vCPU" value={num(f.values.vcpu)} onChange={(v) => f.set('vcpu')(str(v))} minValue={1} maxValue={256} error={f.fieldError('vcpu')}/>
@@ -444,7 +489,8 @@ function PackageForm({ pools, images, pkg, taken = [], onSaved }: { pools: Pool[
       <SelectInput label={t('packages.currency')} value={f.values.currency} onChange={f.set('currency')} options={currencies.map((c) => ({ id: c, label: c }))} error={f.fieldError('currency')}/>
     </FieldGroup>
     <FieldGroup title={t('form.where')} description={t('form.whereHelp')} cols={1}>
-      <CheckboxList label={t('packages.pools')} value={poolIds} onChange={setPoolIds} error={f.fieldError('poolIds')} options={pools.map((p) => ({ id: p.id, label: p.name }))}/>
+      <CheckboxList label={t('packages.pools')} value={poolIds} onChange={setPoolIds} error={f.fieldError('poolIds')} options={pools.map((p) => ({ id: p.id, label: cannot(p) ? `${p.name} (${tt('poolOff')})` : p.name, isDisabled: cannot(p) && !poolIds.includes(p.id) }))}/>
+      {blocked.length > 0 && <Notice tone="warning">{tt('poolBlocked', { pools: blocked.map((p) => p.name).join(', ') })}</Notice>}
       <CheckboxList label={t('packages.images')} value={imageIds} onChange={setImageIds} options={images.map((i) => ({ id: i.id, label: `${i.name} (≥ ${i.minDiskGb} GB)` }))}/>
       {tooSmall.length > 0 && <Notice tone="warning">{t('form.diskTooSmall', { images: tooSmall.map((i) => i.name).join(', ') })}</Notice>}
     </FieldGroup>
@@ -610,12 +656,15 @@ function QuotaForm({ users, projects, quotas, subject, fixed, onSaved }: { users
 }
 
 // How many more of this package each of its pools can still take, and what runs out first (CPU, RAM or disk).
-function Sellable({ pkg, pools }: { pkg: Pkg; pools: Pool[] }) {
+// dedicated: a server of the package costs ceil(vCPU x ratio) and ceil(memory x ratio) of what the pool offers, and a pool
+// that cannot keep the promise sells none.
+function Sellable({ pkg, pools, dedicated }: { pkg: Pkg; pools: Pool[]; dedicated?: boolean }) {
   const t = useTranslations('Catalog');
   const mine = pools.filter((p) => pkg.poolIds.includes(p.id));
   if (!mine.length) return <span className="text-muted">–</span>;
   return <ul className="flex flex-col gap-1">{mine.map((p) => {
-    const r = sellable(p.capacity.available, pkg);
+    const r = !dedicated ? sellable(p.capacity.available, pkg) : p.guarantee === null ? { count: 0, limit: 'cpu' as const }
+      : sellable(p.capacity.available, { vcpu: Math.ceil(pkg.vcpu * p.cpuOvercommit), memoryMb: Math.ceil(pkg.memoryMb * p.memoryOvercommit), diskGb: pkg.diskGb });
     const tone = r.count === 0 ? 'bg-danger/15 text-danger' : r.count < 5 ? 'bg-warning/15 text-warning' : 'bg-success/15 text-success';
     const limit = t(('packages.limit.' + r.limit) as 'packages.limit.cpu');
     return <li key={p.id} className="flex items-center gap-2 text-xs" title={t('packages.sellableHint', { limit })}>

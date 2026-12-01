@@ -8,21 +8,27 @@ farkları: README'deki "Platform kapsamı" tablosu ve her platformun kendi belge
 1. **Yetki ve doğrulama (API):**
    - kullanıcı oturumu;
    - Idempotency-Key başlığı (zorunlu);
-   - paket veya özel kaynak, imaj, proje ve SSH anahtarları sunucu tarafında doğrulanır;
+   - paket veya özel kaynak, imaj, proje ve SSH anahtarları sunucu tarafında doğrulanır; paketin ya da kuralın
+     [türü](catalog.md#sunucu-türleri) etkin olmalı, ayrılmış (dedicated) ise konumun sözü tutulabilmelidir
+     (`GUARANTEE_NOT_ENFORCED`); sanal veri merkezinde ayrılmış paket reddedilir;
    - konumun bağlantısı sunucu oluşturabilmelidir: keşifte `cloneFromImage` yeteneği görülmüş olmalıdır (VMware'de
      bu vCenter ve şablondan kopyalama yetkisi demektir); yoksa `PROVISIONING_NOT_SUPPORTED`.
 2. **Kısa bir transaction** (dış çağrı yapılmaz):
    - kullanıcı satırı, ardından havuz satırı `FOR UPDATE` ile kilitlenir;
    - kota kontrol edilir (`QUOTA_EXCEEDED`);
-   - kapasite kontrol edilir (`CAPACITY_EXHAUSTED`);
+   - kapasite kontrol edilir (`CAPACITY_EXHAUSTED`); ayrılmış sunucu havuzun oranlarıyla ağırlıklanır
+     ([catalog.md](catalog.md#kapasitede-ayrılmış-sunucu)), kota ham boyutla sayılır;
+   - paketin ya da kuralın türü, etkinliği ve ayrılmış sunucunun sözü, havuz satırı kilitliyken bir kez daha okunur;
    - boş bir IP seçilir (`IP_EXHAUSTED`);
-   - sunucu, IP ataması ve işlem kaydı (`operations`) yazılır.
+   - sunucu (türü ve ayrılmış olup olmadığıyla: `type_key`, `dedicated`), IP ataması ve işlem kaydı (`operations`)
+     yazılır.
 3. **Kuyruğa alma:** BullMQ işinin kimliği işlem kimliğiyle aynıdır. Kuyruğa eklenemezse worker'ın
    kurtarma taraması işi PostgreSQL'den bulup kuyruğa ekler.
 4. **Worker adımları** (her biri `operations.step` alanına yazılır):
    - **`clone`:** şablondan kopyalanır (`CloneVM_Task`). Aynı anda CPU, RAM, disk büyütme, ağ kartı
      ve cloud-init özelleştirmesi (`CustomizationCloudinitPrep`, vSphere 7.0 U3+) uygulanır.
-     VMware görev kimliği beklemeye başlamadan önce kaydedilir.
+     VMware görev kimliği beklemeye başlamadan önce kaydedilir. Ayrılmış sunucuda aynı isteğe hipervizör
+     ayırması da eklenir ([aşağıda](#ayrılmış-sunucunun-ayırması)).
    - **`power_on`:** VM açılır.
    - **`readiness`:** hazır olma ölçütleri beklenir (aşağıda).
 5. **Sonuç:** sunucu `ready`, işlem `succeeded` olur.
@@ -39,6 +45,52 @@ Panel bu üçünü ayrı ayrı gösterir: güç durumu, "işletim sistemi hazır
 
 SSH (22) erişimi bu ölçüte dahil değildir. Panel sunucusunun müşteri ağına yol bulması gerekmez;
 bu kontrol ileride isteğe bağlı olarak eklenebilir.
+
+## Ayrılmış sunucunun ayırması
+Yalnızca sunucu satırında `dedicated` olan sunucu için çalışır (sipariş anında yazılır, sonradan değişmez); paylaşımlı
+sunucunun isteğine hiçbir alan eklenmez. Garanti sınıfları ve hangi platformda ne anlama geldiği:
+[catalog.md](catalog.md#sunucu-türleri).
+
+- **İstek:** worker, kopya (`/v1/vm/clone`: oluşturma ve yeniden kurulum) ve boyut değişikliği (`/v1/vm/resize`)
+  isteğine `reserve: true` ekler. vCenter'da ek olarak `cpuReservationMhz` gider: vCPU sayısı × havuzun hostlarının
+  (`compute_moref` altındaki hostlar, `vmware_hosts.cpu_mhz`) en yavaş saat hızı. Bellek için belleğin tamamı
+  ayrılır. Boyut değişikliğinde ayırma yeni boyuta göre aynı çağrıda yeniden yazılır; küçülen bir sunucuda eski büyük
+  ayırma kalmaz. Hyper-V `Set-VMProcessor -Reserve 100` çalıştırır; diğer platformların adaptörleri iki alanı yok
+  sayar. vCenter ve Hyper-V adaptörü ayırmayı yazamazsa çağrıyı başarısız bitirir (örneğin `reserve` var, `cpuReservationMhz`
+  yok: `INVALID_REQUEST`); VM'i ayırmasız oluşturmaz.
+- **Hız bilinmiyorsa:** vCenter'da hostların işlemci hızı keşifte okunmamışsa işlem `INVENTORY_STALE` ile durur
+  (yeniden denenmez); bağlantıyı yeniden keşfedin. Oluşturmada kopyadan önce, boyut değişikliğinde, geri dönüşte ve geri
+  yüklemede sunucu durdurulmadan önce durur. Yeniden kurulumda kontrol eski VM silindikten sonra, yeni kopyadan önce
+  yapılır; bu durumda sunucu VM'siz `error` durumunda kalır.
+- **Okuyup doğrulama (yalnız vCenter):** worker adaptörün yanıtına güvenmez. Sunucu açılmadan önce `/v1/vm/details`
+  ile `cpu.reservationMhz` ve `memory.reservationMb` okunur. Biri eksikse aynı boyut ayırmayla bir kez daha yazılır ve
+  yeniden okunur; hâlâ eksikse işlem `RESERVATION_NOT_APPLIED` ile biter. Kontrol şu noktalarda çalışır:
+  - oluşturma ve yeniden kurulumda kopyadan sonra, firewall ve açılıştan önce (adım `clone`);
+  - boyut değişikliğinde, sunucu yeniden açılmadan önce;
+  - anlık görüntüye dönüşte ve yedekten geri yüklemede, sunucu yeniden açılmadan önce (geri dönüş ya da geri yükleme
+    VM'i ayırmasız bırakabilir).
+
+  Kontrol tekrar çalıştırılabilir: ayırma yerindeyse hiçbir şey değiştirmez; önceki bir denemeden kalan görev
+  kimliği önce beklenir ve atılır, böylece onarım adımının sonucuyla karıştırılmaz.
+- **Onay kaydı:** `servers.reserved_at`, ayırmanın onaylandığının kanıtıdır: vCenter'da geri okunduğunda, Hyper-V'de
+  ayırmayı yapan çağrı başarıyla bittiğinde dolar. Yeniden kurulum, boyut değişikliği, geri dönüş ve geri yükleme
+  değişiklikten önce siler. Müşteri `guarantee` değerini ancak dolduktan sonra görür; o zamana kadar
+  `guaranteePending` `true`'dur ([catalog.md](catalog.md#müşteri-ne-görür-ne-zaman)).
+- **`RESERVATION_NOT_APPLIED` sonrası:** hata kalıcıdır, otomatik yeniden denenmez ve hiçbir şey geri alınmaz.
+  - *Oluşturma, yeniden kurulum:* sunucu açılmaz, `error` durumuna geçer; VM, IP ve kapasite yerinde kalır. "Yeniden
+    dene" kontrolü baştan yapar (VM zaten vardır, yeniden kopyalanmaz).
+  - *Boyut değişikliği:* VM yeni boyuttadır, bu yüzden boyut ve fiyat olduğu gibi kalır (geri alınmaz); sunucu
+    çalışıyorsa yeniden açılır. "Yeniden dene" fiyatı ve kapasiteyi yeniden işlemez; aynı boyutu ve ayırmayı yeniden
+    yazıp kontrolü tekrarlar.
+  - *Geri dönüş, geri yükleme:* VM değişmiştir; sunucu çalışıyorsa yeniden açılır, işlem başarısız görünür.
+
+  Müşteriye ve personele olağan "işlem başarısız" bildirimi gider; personel panosunda "işlem kararınızı bekliyor"
+  uyarısı (`OPERATIONS_NEED_DECISION`) çıkar. Uyarı, sunucuda sonradan başarıyla biten bir işlem olunca kalkar; o
+  işlem ayırmayı onaylamış olmaz.
+- **Panel dışında değişen ayırma izlenmez:** uzlaştırma (aşağıda) ayırmayı karşılaştırmaz; kontrol yalnızca yukarıdaki
+  işlemlerin içinde çalışır.
+- **Hyper-V:** ayırma çağrısı kopya ve boyut değişikliği betiğinin içindedir, başarısız olursa işlem başarısız olur.
+  Okuyup doğrulama yoktur. Denetim noktasına dönüşte ayırma yeniden uygulanmaz ve okunmaz ([hyperv.md](hyperv.md#ayrılmış-sunucular)).
 
 ## Güvenilirlik kuralları
 - **Doğruluk kaynağı:** PostgreSQL'dir. Redis/BullMQ yalnızca işlem kimliğini taşır.
@@ -80,7 +132,8 @@ bu kontrol ileride isteğe bağlı olarak eklenebilir.
 - **Kısmi başarısızlık:** oluşturma yarıda kalırsa sunucu `error` durumuna geçer, rezervasyonu ve
   IP'si korunur. Yönetici işlemi "Yeniden dene" ile kaldığı adımdan sürdürebilir ya da sunucu
   silinebilir. Başarısız bir boyut değişikliğinin yeniden denenmesi, sunucu o işlemden sonra değiştiyse (başka bir
-  boyut değişikliği) `409 SERVER_CHANGED` ile reddedilir; yeni bir boyut değişikliği istenir.
+  boyut değişikliği) `409 SERVER_CHANGED` ile reddedilir; yeni bir boyut değişikliği istenir. Ayırma yapılamayan
+  ayrılmış sunucunun oluşturması da aynı yoldan ilerler (`RESERVATION_NOT_APPLIED`, yukarıda).
 
 ## Silme ve kaynakların bırakılması
 Silme, sunucu adının aynen yazılmasını ister. Kilitli sunucu silinmez (`SERVER_LOCKED`).
@@ -141,13 +194,18 @@ tabloya bakın; burada yalnızca VMware dışında olmayanlar işaretlendi.
 
 - **Yeniden kurulum:** kaydedilen imajdan yeni bir VM; adresler, anahtarlar ve firewall'lar aynı kalır, isteğe bağlı
   yeni anahtar ve parola verilir. Eski VM önce silinir; kopyalama adımı başladıktan sonraki bir yeniden deneme bir daha
-  silmez. Eski diskteki uygulamanın lisansı havuza döner.
-- **Boyut değiştirme:** paket ya da özel boyut. Disk yalnızca büyür. Misafirin içindeki bölüm ve dosya sistemi panel
+  silmez. Eski diskteki uygulamanın lisansı havuza döner. Sunucunun türü ve ayrılmış olup olmadığı sunucu satırından
+  gelir; ayrılmış sunucuda yeni VM ayırmayla kopyalanır ve doğrulanır ([yukarıda](#ayrılmış-sunucunun-ayırması)).
+- **Boyut değiştirme:** paket ya da özel boyut, yalnızca sunucunun kendi türünde (`TYPE_CHANGE_NOT_SUPPORTED`).
+  Ayrılmış sunucunun ayırması yeni boyuta göre yeniden yazılır; kapasiteye yalnızca artış, ağırlığıyla sayılır. Türü
+  pasife alınmış bir sunucuyu müşteri panelin boyut penceresinden değiştiremez ([catalog.md](catalog.md#bilinen-sınırlar)).
+  Disk yalnızca büyür. Misafirin içindeki bölüm ve dosya sistemi panel
   tarafından büyütülmez: imajdaki cloud-init bunu sonraki açılışta yapıyorsa (growpart / resize_rootfs, çoğu bulut
   imajında varsayılan) büyür. Bu davranış denenmedi. Faturalandırma açıksa fark gün hesabıyla faturalanır
   ([billing.md](billing.md)).
 - **Kopyalama:** müşterinin bir sunucusunun, diskiyle birlikte, aynı konumda yeni ad, adres ve anahtarlarla kopyası.
-  oVirt'te yoktur (kopya yalnızca şablondan çıkar).
+  oVirt'te yoktur (kopya yalnızca şablondan çıkar). Kopya yeni bir siparişle aynı yoldan geçer: türü seçilen paketten
+  gelir, kaynak sunucudan değil.
 - **Snapshot, ek disk, güç zamanlaması:** her platformda. Ek disk eklemede yeniden deneme ikinci bir disk eklemez:
   önceki çağrının sonucu bilinmiyorsa worker önce VM'de, hiçbir kaydın sahiplenmediği, istenen boyutta bir disk arar ve
   onu benimser.
@@ -168,7 +226,8 @@ tabloya bakın; burada yalnızca VMware dışında olmayanlar işaretlendi.
   Yetkili personel bir sunucuyu beklemeden taşıyabilir; aynı temizlik uygulanır.
 - **Devralma (içe aktarma):** Yönetim → Sunucular → İçe aktar. Keşfedilen envanterdeki bir VM, bir müşterinin sunucusu
   olur: çalışmaya devam eder, yönetilen adı (`lvm-<sunucu kimliği>`) alır, boyutu platformdan okunur, adresi verilirse
-  konumun IP havuzundan kaydedilir.
+  konumun IP havuzundan kaydedilir. Sunucu varsayılan türü alır ve hiçbir zaman ayrılmış olmaz: hipervizörde bir şey
+  ayrılmamıştır, kapasitede de ham boyutuyla sayılır.
 - **IPv6:** IP havuzunda önek varsa sunucuya o önekten bir adres de verilir ([ip-management.md](ip-management.md)).
 - **Grafikler ve ölçümler:** VMware ve Proxmox'ta kullanım geçmişi gösterilir; diğer platformlarda grafikler boş gelir.
 
@@ -189,3 +248,11 @@ tabloya bakın; burada yalnızca VMware dışında olmayanlar işaretlendi.
 7. Dağıtık port group (DVS) ile ağ bağlantısı çalışmalı.
 8. Silmeden sonra VM ve diskleri datastore'dan kalkmalı.
 9. vCenter'da elle silinen bir VM uzlaştırmada `vm_missing` olarak görünmeli.
+10. Ayrılmış sunucu (vCenter): kopyadan sonra VM'in CPU ve bellek rezervasyonu istenen değerde mi? Boyut büyütüp
+    küçültünce ayırma yeni boyuta iniyor ve çıkıyor mu? Rezervasyonu elle düşürülmüş bir VM'de geri dönüş ya da
+    boyut değişikliği onu onarıyor mu, onarılamayınca `RESERVATION_NOT_APPLIED` geliyor mu? (`vcsim` kopyada
+    rezervasyonu taşımadığı için bu yalnızca gerçek vCenter'da görülür.)
+11. Ayrılmış sunucu (Hyper-V): kopya ve boyut değişikliğinden sonra `Get-VMProcessor` çıktısında `Reserve` 100 mü?
+    Denetim noktasına dönüşten sonra ne oluyor?
+12. Hostların `cpu_mhz` değeri okunmamış bir vCenter bağlantısında ayrılmış sunucu siparişi `INVENTORY_STALE` ile
+    mi duruyor (VM oluşmadan)?

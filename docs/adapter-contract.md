@@ -644,6 +644,8 @@ See section 4.
       MemoryHotAdd bool `json:"memoryHotAdd"`
       NestedHV     bool `json:"nestedHv"`
       VAppProperties map[string]string `json:"vappProperties"`
+      Reserve           bool  `json:"reserve"`
+      CPUReservationMhz int64 `json:"cpuReservationMhz"`
   }
   ```
 
@@ -665,10 +667,23 @@ See section 4.
   | `cpuHotAdd`, `memoryHotAdd` | bool | no | Hardware hot-add flags, always written (false when absent). |
   | `nestedHv` | bool | no | Expose hardware virtualization to the guest. |
   | `vappProperties` | map[string]string | for `appliance` | OVF/vApp property id to value. |
+  | `reserve` | bool | no | A dedicated server: reserve its CPU and memory on the hypervisor (see below). Absent or `false` changes nothing. |
+  | `clearReservation` | bool | no | vCenter: the new server is not dedicated but its source (another server's VM, or a template made from a server) may carry a reservation, which vCenter's clone takes over. `true` sets both reservations to 0 and `MemoryReservationLockedToMax` to false, in the same spec. Not with `reserve`. Hyper-V needs nothing (a new VM starts with no processor reserve); others ignore it. |
+  | `cpuReservationMhz` | int64 | with `reserve` on vCenter | The CPU reservation in MHz (the worker sends vCPUs times the slowest host's clock). Other adapters ignore it. |
 
   Missing `name` prefix, `template`, `pool`, `datastore` or `network` gives
   `400 INVALID_REQUEST` ("name, template, pool, datastore and network are required"). This check runs before
   connecting.
+- Reservation (`reserve: true`, sent by the worker only for a dedicated server): vCenter sets
+  `CpuAllocation.Reservation` to `cpuReservationMhz` and the memory reservation to `memoryMb` with
+  `MemoryReservationLockedToMax`, in the same config spec as the size (`INVALID_REQUEST` without
+  `cpuReservationMhz`). Hyper-V runs `Set-VMProcessor -Reserve 100` (its memory is static). The other adapters ignore
+  the two fields. An adapter that is asked to reserve and cannot fails the call; it never creates the VM without it.
+  For vCenter the worker does not take the answer on trust: before a dedicated server is started (after a clone, and after
+  a resize) it reads `cpu.reservationMhz` and `memory.reservationMb` back from `/v1/vm/details`, sets the same size once
+  more with the reservation if either is lower than asked, and fails the operation with `RESERVATION_NOT_APPLIED` if it
+  is still lower. The check runs at those two points only: a reservation changed or removed outside the panel later
+  is not detected (reconcile does not compare it). A standalone ESXi gets neither field.
 - Response, one of:
   - `{"vm": "<vm id>", "existed": true}`: a VM with this name already exists; nothing was started.
   - `{"task": "<task id>", "existed": false}`: the clone task was started. When it succeeds, `/v1/task` returns
@@ -796,8 +811,14 @@ See section 4.
       VCPU     int32  `json:"vcpu"`
       MemoryMB int64  `json:"memoryMb"`
       DiskGB   int64  `json:"diskGb"`
+      Reserve           bool  `json:"reserve"`
+      CPUReservationMhz int64 `json:"cpuReservationMhz"`
   }
   ```
+
+  `reserve` and `cpuReservationMhz` are as for the clone, sent for a dedicated server and computed for the new size: the
+  reservation is set again in the same spec as the size, so a smaller size never leaves a larger reservation. A request
+  without `reserve` leaves the VM's reservation as it is.
 
   All three sizes are required: `vcpu >= 1`, `memoryMb >= 256`, `diskGb >= 1`, else `INVALID_REQUEST`. They are
   the new absolute values, not deltas. `diskGb` is the first disk's size.
@@ -1541,12 +1562,12 @@ application/json` (except the ISO upload).
 | `/v1/scan` | `apps/api/src/vmware-scan.ts` (100 s), in chunks of addresses | `{addresses, port, timeoutMs: 1500}` | `hits[]` (`address`, `state`, `hostname`, `product`, `certificate` stored in `vmware_scan_hits`; `product.instanceUuid`, `product.kind`, `certificate.dnsNames` used to match known connections), `closed`, `silent`, `blocked` (counters) |
 | `/v1/console-ticket` | `apps/api/src/console.ts` (30 s) | Target, `vm` (validated `^[\w-]{1,80}$`) | `url`, `sha1`, `sha256`, `certPem`, `vmName`; stored in Redis for the console gateway (`services/console`), which dials `url` and verifies the certificate. Only `vmName` reaches the browser. |
 | `/v1/task` | `apps/worker/operations.mjs` (`waitTask`) | Target, `task` | `state`, `code`, `error`, `vm` (after a clone) |
-| `/v1/vm/clone` | `apps/worker/operations.mjs` (`ensureVM`; kinds `create`, `reinstall`) | Target, `name: lvm-<server id>`, `serverId`, `template`, `pool`, `datastore`, `network`, `vcpu`, `memoryMb`, `diskGb`, `cpuHotAdd`, `memoryHotAdd`, `nestedHv`, and either `customization` + `metadata` + `userdata` or `customization: "appliance"` + `vappProperties` | `vm` (already exists) or `task` (stored, then polled; the new id comes from the task's `vm`, falling back to `/v1/vm/find`). `existed` is not read. |
+| `/v1/vm/clone` | `apps/worker/operations.mjs` (`ensureVM`; kinds `create`, `reinstall`) | Target, `name: lvm-<server id>`, `serverId`, `template`, `pool`, `datastore`, `network`, `vcpu`, `memoryMb`, `diskGb`, `cpuHotAdd`, `memoryHotAdd`, `nestedHv`, for a dedicated server `reserve` + `cpuReservationMhz`, and either `customization` + `metadata` + `userdata` or `customization: "appliance"` + `vappProperties` | `vm` (already exists) or `task` (stored, then polled; the new id comes from the task's `vm`, falling back to `/v1/vm/find`). `existed` is not read. |
 | `/v1/vm/find` | `apps/worker/operations.mjs` (`find`, `waitReady`, `refreshPower`, `power`, `removeVM`, `image_create`) | Target, `name` | `vm` (null check), `vm.moref`, `vm.powerState`, `vm.toolsRunning`, `vm.ips`. A server is "ready" when `powerState === 'poweredOn' && toolsRunning && ips.includes(<primary address>)`. After delete, `vm` must be null. |
 | `/v1/vms/managed` | `apps/worker/operations.mjs` (`reconcile`; connections that have a resource pool and whose kind is `vcenter`, `proxmox`, `xcpng`, `ovirt`, `hyperv`, `libvirt` or `incus`) | Target | `vms[].name`, `vms[].moref`, `vms[].powerState`. Compared with the `servers` table: missing VMs, power drift, orphan VMs (names not starting `lvm-img-` and not a known server). Failure sets the connection's status to `error`. |
 | `/v1/vm/power` | `apps/worker/operations.mjs` (`power`; kinds `create`, `power_on`, `power_off`, `reset`, `shutdown`, `resize`, `backup_restore`, `snapshot_revert`) | Target, `vm`, `action` | `task` (polled if non-empty). `INVALID_STATE` is success if the VM is in the wanted state. |
 | `/v1/vm/destroy` | `apps/worker/operations.mjs` (`removeVM`; kinds `delete`, `reinstall`, rollback of `create`) | Target, `vm` | `task` (polled if non-empty); then `/v1/vm/find` must return null |
-| `/v1/vm/resize` | `apps/worker/operations.mjs` (kind `resize`) | Target, `vm`, `vcpu`, `memoryMb`, `diskGb` | `task` |
+| `/v1/vm/resize` | `apps/worker/operations.mjs` (kind `resize`) | Target, `vm`, `vcpu`, `memoryMb`, `diskGb`, and for a dedicated server `reserve`, `cpuReservationMhz` | `task` |
 | `/v1/vm/rename` | `apps/api/src/import.ts` (60 s; take over an existing VM) | Target, `vm`, `name: lvm-<new server id>` | `diskGb` (stored as the server's disk size) |
 | `/v1/vm/details` | `apps/api/src/servers.ts` (30 s, cached 20 s) | Target, `vm` | The whole object is passed to the UI. For customers the API blanks `placement`, `annotation`, `nics[].network`, `nics[].switch`, `nics[].portgroupKey`, `nics[].vlan`, `disks[].datastore`, `disks[].file` and shortens `cdroms[].iso` to the file name, so those keys must exist with those names. |
 | `/v1/vm/metrics` | `apps/api/src/servers.ts` (30 s, cached 15 s) | Target, `vm` | `interval`, `samples[]` (`t`, `cpu`, `mem`, `net`, `disk`), `quick`; passed to the UI |

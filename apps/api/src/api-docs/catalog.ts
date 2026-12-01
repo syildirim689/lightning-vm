@@ -125,20 +125,69 @@ const packageBody = [
   { name: 'sort', type: 'integer', text: { tr: 'Sıralama, 0–10000, varsayılan 0.', en: 'Sort order, 0–10000, default 0.' } },
   { name: 'active', type: 'boolean', text: { tr: 'Siparişe açık mı; varsayılan true.', en: 'Open for orders; default true.' } },
   { name: 'trafficGb', type: 'integer', text: { tr: 'Aylık trafik (GB), 1–10.000.000; boş: sınırsız.', en: 'Monthly traffic (GB), 1–10,000,000; empty: unlimited.' } },
+  { name: 'typeKey', type: 'string', text: { tr: 'Etkin bir sunucu tipi (paketin kendi tipi pasif de olabilir). Verilmezse yeni pakette varsayılan tip, var olanda kendi tipi. dedicated bir tip yalnız garantinin sağlandığı havuzlarda sunulur (poolIds: GUARANTEE_NOT_ENFORCED).', en: 'An active server type (the package\'s own may be inactive). Left out: the default type on a new package, its own on an existing one. A dedicated type is offered only in pools where the guarantee holds (poolIds: GUARANTEE_NOT_ENFORCED).' } },
 ];
 
+// Server types (server-types.ts).
+const typeKeyParam = { name: 'key', type: 'string', required: true, text: { tr: 'Tipin kısa adı.', en: 'The type\'s key.' } };
+const typeBody = [
+  { name: 'nameTr', type: 'string', required: true, text: { tr: 'Türkçe ad, en fazla 40 karakter.', en: 'Turkish name, up to 40 characters.' } },
+  { name: 'nameEn', type: 'string', required: true, text: { tr: 'İngilizce ad, en fazla 40 karakter.', en: 'English name, up to 40 characters.' } },
+  { name: 'descriptionTr', type: 'string', text: { tr: 'Türkçe açıklama, en fazla 300 karakter.', en: 'Turkish description, up to 300 characters.' } },
+  { name: 'descriptionEn', type: 'string', text: { tr: 'İngilizce açıklama, en fazla 300 karakter.', en: 'English description, up to 300 characters.' } },
+  { name: 'guarantee', type: 'string', values: ['shared', 'dedicated'], text: { tr: 'dedicated: kapasiteden 1:1 düşer ve yalnız garantinin sağlandığı havuzlarda satılır. Verilmezse yeni tipte shared, var olanda değişmez.', en: 'dedicated: counted 1:1 in the capacity and sold only in pools where the guarantee holds. Left out: shared on a new type, unchanged on an existing one.' } },
+  { name: 'icon', type: 'string', text: { tr: 'GET /admin/server-types yanıtındaki icons listesinden; varsayılan server.', en: 'One of icons in GET /admin/server-types; default server.' } },
+  { name: 'sort', type: 'integer', text: { tr: 'Sıralama, 0–10000, varsayılan 0.', en: 'Sort order, 0–10000, default 0.' } },
+  { name: 'active', type: 'boolean', text: { tr: 'Pasif tipin paketleri siparişe kapanır; var olan sunucular etkilenmez. Varsayılan true.', en: 'Packages of an inactive type cannot be ordered; existing servers are not affected. Default true.' } },
+];
+const typeExample = { nameTr: 'Oyun sunucusu', nameEn: 'Game server', descriptionTr: '', descriptionEn: '', guarantee: 'shared', icon: 'gamepad-2', sort: 30, active: true };
+
 export default {
+  // ---- admin: server types ----
+  'GET /admin/server-types': {
+    tag: 'admin-catalog',
+    summary: { tr: 'Sunucu tiplerini ve varsayılanlarını listeler.', en: 'Lists the server types and their defaults.' },
+    details: { tr: 'catalog.view, catalog.manage, settings.view veya settings.manage yetkisi gerekir.', en: 'Needs catalog.view, catalog.manage, settings.view or settings.manage.' },
+    returns: { tr: '{ types: [...], icons, settings: { defaultKey, showOnOrder } }; her tipte kaç paket (packages) ve silinmemiş sunucu (servers) olduğu ve inUse ile (bir paket, özel kural ya da silinmiş de olsa bir sunucu kullanıyor: silinemez, guarantee değişmez).', en: '{ types: [...], icons, settings: { defaultKey, showOnOrder } }; each type with how many packages and servers (not deleted) are of it, and inUse (a package, a custom rule or a server, deleted ones too, names it: it cannot be deleted and its guarantee cannot change).' },
+  },
+  'POST /admin/server-types': {
+    tag: 'admin-catalog',
+    summary: { tr: 'Yeni sunucu tipi oluşturur.', en: 'Creates a server type.' },
+    details: { tr: 'catalog.manage veya settings.manage yetkisi gerekir.', en: 'Needs catalog.manage or settings.manage.' },
+    body: [{ name: 'key', type: 'string', required: true, text: { tr: 'Değişmeyen kısa ad: küçük harfle başlar; küçük harf, rakam ve tire, 2–24 karakter.', en: 'Short name that never changes: starts with a lowercase letter; lowercase letters, digits and hyphens, 2–24 characters.' } }, ...typeBody],
+    example: { key: 'game', ...typeExample },
+    returns: { tr: '{ key }', en: '{ key }' },
+    errors: ['VALIDATION_FAILED'],
+  },
+  'PUT /admin/server-types/:key': {
+    tag: 'admin-catalog',
+    summary: { tr: 'Sunucu tipini değiştirir.', en: 'Changes a server type.' },
+    details: { tr: 'Tüm alanlar yeniden gönderilir. Bir paket, kural veya sunucu kullanırken guarantee değişmez (GUARANTEE_IN_USE); hazır tiplerde hiç değişmez (TYPE_BUILTIN). Varsayılan tip pasif ya da dedicated yapılamaz (TYPE_IS_DEFAULT). catalog.manage veya settings.manage yetkisi gerekir.', en: 'Send every field again. guarantee does not change while a package, rule or server uses the type (GUARANTEE_IN_USE), and never on a built-in type (TYPE_BUILTIN). The default type cannot be turned off or made dedicated (TYPE_IS_DEFAULT). Needs catalog.manage or settings.manage.' },
+    params: [typeKeyParam],
+    body: typeBody,
+    example: typeExample,
+    returns: { tr: '{ key }', en: '{ key }' },
+    errors: ['VALIDATION_FAILED', 'NOT_FOUND'],
+  },
+  'DELETE /admin/server-types/:key': {
+    tag: 'admin-catalog',
+    summary: { tr: 'Sunucu tipini siler.', en: 'Deletes a server type.' },
+    details: { tr: 'Bir paket, kural veya sunucu (silinmiş olsa da) kullanıyorsa IN_USE döner; o zaman tipi pasif yapın. Hazır tipler (TYPE_BUILTIN) ve varsayılan tip (TYPE_IS_DEFAULT) silinmez. catalog.manage veya settings.manage yetkisi gerekir.', en: 'Answers IN_USE while a package, rule or server (deleted ones too) uses it; turn it off instead. Built-in types (TYPE_BUILTIN) and the default one (TYPE_IS_DEFAULT) cannot be deleted. Needs catalog.manage or settings.manage.' },
+    params: [typeKeyParam],
+    returns: { tr: 'İçerik yok (204).', en: 'No content (204).' },
+    errors: ['VALIDATION_FAILED', 'NOT_FOUND', 'IN_USE'],
+  },
   // ---- admin: resource pools, images, packages, IP pools, quotas ----
   'GET /admin/pools': {
     tag: 'admin-catalog',
     summary: { tr: 'Kaynak havuzlarını kapasiteleriyle listeler.', en: 'Lists resource pools with their capacity.' },
     details: { tr: 'Her havuzun ayarları, özel boyut kuralı ve hostlardan, datastore\'lardan, aşırı tahsis ve yedek paylarından hesaplanan kapasitesi döner.', en: 'Each pool\'s settings, custom-shape rule and capacity computed from hosts, datastores, overcommit and reserves.' },
-    returns: { tr: '{ pools: [...] }; her biri capacity ve customRule ile.', en: '{ pools: [...] }, each with capacity and customRule.' },
+    returns: { tr: '{ pools: [...] }; her biri capacity (capacity.dedicated: dedicated sunucuların kendi boyutları), customRule ve dedicated sunucuya verebildiği guarantee (reserved, unshared veya null) ile.', en: '{ pools: [...] }, each with capacity (capacity.dedicated: the dedicated servers\' own sizes), customRule and the guarantee it can give a dedicated server (reserved, unshared or null).' },
   },
   'POST /admin/pools': {
     tag: 'admin-catalog',
     summary: { tr: 'Yeni kaynak havuzu oluşturur.', en: 'Creates a resource pool.' },
-    details: { tr: 'Küme, ağ ve datastore\'lar bağlantının keşfedilmiş envanterinde olmalı.', en: 'The cluster, network and datastores must be in the connection\'s discovered inventory.' },
+    details: { tr: 'Küme, ağ ve datastore\'lar bağlantının keşfedilmiş envanterinde olmalı. Aynı küme veya hostu kullanan başka bir havuzun dedicated paket, kural ya da sunucularının garantisini bozacak veya değiştirecek havuz reddedilir (computeMoref: GUARANTEE_IN_USE).', en: 'The cluster, network and datastores must be in the connection\'s discovered inventory. A pool that would void or change the guarantee of another pool\'s dedicated packages, rules or servers on the same cluster or host is refused (computeMoref: GUARANTEE_IN_USE).' },
     body: [...poolBody, { name: 'locationId', type: 'uuid', text: { tr: 'Havuzun bağlanacağı konum; adı location alanına kopyalanır.', en: 'Location of the pool; its name is copied to location.' } }],
     example: { ...poolExample, locationId: '6f1c2a90-3b1e-4c55-9d7a-0a1b2c3d4e5f' },
     returns: { tr: '{ id }', en: '{ id }' },
@@ -147,7 +196,7 @@ export default {
   'PUT /admin/pools/:id': {
     tag: 'admin-catalog',
     summary: { tr: 'Kaynak havuzunun tüm ayarlarını değiştirir.', en: 'Replaces a resource pool\'s settings.' },
-    details: { tr: 'Tüm alanlar yeniden gönderilir; konum ayrı bir çağrıyla (PUT /admin/pools/:id/location) değişir.', en: 'Send every field again; the location changes with PUT /admin/pools/:id/location.' },
+    details: { tr: 'Tüm alanlar yeniden gönderilir; konum ayrı bir çağrıyla (PUT /admin/pools/:id/location) değişir. Dedicated paket, kural veya sunucuların dayandığı garantiyi bozan veya türünü (reserved, unshared) değiştiren istek reddedilir (cpuOvercommit, memoryOvercommit veya computeMoref: GUARANTEE_IN_USE).', en: 'Send every field again; the location changes with PUT /admin/pools/:id/location. A change that would void a guarantee dedicated packages, rules or servers rely on, or change its kind (reserved, unshared), is refused (cpuOvercommit, memoryOvercommit or computeMoref: GUARANTEE_IN_USE).' },
     params: [id('Kaynak havuzu.', 'Resource pool.')],
     body: poolBody,
     example: poolExample,
@@ -197,6 +246,7 @@ export default {
       { name: 'priceMemoryGb', type: 'string', required: true, text: { tr: 'GB RAM başına aylık fiyat.', en: 'Monthly price per GB of memory.' } },
       { name: 'priceDiskGb', type: 'string', required: true, text: { tr: 'GB disk başına aylık fiyat.', en: 'Monthly price per GB of disk.' } },
       { name: 'currency', type: 'string', required: true, text: { tr: 'Üç büyük harfli para birimi (EUR, TRY…).', en: 'Three-letter currency in capitals (EUR, TRY…).' } },
+      { name: 'typeKey', type: 'string', text: { tr: 'Etkin bir sunucu tipi (kuralın kendi tipi pasif de olabilir). Verilmezse kuralın kendi tipi, yeni kuralda varsayılan tip. Garantinin sağlanmadığı havuzda dedicated tip reddedilir (GUARANTEE_NOT_ENFORCED).', en: 'An active server type (the rule\'s own may be inactive). Left out: the rule\'s own, or the default type on a new rule. A dedicated type is refused in a pool without the guarantee (GUARANTEE_NOT_ENFORCED).' } },
       { name: 'active', type: 'boolean', text: { tr: 'Özel boyut siparişe açık mı; varsayılan true.', en: 'Custom shapes open for orders; default true.' } },
     ],
     example: { cpuMin: 1, cpuMax: 16, cpuStep: 1, memoryMinMb: 1024, memoryMaxMb: 65536, memoryStepMb: 1024, diskMinGb: 20, diskMaxGb: 1000, diskStepGb: 10,
@@ -239,7 +289,7 @@ export default {
   'GET /admin/packages': {
     tag: 'admin-catalog',
     summary: { tr: 'Paketleri listeler.', en: 'Lists packages.' },
-    returns: { tr: '{ packages: [...] }; boyut, fiyatlar, trafik, poolIds ve imageIds ile.', en: '{ packages: [...] } with shape, prices, traffic, poolIds and imageIds.' },
+    returns: { tr: '{ packages: [...] }; boyut, fiyatlar, trafik, typeKey, poolIds ve imageIds ile.', en: '{ packages: [...] } with shape, prices, traffic, typeKey, poolIds and imageIds.' },
   },
   'POST /admin/packages': {
     tag: 'admin-catalog',
@@ -416,7 +466,7 @@ export default {
     tag: 'catalog',
     summary: { tr: 'Sipariş edilebilecek paketleri, konumları, imajları ve uygulamaları verir.', en: 'Returns the packages, locations, images and applications you can order.' },
     details: { tr: 'Yalnızca etkin olanlar; gizli konumlar ve iç ayrıntılar (moref, kapasite) gösterilmez. Rolünüz konum sınırlıyorsa yalnızca o konumlar gelir. İmajlara kendi kişisel imajlarınız da eklenir.', en: 'Active items only; hidden locations and internals (morefs, capacity) are left out. If your role limits locations, only those come back. Your own personal images are included.' },
-    returns: { tr: '{ packages, pools, images, applications, locations }; pools içinde özel boyut kuralı, ek IPv4 ve IPv6 bilgisi.', en: '{ packages, pools, images, applications, locations }; pools carry the custom-shape rule, extra IPv4 and IPv6 support.' },
+    returns: { tr: '{ types, showTypes, packages, pools, images, applications, locations }; pools içinde özel boyut kuralı, ek IPv4 ve IPv6 bilgisi ve guarantee (reserved, unshared veya null). types: etkin sunucu tipleri; showTypes: sipariş sayfasında gösterilsin mi. Dedicated paketin poolIds listesinde yalnız garantinin sağlandığı havuzlar vardır.', en: '{ types, showTypes, packages, pools, images, applications, locations }; pools carry the custom-shape rule, extra IPv4, IPv6 support and guarantee (reserved, unshared or null). types: the active server types; showTypes: whether the order page shows them. A dedicated package\'s poolIds hold only pools where the guarantee holds.' },
   },
   'GET /catalog/availability': {
     tag: 'catalog',
@@ -445,7 +495,7 @@ export default {
       { name: 'coupon', type: 'string', text: { tr: 'Denenecek kupon kodu.', en: 'Coupon code to try.' } },
     ],
     example: { poolId: '3c4d5e6f-1a2b-4c3d-8e9f-0a1b2c3d4e5f', type: 'package', packageId: '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d', imageId: '1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b', extraIpv4: 1, coupon: 'WELCOME10' },
-    returns: { tr: '{ shape, price: { monthly, currency }, quota: { limits, exceeded }, capacityAvailable, budget, coupon }', en: '{ shape, price: { monthly, currency }, quota: { limits, exceeded }, capacityAvailable, budget, coupon }' },
+    returns: { tr: '{ shape, price: { monthly, currency }, quota: { limits, exceeded }, capacityAvailable, type: { key, guarantee }, budget, coupon }', en: '{ shape, price: { monthly, currency }, quota: { limits, exceeded }, capacityAvailable, type: { key, guarantee }, budget, coupon }' },
     errors: ['VALIDATION_FAILED', 'NOT_FOUND', 'LOCATION_UNAVAILABLE', 'LOCATION_NOT_ALLOWED'],
   },
 

@@ -127,6 +127,7 @@
     "CANCELLED": "The operation was cancelled.",
     "CLONE_RESULT_MISSING": "The clone finished but no VM was found.",
     "INVENTORY_STALE": "The inventory is out of date; discover the connection again.",
+    "RESERVATION_NOT_APPLIED": "The CPU and memory reservation promised for this server could not be set on the hypervisor, so the operation was not completed. Contact support.",
     "VM_MISSING": "The VM is not found in VMware.",
     "VM_STILL_PRESENT": "VMware still lists the VM; resources were not released.",
     "WRITE_RESTRICTED": "The VMware license does not allow changes through the API (free license).",
@@ -595,6 +596,11 @@
     "INVALID_ADDRESS": "Enter a valid IPv4 address or subnet.",
     "RANGE_OVERLAPS": "This range overlaps another IP pool of the same resource pool.",
     "NOT_AVAILABLE": "This choice is not offered at this location.",
+    "GUARANTEE_NOT_ENFORCED": "A dedicated type can only be sold where its promise holds: reserved on the hypervisor (vCenter, Hyper-V) or not oversold (CPU and memory ratio 1, compute not shared with another location). Choose another location or a shared type.",
+    "GUARANTEE_IN_USE": "Dedicated packages, rules or servers rely on this guarantee, so it cannot be changed now.",
+    "TYPE_CHANGE_NOT_SUPPORTED": "Resizing does not change a server's type. Choose a plan of the same type.",
+    "TYPE_IS_DEFAULT": "This is the default type. Choose another default first.",
+    "TYPE_BUILTIN": "This is a built-in type and cannot be removed.",
     "NO_CUSTOM_OFFERING": "Custom resource servers are not offered at this location.",
     "BELOW_IMAGE_MINIMUM": "The disk is smaller than the minimum disk size of the chosen operating system image.",
     "INVALID_HOSTNAME": "Use lowercase letters, digits and hyphens (up to 63 characters, not starting or ending with a hyphen).",
@@ -1538,6 +1544,7 @@
       "headroom": "Management and safety headroom",
       "offered": "Offered",
       "reserved": "Reserved (created servers)",
+      "dedicated": "Dedicated servers (own size)",
       "used": "Real use (existing VMs)",
       "available": "Still available"
     },
@@ -1613,6 +1620,7 @@
     },
     "packages": {
       "title": "Packages",
+      "type": "Type",
       "new": "New package",
       "create": "Create package",
       "needPool": "Create a resource pool first.",
@@ -3031,8 +3039,8 @@
         "body": "Look at what changed since the backup, then release the hold on the System page. Until then the panel does nothing by itself."
       },
       "OPERATIONS_NEED_DECISION": {
-        "title": "{n, plural, one {# operation with an unknown outcome waits} other {# operations with an unknown outcome wait}} for your decision",
-        "body": "The panel could not learn what happened on the platform. Nothing was undone and nothing will be retried by itself. Look at each one on the Operations tab and retry it."
+        "title": "{n, plural, one {# operation waits} other {# operations wait}} for your decision",
+        "body": "These operations ended in a state you must look at: either the panel could not learn what happened on the platform, or a promised CPU and memory reservation could not be set. Nothing was undone and nothing will be retried by itself. Look at each one on the Operations tab and retry it."
       },
       "SNAPSHOTS_OLD": {
         "title": "{servers, plural, =1 {{name} has {n, plural, one {# old snapshot} other {# old snapshots}}} other {# servers have {n} old snapshots in total}}",
@@ -3988,6 +3996,7 @@
       "security": "Sign-in security",
       "domain": "Domain and SSL",
       "servers": "Servers",
+      "types": "Server types",
       "announcement": "Announcement",
       "chat": "Messaging",
       "directory": "Directory and SSO",
@@ -5871,6 +5880,9 @@
       "catalog_pool_location": "Pool location changed",
       "catalog_quota_set": "Quota changed",
       "catalog_quota_removed": "Quota removed",
+      "catalog_type_created": "Server type added",
+      "catalog_type_updated": "Server type changed",
+      "catalog_type_deleted": "Server type removed",
       "console_revoked": "Console sessions ended",
       "console_session_issued": "Console session started",
       "console_opened": "Console opened",
@@ -5911,6 +5923,7 @@
       "settings_registration_open": "Registration opened or closed",
       "settings_security": "Sign-in security changed",
       "settings_servers": "Server settings changed",
+      "settings_server_types": "Server type defaults changed",
       "settings_sms": "SMS settings changed",
       "settings_sms_test": "Test SMS sent",
       "setup_admin_created": "First administrator created",
@@ -9968,5 +9981,121 @@
     "copied": "{what} copied",
     "invoiceNumber": "Invoice number",
     "ticketNumber": "Ticket number"
+  },
+  "ServerTypes": {
+    "tab": {
+      "title": "Server types",
+      "intro": "Name the kinds of server you sell (VPS, VDS or your own) and say what each one promises. Every package and every custom resource rule belongs to one type, and the order page can show customers a tab per type."
+    },
+    "list": {
+      "title": "Server types",
+      "add": "New type",
+      "empty": "No server types yet.",
+      "name": "Type",
+      "guarantee": "Guarantee",
+      "packages": "Packages",
+      "servers": "Servers",
+      "active": "Status",
+      "order": "Order",
+      "actions": "Actions",
+      "on": "On",
+      "off": "Off",
+      "builtin": "Built in",
+      "edit": "Edit",
+      "editOf": "Edit {name}",
+      "remove": "Remove",
+      "removeOf": "Remove {name}",
+      "removeConfirm": "Remove “{name}”? This cannot be undone. A type that packages, rules or servers still refer to cannot be removed.",
+      "cancel": "Cancel",
+      "removed": "Type removed.",
+      "inUseOther": "Used by a custom size rule or by removed servers."
+    },
+    "form": {
+      "newTitle": "New server type",
+      "editTitle": "Edit {name}",
+      "key": "Key",
+      "keyHelp": "2 to 24 characters: lowercase letters, digits and hyphens, starting with a letter. It cannot be changed later.",
+      "keyFixed": "Key: {key} (cannot be changed)",
+      "nameTr": "Name (Turkish)",
+      "nameEn": "Name (English)",
+      "descriptionTr": "Description (Turkish)",
+      "descriptionEn": "Description (English)",
+      "descriptionHelp": "Shown to customers under the type's tab. Up to 300 characters.",
+      "guarantee": "Guarantee",
+      "guaranteeShared": "Shared: a label only. Servers are placed like any other and the location's usual overcommit applies.",
+      "guaranteeDedicated": "Dedicated: every vCPU and every GB of memory is counted one to one against the location. It is sold only where the platform can keep that promise (see the note above the list).",
+      "guaranteeLocked": "Locked while packages, rules or servers use this type (packages: {packages}, servers: {servers}).",
+      "guaranteeLockedOther": "Locked: a custom size rule or removed servers still use this type.",
+      "guaranteeBuiltin": "The guarantee of a built-in type is fixed.",
+      "icon": "Icon",
+      "iconNames": {
+        "server": "Server",
+        "cpu": "Processor",
+        "cloud": "Cloud",
+        "gamepad-2": "Game controller",
+        "hard-drive": "Disk",
+        "zap": "Lightning",
+        "layers": "Layers",
+        "rocket": "Rocket",
+        "boxes": "Boxes",
+        "database": "Database"
+      },
+      "sort": "Order",
+      "sortHelp": "Lower numbers come first.",
+      "active": "On sale",
+      "activeHelp": "Off: its packages disappear from the order page. Servers that already exist keep their type.",
+      "activeDefault": "The default type cannot be switched off. Choose another default first.",
+      "cancel": "Cancel",
+      "create": "Create type",
+      "save": "Save changes",
+      "saved": "Type saved.",
+      "type": "Type",
+      "typeHelp": "A dedicated type is sold only in locations that can keep its promise.",
+      "poolOff": "not possible for dedicated types",
+      "poolBlocked": "A dedicated type cannot be sold in {pools}: the location is oversold or shares its compute with another location. Untick it or choose a shared type.",
+      "ruleBlocked": "This location cannot keep a dedicated promise (it is oversold or shares its compute with another location), so a custom rule of a dedicated type cannot be saved here."
+    },
+    "guarantee": {
+      "shared": "Shared",
+      "dedicated": "Dedicated"
+    },
+    "claim": {
+      "reserved": "CPU and memory are reserved for this server on the hypervisor.",
+      "unshared": "CPU and memory are not oversold at this location (1:1)."
+    },
+    "platformNote": "Dedicated types are sold only where the promise holds. On vCenter and Hyper-V the CPU and memory of each server are reserved on the hypervisor, whatever the location's overcommit. On any other platform the location needs CPU and memory ratios of 1 and must share its compute with no other location. Packages of a dedicated type cannot be linked to other locations.",
+    "default": {
+      "title": "Defaults",
+      "help": "Which type new packages get, and whether customers see the types when they order.",
+      "type": "Default type",
+      "typeHelp": "Used for packages created without a type and for imported VMs. It cannot be removed or switched off.",
+      "typeNoDedicated": "A dedicated type cannot be the default: it is sold only where its promise holds, and a default must work everywhere.",
+      "showOnOrder": "Show types on the order page",
+      "showOnOrderHelp": "Customers get a tab per type once more than one type has something on sale. Off: the order page lists all plans together.",
+      "saved": "Defaults saved.",
+      "chip": "Default"
+    },
+    "order": {
+      "label": "Server type",
+      "notHere": "No {type} plans are sold at this location. Choose another location or type.",
+      "type": "Type"
+    },
+    "filter": {
+      "label": "Server type",
+      "all": "All types"
+    },
+    "badge": {
+      "reserved": "Dedicated possible: reserved on the hypervisor",
+      "unshared": "Dedicated possible: CPU and memory not oversold (1:1)",
+      "none": "No dedicated types here",
+      "noneHelp": "This location is oversold or shares its compute with another location, so dedicated types cannot be sold here."
+    },
+    "detail": {
+      "type": "Type",
+      "pending": "The reservation of this server has not been confirmed yet; the claim appears when it is."
+    },
+    "resize": {
+      "sameType": "Resizing keeps the server's type ({type}), so only plans of that type are listed."
+    }
   }
 }

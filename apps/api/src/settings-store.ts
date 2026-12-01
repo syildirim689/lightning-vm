@@ -3,6 +3,7 @@
 // returned. Values are cached for a few seconds so every sign-in does not read the database.
 import { createHash } from 'node:crypto';
 import { createTransport } from 'nodemailer';
+import type { PoolClient } from 'pg';
 import { config } from './config';
 import { pool, redis } from './db';
 import { apiError } from './errors';
@@ -117,6 +118,8 @@ const defaults = {
   api: { maxDays: 0, staffExpiry: false, rateLimit: 600, networks: [], log: true, logDays: 14 } as { maxDays: number; staffExpiry: boolean; rateLimit: number; networks: string[]; log: boolean; logDays: number },
   // Network discovery of ESXi / vCenter (vmware-scan.ts): the blocks the automatic scan covers.
   vmwareScan: { targets: '', port: 443, auto: 'off', notify: true } as { targets: string; port: number; auto: 'off' | 'daily' | 'weekly'; notify: boolean },
+  // Server types (server-types.ts): the one of packages made without one and of imported servers; whether the order page shows them.
+  serverTypes: { defaultKey: 'vps', showOnOrder: true } as { defaultKey: string; showOnOrder: boolean },
   // Web Push (VAPID) keys, generated on first use.
   vapid: { publicKey: '', privateKeyEnc: null } as { publicKey: string; privateKeyEnc: string | null },
 };
@@ -134,10 +137,12 @@ export async function getSettings<K extends Key>(key: K): Promise<(typeof defaul
   cache.set(key, { at: Date.now(), value });
   return value;
 }
-export async function saveSettings(key: Key, value: object) {
-  await pool.query(`INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = now()`, [key, value]);
+// db: in a caller's transaction, which calls forgetSettings once it is committed (before that, the old value could be cached again).
+export async function saveSettings(key: Key, value: object, db: typeof pool | PoolClient = pool) {
+  await db.query(`INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = now()`, [key, value]);
   cache.delete(key);
 }
+export const forgetSettings = (key: Key) => cache.delete(key);
 
 // ---- Mail ----
 // Installs from before the settings page keep working with SMTP_URL / MAIL_FROM until an admin saves SMTP here.

@@ -80,7 +80,7 @@ async function load(db, opId) {
 }
 
 async function loadServer(db, serverId) {
-  const { rows: [s] } = await db.query(`SELECT s.*, p.connection_id, p.datastore_morefs, p.network_moref, p.compute_moref, i.template_moref, i.family AS image_family,
+  const { rows: [s] } = await db.query(`SELECT s.*, p.connection_id, p.datastore_morefs, p.network_moref, p.compute_moref, i.template_moref, i.family AS image_family, i.owner_id AS image_owner_id,
       host(a.address) AS address, masklen(ip.cidr) AS prefix, host(ip.gateway) AS gateway, ARRAY(SELECT host(x) FROM unnest(ip.dns) x) AS dns,
       ARRAY(SELECT host(e.address) FROM ip_allocations e WHERE e.server_id = s.id AND e.kind = 'extra' ORDER BY e.address) AS extra,
       (SELECT host(v.address) FROM ip_allocations v WHERE v.server_id = s.id AND v.kind = 'ipv6') AS ipv6,
@@ -91,7 +91,7 @@ async function loadServer(db, serverId) {
   if (!s) return null;
   const { rows: [c] } = await db.query('SELECT * FROM vmware_connections WHERE id = $1', [s.connection_id]);
   const target = connectionTarget(c);
-  return { s, target, vmName: `lvm-${s.id}`, customization: c.customization ?? 'auto', compat: c.compat };
+  return { s, target, kind: c.kind, vmName: `lvm-${s.id}`, customization: c.customization ?? 'auto', compat: c.compat };
 }
 
 const setStep = (db, op, step) => db.query('UPDATE operations SET step = $2, updated_at = now() WHERE id = $1', [op.id, step]);
@@ -154,6 +154,57 @@ async function lostTask(db, ctx, done) {
 }
 
 const find = async (ctx) => (await adapter('/v1/vm/find', { ...ctx.target, name: ctx.vmName })).vm;
+
+// A dedicated server's reservation (docs/adapter-contract.md): the hypervisor holds its CPU and memory for it. Nothing
+// else is added to the request of any other server. VMware is told the CPU in MHz, vCPUs times the slowest host of the
+// pool's compute; where that is not known the call fails rather than make the server without its reservation (the other
+// adapters need no MHz). Sized by vcpu: a resize passes the new size, so the reservation always follows the VM.
+async function reservation(db, ctx, vcpu) {
+  const { s } = ctx;
+  if (!s.dedicated) return {};
+  if (!ctx.target.platform && ctx.kind !== 'vcenter') return {}; // a standalone ESXi: no clone there, and its pool is 1:1 (guaranteeOf)
+  const { rows: [h] } = await db.query('SELECT min(cpu_mhz) AS mhz FROM vmware_hosts WHERE connection_id = $1 AND (parent = $2 OR moref = $2) AND cpu_mhz > 0', [s.connection_id, s.compute_moref]);
+  const mhz = Number(h?.mhz) > 0 ? Math.round(vcpu * Number(h.mhz)) : 0;
+  if (!mhz && !ctx.target.platform) throw new OperationError('INVENTORY_STALE', 'the CPU speed of the hosts is not known, so the reservation cannot be computed; discover the connection again', true);
+  return { reserve: true, ...(mhz && { cpuReservationMhz: mhz }) };
+}
+
+// vCenter is not taken at its word: the reservation is read back (/v1/vm/details) before the server is handed over or
+// started. Missing: the same size is set once more with the reservation and read again; still missing is final. Safe to
+// run again at any point (a retry that finds the VM already made or resized runs the same check; nothing is changed
+// when the reservation is there). A task id stored by an earlier attempt is waited for first and dropped, so it is never
+// mistaken for the repair's. The step is the caller's own: a reinstall decides by it whether the new VM may be removed.
+// servers.reserved_at is the evidence that a dedicated server's reservation was confirmed: set when it was read back (vCenter) or
+// when the call that set it succeeded (Hyper-V), cleared before anything that rebuilds, resizes or reverts the VM.
+const reservedAt = (db, ctx, on) => db.query('UPDATE servers SET reserved_at = CASE WHEN $2 THEN now() END WHERE id = $1', [ctx.s.id, on]);
+
+async function ensureReserved(db, ctx, step, size, res) {
+  if (!res.cpuReservationMhz || ctx.kind !== 'vcenter') return;
+  const held = async () => {
+    const d = await adapter('/v1/vm/details', { ...ctx.target, vm: ctx.s.vm_moref, expectName: ctx.vmName });
+    return d.cpu?.reservationMhz >= res.cpuReservationMhz && d.memory?.reservationMb >= size.memoryMb;
+  };
+  if (ctx.op.provider_task_id) { await waitTask(db, ctx, ctx.op.provider_task_id); await nextStep(db, ctx); }
+  if (await held()) return reservedAt(db, ctx, true);
+  await vmTask(db, ctx, step, '/v1/vm/resize', { ...size, ...res });
+  await nextStep(db, ctx);
+  if (!(await held())) throw new OperationError('RESERVATION_NOT_APPLIED', 'vCenter does not report the CPU and memory reservation of this dedicated server, also after setting it again', true);
+  await reservedAt(db, ctx, true);
+}
+const sizeOf = (s) => ({ vcpu: s.vcpu, memoryMb: s.memory_mb, diskGb: s.disk_gb });
+
+// vCenter's clone takes the source VM's CPU and memory reservation along. A server that is not dedicated asks for it to be
+// cleared when its source can carry one: another server's VM that is dedicated, or a personal image (made from some
+// server's VM, whose reservation the template keeps; what that server was is not known here). Nothing is added otherwise.
+async function inheritedReservation(db, ctx) {
+  const { s } = ctx;
+  if (s.dedicated || ctx.kind !== 'vcenter') return {};
+  if (s.clone_from_moref) {
+    const { rows: [src] } = await db.query('SELECT dedicated FROM servers WHERE id = $1', [s.clone_from_server_id ?? null]);
+    return src?.dedicated ? { clearReservation: true } : {};
+  }
+  return s.image_owner_id ? { clearReservation: true } : {};
+}
 
 async function bestDatastore(db, s) {
   const { rows: [d] } = await db.query('SELECT moref FROM vmware_datastores WHERE connection_id = $1 AND moref = ANY($2) AND accessible ORDER BY free_bytes DESC LIMIT 1',
@@ -250,7 +301,7 @@ async function ensureVM(db, ctx) {
     const hw = { cpuHotAdd: false, memoryHotAdd: false, nestedHv: false, ...st?.value?.hardware };
     const guest = s.image_family === 'esxi' ? { customization: 'appliance', nestedHv: true, vappProperties: esxiProperties(s) } : { customization, ...cloudInit(s) };
     const out = await adapter('/v1/vm/clone', { ...ctx.target, name: ctx.vmName, serverId: s.id, ...source, pool, datastore,
-      network: s.network_moref, vcpu: s.vcpu, memoryMb: s.memory_mb, diskGb: s.disk_gb, ...hw, ...guest });
+      network: s.network_moref, vcpu: s.vcpu, memoryMb: s.memory_mb, diskGb: s.disk_gb, ...hw, ...guest, ...(await reservation(db, ctx, s.vcpu)), ...(await inheritedReservation(db, ctx)) });
     await saveWarnings(db, ctx, out);
     if (out.vm) vm = out.vm;
     else {
@@ -398,6 +449,11 @@ const kinds = {
   async create(db, ctx) {
     ctx.s.vm_moref = await ensureVM(db, ctx);
     await guard(db, ctx.op);
+    // A dedicated server on vCenter is not handed over without the reservation read back (still the step "clone").
+    if (ctx.s.dedicated) {
+      await ensureReserved(db, ctx, 'clone', sizeOf(ctx.s), await reservation(db, ctx, ctx.s.vcpu));
+      if (ctx.target.platform === 'hyperv') await reservedAt(db, ctx, true); // the clone ran Set-VMProcessor -Reserve 100, or failed
+    }
     // Firewalls chosen at order time are in place before the guest first boots.
     if (ctx.s.firewall_applied_version < ctx.s.firewall_version) { await setStep(db, ctx.op, 'firewall'); await writeFirewall(db, ctx); }
     await setStep(db, ctx.op, 'power_on');
@@ -417,9 +473,10 @@ const kinds = {
   // once the clone step started a retry never removes again (it would remove the new VM).
   async reinstall(db, ctx) {
     if (!['clone', 'firewall', 'power_on', 'readiness'].includes(ctx.op.step)) {
+      await reservation(db, ctx, ctx.s.vcpu); // asked now, only to fail while the old VM still exists (ensureVM asks again, after it is gone)
       await removeVM(db, ctx);
       // The new image; an application installed on the old disk went with it, so its licence returns to the pool.
-      await db.query(`UPDATE servers SET vm_moref = NULL, image_id = $2, clone_from_moref = NULL, clone_from_server_id = NULL, firewall_applied_version = 0, guest_ready = false, application_id = NULL, app_script_enc = NULL,
+      await db.query(`UPDATE servers SET vm_moref = NULL, reserved_at = NULL, image_id = $2, clone_from_moref = NULL, clone_from_server_id = NULL, firewall_applied_version = 0, guest_ready = false, application_id = NULL, app_script_enc = NULL,
         app_state = NULL, app_message = NULL, updated_at = now() WHERE id = $1`, [ctx.s.id, ctx.op.params.imageId]);
       await db.query('UPDATE application_licenses SET server_id = NULL, assigned_at = NULL WHERE server_id = $1', [ctx.s.id]);
     }
@@ -448,11 +505,15 @@ const kinds = {
   // A restore: stopped (cleanly first), the backup copied over the disk, started again if it ran.
   async backup_restore(db, ctx) {
     const b = await backupOf(db, ctx.op.params.backupId);
+    const res = await reservation(db, ctx, ctx.s.vcpu); // before the server is stopped
     if (ctx.op.step !== 'on') {
+      if (ctx.s.dedicated) await reservedAt(db, ctx, false);
       if (ctx.op.step !== 'restore') await stopForChange(db, ctx);
       await vmTask(db, ctx, 'restore', '/v1/vm/disk-copy', { datastore: b.datastore_moref, name: b.path, direction: 'restore' });
       await nextStep(db, ctx);
+      if (ctx.s.dedicated) await setStep(db, ctx.op, 'on'); // a retry goes on to the check, never restores again
     }
+    await ensureReserved(db, ctx, 'on', sizeOf(ctx.s), res); // vCenter: a restore may bring the VM back without it (Hyper-V: reserved_at stays empty)
     if (ctx.op.params.powerOn) await power(db, ctx, 'on');
     await refreshPower(db, ctx);
   },
@@ -536,13 +597,17 @@ const kinds = {
   async resize(db, ctx) {
     const p = ctx.op.params;
     if (ctx.op.step !== 'on') {
+      const res = await reservation(db, ctx, p.vcpu); // before the server is stopped: a missing CPU speed fails while it still runs
+      if (ctx.s.dedicated) await reservedAt(db, ctx, false);
       if (ctx.op.step !== 'resize') await stopForChange(db, ctx); // a retry during "resize" resumes the stored task or asks again
       // A failure leaves the server off and the step at "resize", so a retry changes it for real (starting it here moved
       // the step to "on", and the retry then reported a resize that never happened). A final failure starts it again
       // (processOperation).
-      await vmTask(db, ctx, 'resize', '/v1/vm/resize', { vcpu: p.vcpu, memoryMb: p.memoryMb, diskGb: p.diskGb });
+      await vmTask(db, ctx, 'resize', '/v1/vm/resize', { vcpu: p.vcpu, memoryMb: p.memoryMb, diskGb: p.diskGb, ...res });
+      if (ctx.s.dedicated && ctx.target.platform === 'hyperv') await reservedAt(db, ctx, true); // the resize ran Set-VMProcessor -Reserve 100, or failed
       await db.query('UPDATE servers SET vcpu = $2, memory_mb = $3, disk_gb = $4, updated_at = now() WHERE id = $1', [ctx.s.id, p.vcpu, p.memoryMb, p.diskGb]);
       await nextStep(db, ctx);
+      await ensureReserved(db, ctx, 'resize', { vcpu: p.vcpu, memoryMb: p.memoryMb, diskGb: p.diskGb }, res); // before it is started again
       await setStep(db, ctx.op, 'on'); // "on" means: resized (also for a server that stays off); a failure from here keeps the new price
     }
     if (p.powerOn) { await saveTask(db, ctx.op, null); ctx.op.provider_task_id = null; await power(db, ctx, 'on'); }
@@ -572,7 +637,13 @@ const kinds = {
   // A snapshot without memory comes back powered off: start the VM again if it was running. A retry after the
   // revert finished (step "on") only powers on.
   async snapshot_revert(db, ctx) {
-    if (ctx.op.step !== 'on') await snapshot(db, ctx, { action: 'revert', snapshot: ctx.op.params.snapshot });
+    const res = await reservation(db, ctx, ctx.s.vcpu); // before anything changes
+    if (ctx.op.step !== 'on') {
+      if (ctx.s.dedicated) await reservedAt(db, ctx, false);
+      await snapshot(db, ctx, { action: 'revert', snapshot: ctx.op.params.snapshot });
+      if (ctx.s.dedicated) { await nextStep(db, ctx); await setStep(db, ctx.op, 'on'); } // a retry goes on to the check, never reverts again
+    }
+    await ensureReserved(db, ctx, 'on', sizeOf(ctx.s), res); // vCenter only; Hyper-V's revert brings its own processor settings back and reserved_at stays empty
     if (ctx.op.params.powerOn) { await saveTask(db, ctx.op, null); ctx.op.provider_task_id = null; await power(db, ctx, 'on'); }
     await refreshPower(db, ctx);
   },
@@ -779,7 +850,7 @@ export async function processOperation(db, job, log, notify = async () => {}, rd
 async function undo(db, ctx, status, code) {
   // A restore or resize refused after the server was stopped: it is started again as it was (only now, at the end:
   // between retries it stays off, so the step can be issued again).
-  if (['backup_restore', 'resize'].includes(ctx.op.kind) && status === 'failed' && ctx.op.params.powerOn) await adapter('/v1/vm/power', { ...ctx.target, vm: ctx.s.vm_moref, expectName: ctx.vmName, action: 'on' }).catch(() => undefined);
+  if ((['backup_restore', 'resize'].includes(ctx.op.kind) || (ctx.op.kind === 'snapshot_revert' && code === 'RESERVATION_NOT_APPLIED')) && status === 'failed' && ctx.op.params.powerOn) await adapter('/v1/vm/power', { ...ctx.target, vm: ctx.s.vm_moref, expectName: ctx.vmName, action: 'on' }).catch(() => undefined);
   if (ctx.op.kind === 'nic_add' && status === 'failed') await db.query("UPDATE private_network_members SET status = 'failed' WHERE network_id = $1 AND server_id = $2", [ctx.op.params.networkId, ctx.s.id]);
   if (ctx.op.kind === 'nic_remove' && status === 'failed') await db.query("UPDATE private_network_members SET status = 'joined' WHERE network_id = $1 AND server_id = $2", [ctx.op.params.networkId, ctx.s.id]);
   if (ctx.op.kind === 'disk_add' && status === 'failed') await db.query("UPDATE server_disks SET status = 'failed' WHERE id = $1", [ctx.op.params.diskId]);
@@ -795,7 +866,7 @@ async function undo(db, ctx, status, code) {
   if (ctx.op.kind === 'resize' && status === 'failed') {
     const { rows: [now] } = await db.query('SELECT step, params FROM operations WHERE id = $1', [ctx.op.id]);
     const p = now?.params ?? ctx.op.params, f = p.from ?? {};
-    if (now?.step !== 'on') {
+    if (now?.step !== 'on' && code !== 'RESERVATION_NOT_APPLIED') { // (that one: the VM was resized after all, so size and price stay as they are; it is started again above)
       // Everything the API changed with the price, as far as "from" carries it (an absent field is left alone; a null allowance is "unlimited").
       await db.query(`UPDATE servers SET price_monthly = $2, package_id = $3, traffic_gb = CASE WHEN $4 THEN $5::int ELSE traffic_gb END,
         price_hourly = CASE WHEN $6 THEN $7::numeric ELSE price_hourly END, updated_at = now() WHERE id = $1`,

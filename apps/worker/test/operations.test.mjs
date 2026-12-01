@@ -485,3 +485,280 @@ test('a disk_add cancelled while its task runs ends with the disk it made, not w
   assert.equal(none.length, 0);
   assert.equal(early.ran(/^UPDATE server_disks SET status = 'failed'/).length, 1);
 });
+
+test('only a dedicated server\'s clone and resize carry reserve and cpuReservationMhz; the CPU is vCPUs times the slowest host', async () => {
+  const hosts = [/FROM vmware_hosts/, (p) => { assert.deepEqual(p, ['33333333-3333-4333-8333-333333333333', 'c-1']); return [{ mhz: 2400 }]; }];
+  const server = { vm_moref: null, vcpu: 3, memory_mb: 4096, disk_gb: 40, pool_id: 'pool-1', datastore_morefs: ['ds-1'], compute_moref: 'c-1', template_moref: '100' };
+  const inventory = [[/FROM vmware_datastores/, () => [{ moref: 'ds-1' }]], [/FROM vmware_compute/, () => [{ resource_pool: 'rp-1' }]], hosts];
+  const answers = (path) => (path === '/v1/vm/clone' ? { vm: 'vm-9' } : path === '/v1/vm/resize' ? { task: '' } : path === '/v1/vm/details' ? { cpu: { reservationMhz: 1e9 }, memory: { reservationMb: 1e9 } } : vmOf('poweredOn', 'vm-9'));
+  for (const dedicated of [false, true]) {
+    const create = fakeDb({ op: { kind: 'create' }, server: { ...server, dedicated }, routes: inventory });
+    let calls = fakeAdapter(answers);
+    assert.equal(await attempt(processOperation, create), null);
+    const [clone] = calls.to('/v1/vm/clone');
+    assert.deepEqual([clone.body.reserve, clone.body.cpuReservationMhz], dedicated ? [true, 7200] : [undefined, undefined]);
+    assert.equal('reserve' in clone.body || 'cpuReservationMhz' in clone.body, dedicated);
+    assert.equal(create.ran(/FROM vmware_hosts/).length, dedicated ? 2 : 0, 'a shared server does not even look at the hosts');
+    assert.equal(calls.to('/v1/vm/details').length, dedicated ? 1 : 0, 'a shared server is not read back');
+
+    // The new size, not the old one: lowering a dedicated server lowers its reservation with it.
+    for (const vcpu of [8, 1]) {
+      const db = fakeDb({ op: { kind: 'resize', params: { ...resizeParams, vcpu } }, server: { ...server, vm_moref: 'vm-1', dedicated }, routes: [hosts] });
+      calls = fakeAdapter(answers);
+      assert.equal(await attempt(processOperation, db), null);
+      const [resize] = calls.to('/v1/vm/resize');
+      assert.equal('reserve' in resize.body || 'cpuReservationMhz' in resize.body, dedicated);
+      assert.equal(calls.to('/v1/vm/details').length, dedicated ? 1 : 0);
+      if (dedicated) assert.deepEqual([resize.body.reserve, resize.body.cpuReservationMhz, resize.body.vcpu], [true, vcpu * 2400, vcpu]);
+      else assert.deepEqual(Object.keys(resize.body).sort(), ['diskGb', 'expectName', 'host', 'memoryMb', 'password', 'port', 'tls', 'username', 'vcpu', 'vm']);
+    }
+  }
+});
+
+test('a dedicated server on VMware without a known host CPU speed is not made without its reservation', async () => {
+  const server = { vm_moref: null, pool_id: 'pool-1', datastore_morefs: ['ds-1'], compute_moref: 'c-1', template_moref: '100', dedicated: true };
+  const inventory = [[/FROM vmware_datastores/, () => [{ moref: 'ds-1' }]], [/FROM vmware_compute/, () => [{ resource_pool: 'rp-1' }]], [/FROM vmware_hosts/, () => [{ mhz: null }]]];
+  const create = fakeDb({ op: { kind: 'create' }, server, routes: inventory });
+  const calls = fakeAdapter((path) => (path === '/v1/vm/clone' ? { vm: 'vm-9' } : vmOf('poweredOn', 'vm-9')));
+  const e = await attempt(processOperation, create);
+  assert.equal(e.message, 'INVENTORY_STALE');
+  assert.equal(create.op.status, 'failed');
+  assert.equal(calls.to('/v1/vm/clone').length, 0);
+  const resize = fakeDb({ op: { kind: 'resize', params: resizeParams }, server: { dedicated: true, compute_moref: 'c-1' }, routes: inventory });
+  const again = fakeAdapter(() => ({ task: '' }));
+  assert.equal((await attempt(processOperation, resize)).message, 'INVENTORY_STALE');
+  assert.deepEqual(again.filter((c) => c.path !== '/v1/vm/power' || c.body.action !== 'on').map((c) => c.path), [], 'raised before the server is stopped or changed (the failure only puts it back on, as it was)');
+  // Hyper-V needs no MHz (it reserves 100 percent): the flag goes alone.
+  const hv = connection({ kind: 'hyperv' });
+  const ok = fakeDb({ op: { kind: 'create' }, conn: hv, server, routes: inventory });
+  const hvCalls = fakeAdapter((path) => (path === '/v1/vm/clone' ? { vm: 'vm-9' } : vmOf('poweredOn', 'vm-9')));
+  assert.equal(await attempt(processOperation, ok), null);
+  const [clone] = hvCalls.to('/v1/vm/clone');
+  assert.deepEqual([clone.body.reserve, 'cpuReservationMhz' in clone.body], [true, false]);
+});
+
+// A VMware adapter that keeps what it is told; "lose" makes the first (or every) resize fail to take the reservation.
+function reserving({ held = false, lose = 0 } = {}) {
+  const st = { cpu: held ? 9600 : 0, mem: held ? 4096 : 0, power: 'poweredOff', resizes: 0, order: [] };
+  const answer = (path, body) => {
+    st.order.push(path === '/v1/vm/power' ? "power:" + body.action : path);
+    if (path === '/v1/vm/clone') return { vm: 'vm-9' };
+    if (path === '/v1/vm/details') return { cpu: { reservationMhz: st.cpu }, memory: { reservationMb: st.mem } };
+    if (path === '/v1/vm/resize') { if (++st.resizes > lose) { st.cpu = body.cpuReservationMhz; st.mem = body.memoryMb; } return { task: '' }; }
+    if (path === '/v1/vm/power') { st.power = body.action === 'on' ? 'poweredOn' : 'poweredOff'; return { task: '' }; }
+    return vmOf(st.power, 'vm-9');
+  };
+  return { st, answer };
+}
+const dedicatedServer = { vm_moref: null, vcpu: 4, memory_mb: 4096, disk_gb: 40, dedicated: true, pool_id: 'pool-1', datastore_morefs: ['ds-1'], compute_moref: 'c-1', template_moref: '100' };
+const hostRoutes = [[/FROM vmware_datastores/, () => [{ moref: 'ds-1' }]], [/FROM vmware_compute/, () => [{ resource_pool: 'rp-1' }]], [/FROM vmware_hosts/, () => [{ mhz: 2400 }]]];
+
+test('a dedicated server on vCenter is read back after the clone: present at once, repaired once, or never powered on', async () => {
+  // Present: one read, no repair.
+  const ok = reserving({ held: true });
+  let db = fakeDb({ op: { kind: 'create' }, server: dedicatedServer, routes: hostRoutes });
+  let calls = fakeAdapter(ok.answer);
+  assert.equal(await attempt(processOperation, db), null);
+  assert.deepEqual([calls.to('/v1/vm/details').length, calls.to('/v1/vm/resize').length], [1, 0]);
+  assert.ok(ok.st.order.indexOf('/v1/vm/details') < ok.st.order.indexOf('power:on'), 'read before power-on');
+  assert.equal(db.op.status, 'succeeded');
+
+  // Missing, then repaired by one resize of the same size with the reservation.
+  const fixed = reserving();
+  db = fakeDb({ op: { kind: 'create' }, server: dedicatedServer, routes: hostRoutes });
+  calls = fakeAdapter(fixed.answer);
+  assert.equal(await attempt(processOperation, db), null);
+  const [repair] = calls.to('/v1/vm/resize');
+  assert.deepEqual([calls.to('/v1/vm/resize').length, repair.body.vcpu, repair.body.memoryMb, repair.body.diskGb, repair.body.reserve, repair.body.cpuReservationMhz], [1, 4, 4096, 40, true, 9600]);
+  assert.equal(calls.to('/v1/vm/details').length, 2, 'read again after the repair');
+  assert.equal(db.op.step, 'done');
+
+  // Missing for good: final, and the server was never started.
+  const lost = reserving({ lose: 9 });
+  db = fakeDb({ op: { kind: 'create' }, server: dedicatedServer, routes: hostRoutes });
+  calls = fakeAdapter(lost.answer);
+  assert.equal((await attempt(processOperation, db, { last: true })).message, 'RESERVATION_NOT_APPLIED');
+  assert.equal(db.op.status, 'failed');
+  assert.equal(calls.to('/v1/vm/resize').length, 1, 'repaired once only');
+  assert.equal(calls.to('/v1/vm/power').length, 0);
+  assert.notEqual(db.op.step, 'on');
+});
+
+test('the reservation check runs again on a retry that finds the VM already cloned, and leaves the stored task alone when nothing is missing', async () => {
+  const fx = reserving({ held: true });
+  // The VM exists (vm_moref set) and the step is still "clone"; a task id stored by the clone is waited for, then dropped.
+  const db = fakeDb({ op: { kind: 'create', step: 'clone', provider_task_id: 'task-clone' }, server: { ...dedicatedServer, vm_moref: 'vm-9' }, routes: hostRoutes });
+  const calls = fakeAdapter((path, body) => (path === '/v1/task' ? { state: 'success' } : fx.answer(path, body)));
+  assert.equal(await attempt(processOperation, db), null);
+  assert.equal(calls.to('/v1/vm/clone').length, 0);
+  assert.deepEqual([calls.to('/v1/task').length, calls.to('/v1/vm/details').length, calls.to('/v1/vm/resize').length], [1, 1, 0]);
+  // A reinstall retried at that step must not remove the new VM again: the repair keeps the step "clone".
+  const lost = reserving();
+  const re = fakeDb({ op: { kind: 'reinstall', step: 'clone', params: { imageId: 'img' } }, server: { ...dedicatedServer, vm_moref: 'vm-9' }, routes: hostRoutes });
+  const steps = [];
+  const orig = re.query;
+  re.query = (sql, params) => { if (/^UPDATE operations SET step/.test(sql.trim())) steps.push(params[1]); return orig(sql, params); };
+  const seen = fakeAdapter(lost.answer);
+  assert.equal(await attempt(processOperation, re), null);
+  assert.equal(seen.to('/v1/vm/destroy').length, 0);
+  assert.equal(seen.to('/v1/vm/resize').length, 1);
+  assert.ok(steps.slice(0, steps.indexOf('firewall') < 0 ? steps.indexOf('power_on') : steps.indexOf('firewall')).every((x) => x === 'clone'), 'no other step before the check is done: ' + steps);
+});
+
+test('a shared server makes no reservation call at all, and neither does a dedicated one on another platform', async () => {
+  const fx = reserving();
+  const db = fakeDb({ op: { kind: 'create' }, server: { ...dedicatedServer, dedicated: false }, routes: hostRoutes });
+  const calls = fakeAdapter(fx.answer);
+  assert.equal(await attempt(processOperation, db), null);
+  assert.equal(calls.to('/v1/vm/details').length + calls.to('/v1/vm/resize').length, 0);
+  // Proxmox: reserve is sent, but nothing is read back (only vCenter is checked).
+  const px = fakeDb({ op: { kind: 'create' }, conn: connection({ kind: 'proxmox' }), server: dedicatedServer, routes: hostRoutes });
+  const pc = fakeAdapter((path, body) => (path === '/v1/vm/guest-setup' ? {} : fx.answer(path, body)));
+  assert.equal(await attempt(processOperation, px), null);
+  assert.equal(pc.to('/v1/vm/details').length, 0);
+  assert.equal(pc.to('/v1/vm/clone')[0].body.reserve, true);
+  // A standalone ESXi: nothing is sent and nothing is read.
+  const esxi = fakeDb({ op: { kind: 'resize', params: resizeParams }, conn: connection({ kind: 'esxi' }), server: { ...dedicatedServer, vm_moref: 'vm-1' }, routes: hostRoutes });
+  const ec = fakeAdapter(fx.answer);
+  assert.equal(await attempt(processOperation, esxi), null);
+  assert.ok('reserve' in ec.to('/v1/vm/resize')[0].body === false && ec.to('/v1/vm/details').length === 0);
+});
+
+test('a dedicated resize reads the reservation back before the server is started again, and a final failure starts it as it ran', async () => {
+  const fx = reserving({ held: true });
+  fx.st.power = 'poweredOn';
+  let db = fakeDb({ op: { kind: 'resize', params: resizeParams }, server: { ...dedicatedServer, vm_moref: 'vm-1' }, routes: hostRoutes });
+  let calls = fakeAdapter((path, body) => { const out = fx.answer(path, body); if (path === '/v1/vm/resize') { fx.st.cpu = 0; fx.st.mem = 0; fx.st.resizes = 0; } return out; });
+  // The first resize does not take it; the repair does.
+  let n = 0;
+  calls = fakeAdapter((path, body) => { if (path === '/v1/vm/resize') n++; const out = fx.answer(path, body); if (path === '/v1/vm/resize' && n === 1) { fx.st.cpu = 0; fx.st.mem = 0; } return out; });
+  assert.equal(await attempt(processOperation, db), null);
+  const order = fx.st.order;
+  assert.ok(order.indexOf('power:shutdown') < order.indexOf('/v1/vm/resize') && order.lastIndexOf('/v1/vm/details') < order.lastIndexOf('power:on'), order.join(' '));
+  assert.equal(n, 2);
+
+  // Never taken: the operation fails, the server that ran is started again (as after any failed resize) and the price is not put back.
+  const bad = reserving({ lose: 9 });
+  bad.st.power = 'poweredOn';
+  db = fakeDb({ op: { kind: 'resize', params: resizeParams }, server: { ...dedicatedServer, vm_moref: 'vm-1' }, routes: hostRoutes });
+  calls = fakeAdapter(bad.answer);
+  assert.equal((await attempt(processOperation, db, { last: true })).message, 'RESERVATION_NOT_APPLIED');
+  assert.equal(bad.st.power, 'poweredOn');
+  assert.equal(calls.to('/v1/vm/power').filter((c) => c.body.action === 'on').length, 1);
+  assert.equal(db.op.status, 'failed');
+  assert.equal(db.ran(/^UPDATE servers SET price_monthly/).length, 0);
+});
+
+// reserved_at: the stamp of a confirmed reservation. Every write of it, in order: true (set) or false (cleared).
+const stamps = (db) => db.ran(/reserved_at = CASE/).map((q) => q.params[1]);
+
+test('reserved_at is set when the reservation is confirmed and cleared before a resize changes the VM; shared servers never touch it', async () => {
+  const fx = reserving();
+  let db = fakeDb({ op: { kind: 'create' }, server: dedicatedServer, routes: hostRoutes });
+  fakeAdapter(fx.answer);
+  assert.equal(await attempt(processOperation, db), null);
+  assert.deepEqual(stamps(db), [true], 'set after the read-back (here after the repair)');
+
+  const held = reserving({ held: true });
+  held.st.power = 'poweredOn';
+  db = fakeDb({ op: { kind: 'resize', params: resizeParams }, server: { ...dedicatedServer, vm_moref: 'vm-1' }, routes: hostRoutes });
+  fakeAdapter(held.answer);
+  assert.equal(await attempt(processOperation, db), null);
+  assert.deepEqual(stamps(db), [false, true], 'cleared before the server is stopped, set once confirmed');
+  const log = db.log.map((q) => q.sql);
+  assert.ok(log.findIndex((x) => /reserved_at = CASE/.test(x)) < log.findIndex((x) => /^UPDATE servers SET vcpu/.test(x)));
+
+  // Hyper-V: the clone that ran the reserve is the evidence.
+  db = fakeDb({ op: { kind: 'create' }, conn: connection({ kind: 'hyperv' }), server: dedicatedServer, routes: hostRoutes });
+  fakeAdapter(held.answer);
+  assert.equal(await attempt(processOperation, db), null);
+  assert.deepEqual(stamps(db), [true]);
+
+  // Shared: no write, no extra query.
+  db = fakeDb({ op: { kind: 'resize', params: resizeParams }, server: { ...dedicatedServer, dedicated: false, vm_moref: 'vm-1' }, routes: hostRoutes });
+  fakeAdapter(held.answer);
+  assert.equal(await attempt(processOperation, db), null);
+  assert.deepEqual([stamps(db), db.ran(/vmware_hosts/).length], [[], 0]);
+});
+
+test('a reinstall clears reserved_at with the old VM, then sets it when the new one is confirmed', async () => {
+  const fx = reserving({ held: true });
+  const db = fakeDb({ op: { kind: 'reinstall', params: { imageId: 'img' } }, server: { ...dedicatedServer, vm_moref: 'vm-1' }, routes: hostRoutes });
+  let destroyed = false, finds = 0;
+  fakeAdapter((path, body) => { if (path === '/v1/vm/destroy') destroyed = true; return path === '/v1/vm/destroy' ? { task: '' } : path === '/v1/vm/find' && destroyed && !finds++ ? { vm: null } : fx.answer(path, body); });
+  const err = await attempt(processOperation, db);
+  assert.equal(err, null, String(err?.message));
+  assert.equal(db.ran(/^UPDATE servers SET vm_moref = NULL, reserved_at = NULL/).length, 1);
+  assert.deepEqual(stamps(db), [true]);
+});
+
+test('after a snapshot revert or a backup restore the reservation is read back on vCenter; a failure still ends the operation, with the server on again', async () => {
+  const backup = { id: 'b1', datastore_moref: 'ds-1', path: 'p' };
+  const routes = [...hostRoutes, [/^SELECT \* FROM backups/, () => [backup]]];
+  for (const kind of ['snapshot_revert', 'backup_restore']) {
+    const params = kind === 'backup_restore' ? { backupId: 'b1', powerOn: true } : { snapshot: 'snapshot-1', powerOn: true };
+    // The revert took the reservation away; the repair puts it back.
+    const fx = reserving({ held: true });
+    fx.st.power = 'poweredOn';
+    const inner = fx.answer;
+    const lose = (path, body) => { const out = inner(path, body); if (path === '/v1/vm/snapshot' || path === '/v1/vm/disk-copy') { fx.st.cpu = 0; fx.st.mem = 0; } return out ?? {}; };
+    let db = fakeDb({ op: { kind, params }, server: { ...dedicatedServer, vm_moref: 'vm-1' }, routes });
+    let calls = fakeAdapter((path, body) => (path === '/v1/vm/snapshot' || path === '/v1/vm/disk-copy' ? (lose(path, body), { task: '' }) : lose(path, body)));
+    assert.equal(await attempt(processOperation, db), null, kind);
+    assert.equal(calls.to('/v1/vm/resize').length, 1, kind + ': repaired');
+    assert.deepEqual(stamps(db), [false, true], kind);
+    assert.equal(fx.st.power, 'poweredOn');
+
+    // Never repaired: the restore stays, the server runs again, the operation is failed.
+    const bad = reserving({ held: true, lose: 9 });
+    bad.st.power = 'poweredOn';
+    const gone = (path, body) => { const out = bad.answer(path, body); if (path === '/v1/vm/snapshot' || path === '/v1/vm/disk-copy') { bad.st.cpu = 0; bad.st.mem = 0; return { task: '' }; } return out; };
+    db = fakeDb({ op: { kind, params }, server: { ...dedicatedServer, vm_moref: 'vm-1' }, routes });
+    calls = fakeAdapter(gone);
+    assert.equal((await attempt(processOperation, db, { last: true })).message, 'RESERVATION_NOT_APPLIED', kind);
+    assert.equal(db.op.status, 'failed');
+    assert.deepEqual(stamps(db), [false], 'left empty');
+    assert.equal(bad.st.power, 'poweredOn');
+    assert.equal(calls.to('/v1/vm/snapshot').length + calls.to('/v1/vm/disk-copy').length, 1, 'the revert or restore is not done again or undone');
+
+    // Hyper-V: no read-back, reserved_at stays empty. Shared: nothing extra.
+    db = fakeDb({ op: { kind, params }, conn: connection({ kind: 'hyperv' }), server: { ...dedicatedServer, vm_moref: 'vm-1' }, routes });
+    calls = fakeAdapter(() => ({ task: '' }));
+    await attempt(processOperation, db);
+    assert.deepEqual([stamps(db), calls.to('/v1/vm/details').length], [[false], 0]);
+    db = fakeDb({ op: { kind, params }, server: { ...dedicatedServer, dedicated: false, vm_moref: 'vm-1' }, routes });
+    calls = fakeAdapter(() => ({ task: '' }));
+    await attempt(processOperation, db);
+    assert.deepEqual([stamps(db), calls.to('/v1/vm/details').length, db.ran(/vmware_hosts/).length], [[], 0, 0]);
+  }
+});
+
+test('a reinstall of a dedicated server that cannot compute its reservation destroys nothing', async () => {
+  const noSpeed = [[/FROM vmware_datastores/, () => [{ moref: 'ds-1' }]], [/FROM vmware_compute/, () => [{ resource_pool: 'rp-1' }]], [/FROM vmware_hosts/, () => [{ mhz: null }]]];
+  const db = fakeDb({ op: { kind: 'reinstall', params: { imageId: 'img' } }, server: { ...dedicatedServer, vm_moref: 'vm-1' }, routes: noSpeed });
+  const calls = fakeAdapter((path) => (path === '/v1/vm/find' ? vmOf('poweredOn') : {}));
+  assert.equal((await attempt(processOperation, db)).message, 'INVENTORY_STALE');
+  assert.equal(calls.to('/v1/vm/destroy').length, 0);
+  assert.equal(calls.to('/v1/vm/power').filter((c) => c.body.action !== 'on').length, 0);
+  assert.equal(db.ran(/^UPDATE servers SET vm_moref = NULL/).length, 0, 'the server still points at its VM');
+});
+
+test('a server that is not dedicated asks vCenter to clear the reservation of a dedicated source or a personal image; no other clone does', async () => {
+  const src = '77777777-7777-4777-8777-777777777777';
+  const base = { ...dedicatedServer, dedicated: false, template_moref: '100' };
+  const run = async (server, sourceDedicated, conn = connection()) => {
+    const db = fakeDb({ op: { kind: 'create' }, conn, server, routes: [...hostRoutes, [/^SELECT 1 FROM servers WHERE id = \$1 AND owner_id/, () => [{}]], [/^SELECT dedicated FROM servers/, () => [{ dedicated: sourceDedicated }]]] });
+    const calls = fakeAdapter((path) => (path === '/v1/vm/clone' ? { vm: 'vm-9' } : path === '/v1/vm/details' ? { cpu: { reservationMhz: 1e9 }, memory: { reservationMb: 1e9 } } : vmOf('poweredOn', 'vm-9')));
+    assert.equal(await attempt(processOperation, db), null);
+    return calls.to('/v1/vm/clone')[0].body;
+  };
+  const copy = { ...base, clone_from_moref: '107', clone_from_server_id: src };
+  assert.equal((await run(copy, true)).clearReservation, true, 'a copy of a dedicated server');
+  assert.equal('clearReservation' in (await run(copy, false)), false, 'a copy of a shared server');
+  assert.equal((await run({ ...base, image_owner_id: 'owner-1' }, false)).clearReservation, true, 'a personal image');
+  assert.equal('clearReservation' in (await run(base, false)), false, 'an image of the platform');
+  assert.equal('clearReservation' in (await run({ ...copy, dedicated: true }, true)), false, 'a dedicated copy reserves instead');
+  const dedicatedBody = await run({ ...copy, dedicated: true }, true);
+  assert.equal(dedicatedBody.reserve, true);
+  assert.equal('clearReservation' in (await run({ ...base, image_owner_id: 'owner-1' }, false, connection({ kind: 'hyperv' }))), false, 'Hyper-V needs nothing');
+});

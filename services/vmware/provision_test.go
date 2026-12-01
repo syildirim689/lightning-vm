@@ -241,3 +241,66 @@ func TestCloneApplianceWithHardwareOptions(t *testing.T) {
 		}
 	}
 }
+
+// reservation is one spec: the memory reservation, its lock to the memory size and the CPU reservation together.
+func TestReservationSpec(t *testing.T) {
+	spec := types.VirtualMachineConfigSpec{NumCPUs: 4, MemoryMB: 8192}
+	reservation(&spec, 8192, 9600)
+	if spec.CpuAllocation == nil || spec.CpuAllocation.Reservation == nil || *spec.CpuAllocation.Reservation != 9600 {
+		t.Fatalf("cpu allocation: %+v", spec.CpuAllocation)
+	}
+	if spec.MemoryAllocation == nil || spec.MemoryAllocation.Reservation == nil || *spec.MemoryAllocation.Reservation != 8192 {
+		t.Fatalf("memory allocation: %+v", spec.MemoryAllocation)
+	}
+	if spec.MemoryReservationLockedToMax == nil || !*spec.MemoryReservationLockedToMax {
+		t.Fatal("the memory reservation is not locked to the memory size")
+	}
+	// A request that does not reserve leaves the config as it was.
+	plain, _ := cloneConfig(CloneRequest{VCPU: 4, MemoryMB: 8192, ServerID: "p"}, nil)
+	if plain.CpuAllocation != nil || plain.MemoryAllocation != nil || plain.MemoryReservationLockedToMax != nil {
+		t.Fatalf("a shared server got a reservation: %+v", plain)
+	}
+}
+
+// A copy that is not dedicated clears what it would take over from its source, in the same spec; others are left alone.
+func TestClearReservationSpec(t *testing.T) {
+	cleared, _ := cloneConfig(CloneRequest{VCPU: 2, MemoryMB: 2048, ServerID: "c", ClearReservation: true}, nil)
+	clearReservation(cleared)
+	if a := cleared.CpuAllocation; a == nil || a.Reservation == nil || *a.Reservation != 0 {
+		t.Fatalf("cpu allocation: %+v", a)
+	}
+	if a := cleared.MemoryAllocation; a == nil || a.Reservation == nil || *a.Reservation != 0 {
+		t.Fatalf("memory allocation: %+v", a)
+	}
+	if cleared.MemoryReservationLockedToMax == nil || *cleared.MemoryReservationLockedToMax {
+		t.Fatal("the memory reservation is still locked to the memory size")
+	}
+	plain, _ := cloneConfig(CloneRequest{VCPU: 2, MemoryMB: 2048, ServerID: "c"}, nil)
+	if plain.CpuAllocation != nil || plain.MemoryAllocation != nil || plain.MemoryReservationLockedToMax != nil {
+		t.Fatalf("a clone that does not ask got an allocation: %+v", plain)
+	}
+}
+
+// The reservation travels with the clone; a clone that must reserve and cannot compute the CPU is refused before anything is made.
+func TestCloneReservesForADedicatedServer(t *testing.T) {
+	e := setupVPX(t)
+	ctx := context.Background()
+	r := CloneRequest{Request: e.req, Name: "lvm-ded", Template: e.template, Pool: e.pool, Datastore: e.store, Network: e.network,
+		VCPU: 2, MemoryMB: 2048, DiskGB: 40, Metadata: metadata, ServerID: "ded", Reserve: true}
+	if _, err := cloneVM(ctx, testGuard(), r); err == nil || err.(*Failure).Code != "INVALID_REQUEST" {
+		t.Fatalf("reserve without cpuReservationMhz: %v", err)
+	}
+	if st, _ := findVM(ctx, e.c, "lvm-ded"); st != nil {
+		t.Fatal("a VM was made although the reservation was refused")
+	}
+	r.CPUReservationMhz = 4800
+	out, err := cloneVM(ctx, testGuard(), r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The simulator's clone copies only size and extra config, so what the clone asks for is checked on the spec (the
+	// test of reservation) and what a VM ends up with on a resize, which the simulator applies in full.
+	if st := waitTask(t, e, out["task"].(string)); st.State != "success" || st.VM == "" {
+		t.Fatalf("clone: %+v", st)
+	}
+}

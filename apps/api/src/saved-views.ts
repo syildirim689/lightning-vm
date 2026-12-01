@@ -12,8 +12,8 @@ import { rateLimit } from './security';
 // The lists that have views and the address parameters of each (the same keys the panel passes to its SavedViews
 // control: apps/web, the `list` and `keys` of each caller).
 export const VIEW_LISTS: Record<string, readonly string[]> = {
-  servers: ['q', 'state', 'tag', 'project', 'sort'],
-  'admin-servers': ['q', 'state', 'tag', 'owner', 'sort', 'starred'],
+  servers: ['q', 'state', 'tag', 'project', 'type', 'sort'],
+  'admin-servers': ['q', 'state', 'tag', 'owner', 'type', 'sort', 'starred'],
   'admin-users': ['q', 'role', 'status'],
   'admin-audit': ['q', 'outcome', 'category'],
   'admin-invoices': ['status', 'q'],
