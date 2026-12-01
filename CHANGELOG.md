@@ -26,6 +26,11 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
 - Installing under a restrictive umask (077, common on hardened servers) left the source unreadable to the containers.
   Both scripts now set their own umask, and `install` and `update` repair a checkout made that way; `.env`, `secrets/`,
   `backups/` and `data/` stay closed.
+- The panel said "agent not installed" although it was: `settings.json`, written under umask 077, could not be read by
+  the API. Its mode is now set every time, also on existing installations.
+- The hourly maintenance starts an agent again that was on and got lost (an agent switched off stays off), and the
+  panel's notices no longer ask for a command on the server. Admin → System shows this server's details from the
+  first visit on, and sets time servers where chrony keeps the time.
 - Durations in the output no longer turn negative when the clock is set during an installation.
 - A standalone ESXi (seen on 8.0.3) refuses `HasPrivilegeOnEntity`: every operation was shown as unavailable. The
   privileges are then read from the account's effective role, and a failure is logged with its reason.

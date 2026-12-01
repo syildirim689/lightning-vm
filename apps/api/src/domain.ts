@@ -76,7 +76,7 @@ export class DomainController {
       files.cert = String(body.cert).replace(/\r\n/g, '\n').trim() + '\n';
       files.key = String(body.key).replace(/\r\n/g, '\n').trim() + '\n';
     }
-    if (hostSettings().agent !== 'on' || pendingRequests() < 0) throw apiError(409, 'MAINTENANCE_AGENT_MISSING', 'The host agent is not installed (sudo sh scripts/install.sh agent on)');
+    if (hostSettings().agent !== 'on' || pendingRequests() < 0) throw apiError(409, 'MAINTENANCE_AGENT_MISSING', 'The host agent is not running');
     const status = agentStatus();
     const running = status?.state === 'running' && Date.now() - Date.parse(status.startedAt) < 3 * 3600_000;
     if (pendingRequests() > 0 || running) throw apiError(409, 'MAINTENANCE_BUSY', 'Another maintenance task is queued or running');

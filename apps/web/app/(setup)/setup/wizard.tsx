@@ -271,7 +271,6 @@ export default function Wizard() {
           <CheckboxInput label={t('monitoring.enable')} isSelected={monitoring} onChange={setMonitoring}/>
           {!startingNow && <p className="text-sm text-muted">{monitorRunning ? t('monitoring.running') : t('monitoring.auto')}</p>}
           {startingNow && <p role="status" className="flex items-center gap-2 text-sm text-accent"><I name="loader-circle" size={16} className="animate-spin motion-reduce:animate-none"/>{t('monitoring.startingHelp')}</p>}
-          {failure?.code === 'MAINTENANCE_AGENT_MISSING' && <pre className="overflow-x-auto rounded-lg bg-default p-3 font-mono text-xs">sudo sh scripts/install.sh agent on</pre>}
         </div>}
         {current === 'summary' && <Summary progress={progress} status={status}/>}
 

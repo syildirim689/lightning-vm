@@ -1,7 +1,7 @@
 "use client";
 // Admin → System → This server: the panel host's name, clock and time zone, time servers (NTP) and DNS servers.
 // The API only drops a request; the host agent (scripts/install.sh host) checks it again and applies it with
-// hostnamectl, timedatectl, systemd-timesyncd and systemd-resolved, then records the result for this page.
+// hostnamectl, timedatectl, systemd-timesyncd or chrony, and systemd-resolved, then records the result for this page.
 import { Button, Chip, toast } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
@@ -17,7 +17,7 @@ import { agentRunning } from '../../../lib/agent';
 import { useApiQuery } from '../../../lib/query';
 
 type Host = { checkedAt: string; time: number; hostname: string; fqdn: string; timezone: string; ntp: string; ntpSynced: string; ntpServers: string; dnsServers: string; resolvers: string;
-  timesyncd: boolean; resolved: boolean; os: string; kernel: string; uptime: number };
+  chrony?: boolean; timesyncd: boolean; resolved: boolean; os: string; kernel: string; uptime: number };
 type Status = { id: string; state: 'running' | 'succeeded' | 'failed' | 'rejected'; startedAt: string; code: string };
 type Data = { host: Host | null; serverTime: number; agent: { installed: boolean; pending: number; status: Status | null; log: string[] } };
 const stateTone: Record<Status['state'], Tone> = { running: 'accent', succeeded: 'success', failed: 'danger', rejected: 'danger' };
@@ -48,7 +48,7 @@ export default function HostSettings() {
     if (!d?.host || seeded.current) return;
     seeded.current = true;
     // Nothing chosen yet: the fields come filled with well-known public servers (applied only with "Apply").
-    setV({ hostname: d.host.fqdn || d.host.hostname, timezone: d.host.timezone, ntp: d.host.ntpServers || (d.host.timesyncd ? defaults.ntp : ''), dns: d.host.dnsServers || (d.host.resolved ? defaults.dns : '') });
+    setV({ hostname: d.host.fqdn || d.host.hostname, timezone: d.host.timezone, ntp: d.host.ntpServers || (d.host.timesyncd || d.host.chrony ? defaults.ntp : ''), dns: d.host.dnsServers || (d.host.resolved ? defaults.dns : '') });
   }, [d]);
 
   if (!d) return <Section title={t('title')}><p role="status" className="text-sm text-muted">{q.error ? error(q.error) : '…'}</p></Section>;
@@ -71,7 +71,7 @@ export default function HostSettings() {
   return <Section title={t('title')} description={t('intro')}
     actions={manage && <Button size="sm" variant="secondary" isDisabled={blocked} onPress={() => send({}, t('refreshQueued'))}><I name="refresh-cw" size={14}/>{t('refresh')}</Button>}>
     <div className="flex flex-col gap-5">
-      {!d.agent.installed && <Notice tone="warning" title={t('agentMissingTitle')}>{t('agentMissing')} <Mono>sudo sh scripts/install.sh agent on</Mono></Notice>}
+      {!d.agent.installed && <Notice tone="warning" title={t('agentMissingTitle')}>{t('agentMissing')}</Notice>}
       {d.agent.installed && !h && <Notice tone="default">{t('noDetails')}</Notice>}
 
       {/* The clock: this server's time, ticking, and how far it is from this computer's. */}
@@ -99,7 +99,7 @@ export default function HostSettings() {
       {manage && <div className="grid gap-4 rounded-2xl border border-border p-4 lg:grid-cols-2">
         <TextInput format="hostname" label={t('hostname')} value={v.hostname} onChange={(x) => setV({ ...v, hostname: x.toLowerCase() })} error={field(fields.hostname)} help={t('hostnameHelp')} spellCheck={false} isDisabled={blocked}/>
         <TimeZonePicker label={t('timezone')} value={v.timezone} onChange={(x) => setV({ ...v, timezone: x })} error={field(fields.timezone)} help={t('timezoneHelp')} isDisabled={blocked}/>
-        <TextInput format="hostOrIp" list label={t('ntp')} value={v.ntp} onChange={(x) => setV({ ...v, ntp: x })} placeholder="time.cloudflare.com, 0.tr.pool.ntp.org" error={field(fields.ntp)} help={h && !h.timesyncd ? t('noTimesyncd') : h && !h.ntpServers && v.ntp === defaults.ntp ? t('ntpSuggested') : t('ntpHelp')} spellCheck={false} isDisabled={blocked}/>
+        <TextInput format="hostOrIp" list label={t('ntp')} value={v.ntp} onChange={(x) => setV({ ...v, ntp: x })} placeholder="time.cloudflare.com, 0.tr.pool.ntp.org" error={field(fields.ntp)} help={h && !h.timesyncd && !h.chrony ? t('noTimesyncd') : h && !h.ntpServers && v.ntp === defaults.ntp ? t('ntpSuggested') : t('ntpHelp')} spellCheck={false} isDisabled={blocked}/>
         <TextInput label={t('dns')} value={v.dns} onChange={(x) => setV({ ...v, dns: x })} placeholder="1.1.1.1, 9.9.9.9" error={field(fields.dns)} help={h && !h.resolved ? t('noResolved') : h && !h.dnsServers && v.dns === defaults.dns ? t('dnsSuggested') : t('dnsHelp')} spellCheck={false} isDisabled={blocked}/>
         <div className="flex flex-wrap items-center gap-3 lg:col-span-2">
           <ConfirmButton label={t('apply')} icon={<I name="check" size={16}/>} variant="primary" isDisabled={blocked || !Object.keys(changed).length} title={t('confirmTitle')}

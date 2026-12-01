@@ -7,7 +7,8 @@ davranışı değiştirmeyen işler burada yoktur. Tahsilat çalıştırması AP
 
 ## Yayımlanmamış: iç ağ modu ve kurulum düzeltmeleri
 
-Migration, yeni `.env` değişkeni ve yeni bağımlılık yoktur; kurulu bir panelin adresi ve modu değişmez.
+Migration ve yeni bağımlılık yoktur; yeni `.env` değişkenini (`PANEL_AGENT`) betik kendisi yazar. Kurulu bir panelin
+adresi ve modu değişmez.
 
 - **Yeni erişim modu: `lan`.** Panel, sunucunun özel IP adresinde kendinden imzalı sertifikayla ve yalnızca özel ağlara
   açılır ([domain-https.md](domain-https.md#4-yalnızca-iç-ağ-lan)). `GET /api/admin/domain` yanıtında `tlsMode` `lan`
@@ -16,6 +17,10 @@ Migration, yeni `.env` değişkeni ve yeni bağımlılık yoktur; kurulu bir pan
   Caddy günlüğünde "No files matching import glob pattern" uyarısı görünür, etkisi yoktur.
 - **Kısıtlı umask:** betikler kendi umask değerlerini (022) kullanır. 077 ile kurulmuş bir kaynağın okuma izinleri sonraki
   `install` ya da `update` çalıştırmasında düzeltilir (`SOURCE_MODES`); sırlar, `.env`, yedekler ve `data/` değişmez.
+- **Ajan kendini onarır.** Açık olan ajanın birimi silinir, durur ya da hata verirse saatlik bakım yeniden kurar. Tercih
+  `.env` içinde `PANEL_AGENT` (`on`/`off`) olarak saklanır; `agent off` ile kapatılan ajan kapalı kalır, bu sürümden
+  önce kapatılmış olan da açılmaz. Panel uyarıları artık sunucuda komut çalıştırmayı istemez.
+- **Zaman sunucuları chrony ile de panelden ayarlanır** (`/etc/chrony/sources.d/lightning-vm.sources`).
 - **Sürekli yeniden başlayan servisler** `check` çıktısında ve kurulum özetinde görünür (`W_SERVICES_UNSTABLE`; özette
   `DONE` satırının düzeyi `WARN` olur). Çıkış kodları değişmedi. `check` bu yüzden beş saniye uzun sürer.
 

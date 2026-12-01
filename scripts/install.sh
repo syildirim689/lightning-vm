@@ -761,6 +761,8 @@ write_settings() {
   site=$(env_value PANEL_SITE); tlsm=$(env_value PANEL_TLS_MODE)
   printf '{"schedule":"%s","backupSchedule":"%s","backupKeep":"%s","backupCopy":"%s","autoUpdate":"%s","updateChannel":"%s","updateWindow":"%s","updateBranch":"%s","agent":"%s","site":"%s","tlsMode":"%s"}\n' \
     "$timer" "${b:-daily}" "${k:-7}" "$copy" "${a:-off}" "${c:-stable}" "${w:-03:00-05:00}" "${br:-main}" "$agent" "${site:-:80}" "${tlsm:-}" > data/maintenance/settings.json
+  # The API reads it; a file made under an older version's umask 077 keeps its mode when it is rewritten.
+  chmod 644 data/maintenance/settings.json
   request_dir
 }
 
@@ -805,6 +807,8 @@ unstable_services() {
 write_observability() {
   (umask 022; mkdir -p data/observability)
   [ -f data/observability/alertmanager.yml ] || cp deploy/observability/alertmanager.example.yml data/observability/alertmanager.yml
+  # Alertmanager is not root. A file of the operator's own (it may hold a password) keeps the mode they gave it.
+  if cmp -s data/observability/alertmanager.yml deploy/observability/alertmanager.example.yml; then chmod 644 data/observability/alertmanager.yml; fi
 }
 
 # COMPOSE_PROFILES in .env lists every profile that is on (observability,terminal): this is the list without one.
@@ -1337,6 +1341,9 @@ do_maintenance() {
     age=$(( $(date +%s) - $(date -d "${last:-1970-01-01T00:00:00Z}" +%s) ))
     if [ "$age" -gt 82800 ]; then (do_backup scheduled) || true; fi
   fi
+  heal_agent
+  write_settings
+  (host_info) >/dev/null 2>&1 || true
   (os_info) >/dev/null 2>&1 || true
   (do_state) >/dev/null 2>&1 || true
   # The version list once a day, so new releases show on the panel without anyone pressing "Check".
@@ -1440,17 +1447,37 @@ do_releases() {
   if [ "$available" = true ]; then msg OK UPDATE_AVAILABLE "Yeni sürüm: $latest" "New version: $latest"; else msg OK UP_TO_DATE "Güncel: $(app_version)" "Up to date: $(app_version)"; fi
 }
 
+# The hourly maintenance puts back an agent that was lost (a unit deleted, stopped or failed), so that nobody is sent
+# to a terminal for it. Only one that was on: PANEL_AGENT is written when it is switched, and an installation from
+# before that is taken as it is found, so an agent somebody switched off stays off.
+heal_agent() {
+  { [ "$(id -u)" = 0 ] && command -v systemctl >/dev/null && [ -f .env ]; } || return 0
+  ha=/etc/systemd/system/lightning-vm-requests
+  if [ -z "$(env_value PANEL_AGENT)" ]; then
+    if [ -f "$ha.path" ]; then set_env PANEL_AGENT on; else return 0; fi
+  fi
+  [ "$(env_value PANEL_AGENT)" = on ] || return 0
+  if [ -f "$ha.path" ] && [ -f "$ha.service" ] && [ -d data/maintenance-requests ] &&
+    systemctl is-enabled --quiet lightning-vm-requests.path 2>/dev/null && systemctl is-active --quiet lightning-vm-requests.path; then return 0; fi
+  # shellcheck disable=SC2030,SC2031 # in a subshell on purpose: SWITCH is this run's own argument
+  (SWITCH=on; set_agent) >/dev/null 2>&1 || true
+}
+
 set_agent() {
   [ "$(id -u)" = 0 ] || die 13 E_NEEDS_ROOT "Ajan için root gerekir (sudo)" "The agent needs root (sudo)"
   command -v systemctl >/dev/null || die 18 E_NO_SYSTEMD "systemd yok; panel istekleri için cron ile çalıştırın: sh scripts/install.sh run-requests" "No systemd; run sh scripts/install.sh run-requests from cron to serve panel requests"
   unit=/etc/systemd/system/lightning-vm-requests
+  # shellcheck disable=SC2031 # heal_agent's subshell sets its own
   if [ "$SWITCH" = on ]; then
     request_dir
     printf '[Unit]\nDescription=Lightning VM: run what the admin panel asked for\n\n[Service]\nType=oneshot\nExecStart=/bin/sh %s/scripts/install.sh run-requests --lang %s\nTimeoutStartSec=3h\n' "$(pwd)" "$UI" > "$unit.service"
     printf '[Unit]\nDescription=Lightning VM: watch for admin panel requests\n\n[Path]\nPathExistsGlob=%s/data/maintenance-requests/*.req\nMakeDirectory=yes\n\n[Install]\nWantedBy=multi-user.target\n' "$(pwd)" > "$unit.path"
-    systemctl daemon-reload; systemctl enable --now lightning-vm-requests.path >/dev/null 2>&1 || die 18 E_AGENT "Panel ajanı etkinleştirilemedi" "Could not enable the panel agent"
+    systemctl daemon-reload; systemctl reset-failed lightning-vm-requests.path lightning-vm-requests.service >/dev/null 2>&1 || true
+    systemctl enable --now lightning-vm-requests.path >/dev/null 2>&1 || die 18 E_AGENT "Panel ajanı etkinleştirilemedi" "Could not enable the panel agent"
+    [ ! -f .env ] || set_env PANEL_AGENT on
     msg OK AGENT "Panel ajanı açık: güncelleme ve yedek panelden başlatılabilir" "Panel agent on: updates and backups can be started from the panel"
   else
+    [ ! -f .env ] || set_env PANEL_AGENT off
     systemctl disable --now lightning-vm-requests.path >/dev/null 2>&1 || true
     rm -f "$unit.service" "$unit.path"; systemctl daemon-reload
     msg OK AGENT "Panel ajanı kapatıldı" "Panel agent off"
@@ -1620,6 +1647,12 @@ drop_in() {
   if [ "$4" = default ]; then rm -f "$1"; else mkdir -p "$(dirname "$1")"; printf '# Written by Lightning VM (Admin → System)\n[%s]\n%s=%s\n' "$2" "$3" "$(echo "$4" | tr ',' ' ')" > "$1"; fi
 }
 
+# chrony, where it keeps the time instead of systemd-timesyncd (Ubuntu's choice on newer releases): time servers of
+# one's own go into a file of ours in its sources directory.
+CHRONY_SOURCES=/etc/chrony/sources.d/lightning-vm.sources
+has_timesyncd() { [ -x /lib/systemd/systemd-timesyncd ] || [ -x /usr/lib/systemd/systemd-timesyncd ]; }
+has_chrony() { [ -d /etc/chrony/sources.d ] && command -v chronyc >/dev/null && grep -Eq '^sourcedir +/etc/chrony/sources.d' /etc/chrony/chrony.conf 2>/dev/null; }
+
 host_info() {
   maint_dir
   td() { timedatectl show -p "$1" --value 2>/dev/null || true; }
@@ -1628,10 +1661,10 @@ host_info() {
   os=$( (. /etc/os-release 2>/dev/null && printf '%s' "${PRETTY_NAME:-}") || true)
   resolvers=$(grep -E '^nameserver ' /etc/resolv.conf 2>/dev/null | awk '{ print $2 }' | paste -sd, - || true)
   panel_new data/maintenance/host.json
-  printf '{"checkedAt":"%s","time":%s,"hostname":"%s","fqdn":"%s","timezone":"%s","ntp":"%s","ntpSynced":"%s","ntpServers":"%s","dnsServers":"%s","resolvers":"%s","timesyncd":%s,"resolved":%s,"os":"%s","kernel":"%s","uptime":%s}\n' \
+  printf '{"checkedAt":"%s","time":%s,"hostname":"%s","fqdn":"%s","timezone":"%s","ntp":"%s","ntpSynced":"%s","ntpServers":"%s","dnsServers":"%s","resolvers":"%s","chrony":%s,"timesyncd":%s,"resolved":%s,"os":"%s","kernel":"%s","uptime":%s}\n' \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(date +%s)" "$(hostname | json_str)" "$( (hostname -f 2>/dev/null || hostname) | json_str)" "$(td Timezone | json_str)" "$(td NTP)" "$(td NTPSynchronized)" \
-    "$(conf /etc/systemd/timesyncd.conf.d/lightning-vm.conf NTP | json_str)" "$(conf /etc/systemd/resolved.conf.d/lightning-vm.conf DNS | json_str)" "$(printf '%s' "$resolvers" | json_str)" \
-    "$(systemctl is-active --quiet systemd-timesyncd 2>/dev/null && echo true || echo false)" "$(systemctl is-active --quiet systemd-resolved 2>/dev/null && echo true || echo false)" \
+    "$(if [ -f "$CHRONY_SOURCES" ] && ! has_timesyncd; then sed -n 's/^server \([^ ]*\).*/\1/p' "$CHRONY_SOURCES" | paste -sd, -; else conf /etc/systemd/timesyncd.conf.d/lightning-vm.conf NTP; fi | json_str)" "$(conf /etc/systemd/resolved.conf.d/lightning-vm.conf DNS | json_str)" "$(printf '%s' "$resolvers" | json_str)" \
+    "$(has_chrony && ! has_timesyncd && echo true || echo false)" "$(systemctl is-active --quiet systemd-timesyncd 2>/dev/null && echo true || echo false)" "$(systemctl is-active --quiet systemd-resolved 2>/dev/null && echo true || echo false)" \
     "$(printf '%s' "$os" | json_str)" "$(uname -r | json_str)" "$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 0)" > "$PANEL_TMP"
   panel_put data/maintenance/host.json
 }
@@ -1657,10 +1690,20 @@ do_host() {
   fi
   if [ -n "$HOST_NTP" ]; then
     valid_list "$HOST_NTP" name || die 2 E_NTP_INVALID "Geçersiz zaman sunucusu listesi" "Invalid time server list"
-    [ -x /lib/systemd/systemd-timesyncd ] || [ -x /usr/lib/systemd/systemd-timesyncd ] || die 18 E_NO_TIMESYNCD "systemd-timesyncd kurulu değil (chrony veya ntpd kendi ayarıyla çalışır)" "systemd-timesyncd is not installed (chrony or ntpd keep their own settings)"
-    drop_in /etc/systemd/timesyncd.conf.d/lightning-vm.conf Time NTP "$HOST_NTP"
-    timedatectl set-ntp true || true
-    systemctl restart systemd-timesyncd || die 21 E_NTP "Zaman eşitleme yeniden başlatılamadı" "Could not restart time synchronization"
+    if has_timesyncd; then
+      drop_in /etc/systemd/timesyncd.conf.d/lightning-vm.conf Time NTP "$HOST_NTP"
+      timedatectl set-ntp true || true
+      systemctl restart systemd-timesyncd || die 21 E_NTP "Zaman eşitleme yeniden başlatılamadı" "Could not restart time synchronization"
+    elif has_chrony; then
+      if [ "$HOST_NTP" = default ]; then rm -f "$CHRONY_SOURCES"
+      else
+        { echo '# Written by Lightning VM (Admin → System)'; echo "$HOST_NTP" | tr ',' '\n' | sed 's/.*/server & iburst/'; } > "$CHRONY_SOURCES"
+        chmod 644 "$CHRONY_SOURCES"
+      fi
+      timedatectl set-ntp true || true
+      chronyc reload sources >/dev/null 2>&1 || systemctl restart chrony || die 21 E_NTP "Zaman eşitleme yeniden başlatılamadı" "Could not restart time synchronization"
+    else die 18 E_NO_TIMESYNCD "systemd-timesyncd kurulu değil (chrony veya ntpd kendi ayarıyla çalışır)" "systemd-timesyncd is not installed (chrony or ntpd keep their own settings)"
+    fi
     msg OK NTP "Zaman sunucuları: $HOST_NTP" "Time servers: $HOST_NTP"
   fi
   if [ -n "$HOST_DNS" ]; then
@@ -2092,7 +2135,7 @@ do_uninstall() {
   [ ! -f /etc/systemd/resolved.conf.d/lightning-vm.conf ] || restart="$restart systemd-resolved"
   hp=/etc/systemd/system/cloud-init-hotplugd.service.d
   for f in /etc/systemd/timesyncd.conf.d/lightning-vm.conf /etc/systemd/resolved.conf.d/lightning-vm.conf \
-    /etc/apt/apt.conf.d/52lightning-vm-auto "$hp/10-lightning-vm.conf" /root/.lightning-vm-git-credentials; do
+    "$CHRONY_SOURCES" /etc/apt/apt.conf.d/52lightning-vm-auto "$hp/10-lightning-vm.conf" /root/.lightning-vm-git-credentials; do
     [ -e "$f" ] || continue
     rm -f "$f"; msg OK REMOVED "$f" "$f"
   done
@@ -2274,12 +2317,8 @@ banner() {
   rule
 }
 
-# Where a time server of one's own goes, for the service that keeps the time here.
-time_hint() {
-  if systemctl is-active --quiet chrony 2>/dev/null || systemctl is-active --quiet chronyd 2>/dev/null; then
-    tx "Kurum içi sunucu için: /etc/chrony/sources.d/internal.sources dosyasına 'server ADRES iburst' yazın, sonra chronyc reload sources; durum: chronyc sources" "For an internal server: put 'server ADDRESS iburst' in /etc/chrony/sources.d/internal.sources, then chronyc reload sources; state: chronyc sources"
-  else tx "Kurum içi sunucu için: sudo sh scripts/install.sh host --ntp ADRES; durum: timedatectl timesync-status" "For an internal server: sudo sh scripts/install.sh host --ntp ADDRESS; state: timedatectl timesync-status"; fi
-}
+# Where a time server of one's own goes.
+time_hint() { tx "Kurum içi zaman sunucusu panelde Yönetim → Sistem → Bu sunucu bölümünden ayarlanır (ya da: sudo sh scripts/install.sh host --ntp ADRES)" "An internal time server is set in the panel, Admin → System → This server (or: sudo sh scripts/install.sh host --ntp ADDRESS)"; }
 
 # What the host checks do not look at: the clock, the address the panel will get, and what is here already.
 PF_ACCESS=""
@@ -2684,6 +2723,8 @@ else
 fi
 write_settings
 
+# What Admin → System shows about this server, from the first visit on.
+if [ "$(id -u)" = 0 ]; then (host_info) >/dev/null 2>&1 || true; (os_info) >/dev/null 2>&1 || true; (do_state) >/dev/null 2>&1 || true; fi
 unstable=$(unstable_services || true)
 
 # Summary: everything needed to start, in one place.

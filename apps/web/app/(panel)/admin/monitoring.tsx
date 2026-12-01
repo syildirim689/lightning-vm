@@ -68,7 +68,7 @@ export default function Monitoring() {
             <span className="block text-xs text-muted [overflow-wrap:anywhere]">{c.ok ? t('answers') : t('noAnswer', { reason: reason(c) })}</span></span>
         </li>)}
       </ul>
-      {!data.agent.installed && <Notice tone="warning" title={t('agentMissingTitle')}>{t('agentMissing')} <Mono>sudo sh scripts/install.sh agent on</Mono></Notice>}
+      {!data.agent.installed && <Notice tone="warning" title={t('agentMissingTitle')}>{t('agentMissing')}</Notice>}
       {data.agent.installed && data.agent.busy && !switching && <Notice tone="default">{t('otherTask')}</Notice>}
       {run && (run.state === 'failed' || run.state === 'rejected') && <Notice tone="danger" title={t('lastFailed', { code: run.code ? codeText(run.code) : run.state })}>
         {data.agent.log.length > 0 && <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap font-mono text-xs [overflow-wrap:anywhere]">{data.agent.log.slice(-6).join('\n')}</pre>}</Notice>}

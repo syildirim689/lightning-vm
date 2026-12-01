@@ -76,7 +76,7 @@ export class AdminController {
       if (body?.window !== undefined) { if (/^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/.test(String(body.window))) out.window = String(body.window); else fields.window = 'INVALID_WINDOW'; }
     }
     if (Object.keys(fields).length) throw apiError(400, 'VALIDATION_FAILED', 'Invalid input', fields);
-    if (maintenanceSettings().agent !== 'on' || pendingRequests() < 0) throw apiError(409, 'MAINTENANCE_AGENT_MISSING', 'The host agent is not installed (sudo sh scripts/install.sh agent on)');
+    if (maintenanceSettings().agent !== 'on' || pendingRequests() < 0) throw apiError(409, 'MAINTENANCE_AGENT_MISSING', 'The host agent is not running');
     const status = agentStatus();
     // A run older than three hours is treated as dead (the agent's own limit), not as busy.
     const running = status?.state === 'running' && Date.now() - Date.parse(status.startedAt) < 3 * 3600_000;
@@ -109,7 +109,7 @@ export class AdminController {
   // Asks the agent for a fresh snapshot (services, file systems, processes, logs). It changes nothing on the server.
   @Post('host/state') @HttpCode(202) @Can('system.view')
   refreshState(@Req() req: AuthedRequest) {
-    if (maintenanceSettings().agent !== 'on' || pendingRequests() < 0) throw apiError(409, 'MAINTENANCE_AGENT_MISSING', 'The host agent is not installed (sudo sh scripts/install.sh agent on)');
+    if (maintenanceSettings().agent !== 'on' || pendingRequests() < 0) throw apiError(409, 'MAINTENANCE_AGENT_MISSING', 'The host agent is not running');
     const status = agentStatus();
     const running = status?.state === 'running' && Date.now() - Date.parse(status.startedAt) < 3 * 3600_000;
     if (pendingRequests() > 0 || running) throw apiError(409, 'MAINTENANCE_BUSY', 'Another maintenance task is queued or running');
@@ -151,7 +151,7 @@ export class AdminController {
   async changeHost(@Req() req: AuthedRequest, @Body() body: Record<string, unknown>) {
     const { change, fields } = readHostChange(body ?? {});
     if (Object.keys(fields).length) throw apiError(400, 'VALIDATION_FAILED', 'Invalid input', fields);
-    if (maintenanceSettings().agent !== 'on' || pendingRequests() < 0) throw apiError(409, 'MAINTENANCE_AGENT_MISSING', 'The host agent is not installed (sudo sh scripts/install.sh agent on)');
+    if (maintenanceSettings().agent !== 'on' || pendingRequests() < 0) throw apiError(409, 'MAINTENANCE_AGENT_MISSING', 'The host agent is not running');
     const status = agentStatus();
     const running = status?.state === 'running' && Date.now() - Date.parse(status.startedAt) < 3 * 3600_000;
     if (pendingRequests() > 0 || running) throw apiError(409, 'MAINTENANCE_BUSY', 'Another maintenance task is queued or running');
@@ -179,7 +179,7 @@ export class AdminController {
   async changeOs(@Req() req: AuthedRequest, @Body() body: Record<string, unknown>) {
     const act = String(body?.act ?? '');
     if (!['check', 'upgrade', 'security', 'reboot', 'auto-on', 'auto-off'].includes(act)) throw apiError(400, 'VALIDATION_FAILED', 'Invalid input', { act: 'INVALID_VALUE' });
-    if (maintenanceSettings().agent !== 'on' || pendingRequests() < 0) throw apiError(409, 'MAINTENANCE_AGENT_MISSING', 'The host agent is not installed (sudo sh scripts/install.sh agent on)');
+    if (maintenanceSettings().agent !== 'on' || pendingRequests() < 0) throw apiError(409, 'MAINTENANCE_AGENT_MISSING', 'The host agent is not running');
     const status = agentStatus();
     const running = status?.state === 'running' && Date.now() - Date.parse(status.startedAt) < 3 * 3600_000;
     if (pendingRequests() > 0 || running) throw apiError(409, 'MAINTENANCE_BUSY', 'Another maintenance task is queued or running');

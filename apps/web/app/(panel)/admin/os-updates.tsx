@@ -100,7 +100,7 @@ export default function OsUpdates() {
   return <Section title={t('title')} description={t('intro')}
     actions={manage && <Button size="sm" variant="secondary" isDisabled={blocked} onPress={() => void ask('check', t('checkQueued')).catch(() => undefined)}><I name="refresh-cw" size={14}/>{t('check')}</Button>}>
     <div className="flex flex-col gap-5">
-      {!d.agent.installed && <Notice tone="warning" title={t('agentMissingTitle')}>{t('agentMissing')} <Mono>sudo sh scripts/install.sh agent on</Mono></Notice>}
+      {!d.agent.installed && <Notice tone="warning" title={t('agentMissingTitle')}>{t('agentMissing')}</Notice>}
       {restarting && <div role="status"><Notice tone="warning" title={t('restartingTitle')}>{t('restarting')}</Notice></div>}
       {o?.manager === 'none' && <Notice tone="default">{t('unsupported')}</Notice>}
 
