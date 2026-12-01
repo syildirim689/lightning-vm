@@ -31,6 +31,8 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
 - The hourly maintenance starts an agent again that was on and got lost (an agent switched off stays off), and the
   panel's notices no longer ask for a command on the server. Admin → System shows this server's details from the
   first visit on, and sets time servers where chrony keeps the time.
+- The worker ends when it is asked to. Open queue connections kept it running until Docker killed it, two minutes in
+  every update.
 - Durations in the output no longer turn negative when the clock is set during an installation.
 - A standalone ESXi (seen on 8.0.3) refuses `HasPrivilegeOnEntity`: every operation was shown as unavailable. The
   privileges are then read from the account's effective role, and a failure is logged with its reason.

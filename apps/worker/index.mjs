@@ -151,6 +151,7 @@ async function copyConsoleEvents() {
         await events.xack('console:events', 'audit', id);
       }
     } catch (e) {
+      if (closing) return;
       log('error', 'console_events_failed', { error: String(e?.message ?? e).slice(0, 200) });
       cursor = '0'; // unacked entries stay pending; read them again rather than only new ones
       await new Promise((r) => setTimeout(r, 2000));
@@ -159,7 +160,11 @@ async function copyConsoleEvents() {
 }
 copyConsoleEvents();
 
-async function close() { if (closing) return; closing = true; clearInterval(timer); clearInterval(recoveryTimer); clearInterval(reconcileTimer); clearInterval(powerTimer); clearInterval(scanTimer); clearInterval(anomalyTimer); clearTimeout(anomalyStart); await worker.close(); await firewallWorker.close(); await isoWorker.close(); await powerWorker.close(); await abuseWorker.close(); await firewalls.close(); await rdnsQueue.close(); await isos.close(); await maintenance.close(); await operations.close(); events.disconnect(); redis.disconnect(); await pool.end(); }
+async function close() { if (closing) return; closing = true; clearInterval(timer); clearInterval(recoveryTimer); clearInterval(reconcileTimer); clearInterval(powerTimer); clearInterval(scanTimer); clearInterval(anomalyTimer); clearTimeout(anomalyStart); await worker.close(); await firewallWorker.close(); await isoWorker.close(); await powerWorker.close(); await abuseWorker.close(); await firewalls.close(); await rdnsQueue.close(); await isos.close(); await maintenance.close(); await operations.close(); events.disconnect(); redis.disconnect(); await pool.end();
+  // BullMQ leaves a connection it was handed open (the workers' redis.duplicate()), and that kept the process alive
+  // until Docker killed it: two minutes in every update. Everything that had to finish has finished above.
+  process.exit(0);
+}
 process.on('SIGTERM', close); process.on('SIGINT', close);
 // Last line of defence: a promise nobody awaited must not end the process in the middle of other operations.
 process.on('unhandledRejection', (e) => log('error', 'unhandled_rejection', { error: String(e?.message ?? e).slice(0, 200) }));

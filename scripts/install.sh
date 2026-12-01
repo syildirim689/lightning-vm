@@ -1314,6 +1314,9 @@ do_update() {
   if up_and_ready; then
     step_ok "$target çalışıyor, API hazır" "$target is running, the API is ready"
     record update ok - ",\"from\":\"$current_name\",\"to\":\"$target\""
+    # What the panel shows about this server, as the new version records it: a run of its own, this one is a copy of
+    # the version that was replaced.
+    sh scripts/install.sh host --lang "$UI" >/dev/null 2>&1 < /dev/null || true
     # Every build leaves layers behind; on a server that updates often they fill the disk. What is older than
     # a week is dropped (the next build only gets a little slower); images in use are never touched.
     (docker builder prune -f --filter until=168h; docker image prune -f) >/dev/null 2>&1 || true
