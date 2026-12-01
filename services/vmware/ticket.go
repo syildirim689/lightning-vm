@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -68,6 +69,19 @@ func consoleTicket(ctx context.Context, g *netGuard, r TicketRequest) (*ConsoleT
 		URL: fmt.Sprintf("wss://%s/ticket/%s", net.JoinHostPort(host, strconv.Itoa(port)), t.Ticket)}
 	if t.Url != "" {
 		out.URL = t.Url
+	}
+	// A standalone ESXi serves the console itself, under the address the connection already uses, but the ticket
+	// may name it by its own host name. On a host called localhost.localdomain (8.0.3) the gateway refused the
+	// ticket's address (CONSOLE_ENDPOINT_BLOCKED). The certificate is still checked against the ticket's thumbprint.
+	if !c.IsVC() {
+		if u, err := url.Parse(out.URL); err == nil && u.Host != "" {
+			p := u.Port()
+			if p == "" {
+				p = "443"
+			}
+			u.Host = net.JoinHostPort(r.Host, p)
+			out.URL, out.Host = u.String(), r.Host
+		}
 	}
 	for _, tp := range t.CertThumbprintList {
 		if strings.EqualFold(tp.HashAlgorithm, "sha256") || strings.EqualFold(tp.HashAlgorithm, "SHA-256") {
