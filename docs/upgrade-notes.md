@@ -5,6 +5,20 @@ madde neyin değiştiğini ve işletmecinin yapması gereken bir şey varsa onu 
 davranışı değiştirmeyen işler burada yoktur. Tahsilat çalıştırması API içinde beş dakikada bir çalışır; yani "ilk
 çalıştırma" yükseltmeden birkaç dakika sonradır.
 
+## Yayımlanmamış: iç ağ modu ve kurulum düzeltmeleri
+
+Migration, yeni `.env` değişkeni ve yeni bağımlılık yoktur; kurulu bir panelin adresi ve modu değişmez.
+
+- **Yeni erişim modu: `lan`.** Panel, sunucunun özel IP adresinde kendinden imzalı sertifikayla ve yalnızca özel ağlara
+  açılır ([domain-https.md](domain-https.md#4-yalnızca-iç-ağ-lan)). `GET /api/admin/domain` yanıtında `tlsMode` `lan`
+  olabilir; site bir IP ise `dns` `null` olur.
+- **Caddyfile** `/etc/caddy/site.d/*.global` dosyalarını içe aktarır. Dosya yalnızca `lan` modunda vardır; ötekilerde
+  Caddy günlüğünde "No files matching import glob pattern" uyarısı görünür, etkisi yoktur.
+- **Kısıtlı umask:** betikler kendi umask değerlerini (022) kullanır. 077 ile kurulmuş bir kaynağın okuma izinleri sonraki
+  `install` ya da `update` çalıştırmasında düzeltilir (`SOURCE_MODES`); sırlar, `.env`, yedekler ve `data/` değişmez.
+- **Sürekli yeniden başlayan servisler** `check` çıktısında ve kurulum özetinde görünür (`W_SERVICES_UNSTABLE`; özette
+  `DONE` satırının düzeyi `WARN` olur). Çıkış kodları değişmedi. `check` bu yüzden beş saniye uzun sürer.
+
 ## 0.8.0 (beta): kararlılık, erişilebilirlik ve yeni yardımcılar (kullanım incelemesi, ikinci tur) (2026-11-24)
 
 Bir migration vardır (`092_away_seen`: `users` tablosuna boş olabilen bir sütun,

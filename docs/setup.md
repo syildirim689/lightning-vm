@@ -29,6 +29,7 @@ hangisi bekleniyor) ve `✓` ya da `✗` ile, süresiyle biter. Ayrıntı: [Dil,
 |---|---|
 | `--domain panel.example.com` | Kendi alan adınız (A kaydı sunucuyu göstermeli, 80/443 açık olmalı) |
 | `--local` | Dışarıya açma; yalnızca SSH tüneliyle eriş |
+| `--lan [--address IP]` | Alan adı olmadan, yalnızca iç ağda: sunucunun özel IP adresinde HTTPS ([domain-https.md](domain-https.md#4-yalnızca-iç-ağ-lan)) |
 | `--admin-email you@example.com` | Yönetici e-postası |
 | `--setup-wizard` | Yöneticiyi betik değil tarayıcı sihirbazı oluşturur (kurulum anahtarıyla) |
 | `--no-monitoring` | İzleme yığınını açma |
@@ -54,7 +55,7 @@ sh scripts/install.sh help          # bütün komutlar ve seçenekler (Türkçe 
 | `recover-setup` | Tamamlanmış sihirbazı yönetici için yeniden açar | Yalnızca kurulum durumu |
 | `reset-password E-POSTA [--disable-2fa]` | Unutulan şifre yerine yeni bir şifre üretir ve bir kez gösterir | Yalnızca o hesabın şifresi ve oturumları |
 | `backup`, `restore`, `update`, `schedule`, `auto-update` | İşletim (docs/operations.md). `restore` arşivi önce root'a özel bir klasöre kopyalar, herkesin oturumunu kapatır ve paneli **beklemeye** alır; Yönetim → Sistem'den ya da `docker compose exec api node dist/cli.js release-restore-hold` ile serbest bırakılır (`--no-hold` yalnızca bekletmeyi atlar) | Evet |
-| `domain`, `behind-proxy`, `local-only` | Erişim modunu değiştirir (docs/domain-https.md). `behind-proxy` panelin dış adresini ister: `--public-url https://panel.example.com` (`.env` içinde `PANEL_PUBLIC_URL` zaten varsa gerekmez) | Yalnızca `.env` ve proxy |
+| `domain`, `behind-proxy`, `lan`, `local-only` | Erişim modunu değiştirir (docs/domain-https.md). `behind-proxy` panelin dış adresini ister: `--public-url https://panel.example.com` (`.env` içinde `PANEL_PUBLIC_URL` zaten varsa gerekmez) | Yalnızca `.env` ve proxy |
 
 **Yarıda kalan kurulum:** `install` tekrar çalıştırılarak devam ettirilir. Her adım tekrarlanabilir:
 - `.env` yalnızca bir kez oluşturulur. Sonraki çalıştırmalar yalnızca eksik anahtarları ekler,
@@ -86,11 +87,12 @@ kurulum anahtarı.
 | `E_DOCKER_MISSING`, `E_DOCKER_DENIED`, `E_COMPOSE_MISSING` | Docker Engine / erişim / Compose v2 | Hata |
 | `E_PORT_IN_USE` | `LISTEN_ADDRESS:HTTP_PORT` başka süreçte (bizim proxy değil) | Hata |
 | `W_DNS`, `W_OUTBOUND` | Docker Hub / npm çözümlenemiyor veya erişilemiyor | Uyarı |
-| `W_TIME_UNSYNCED` | Sunucu saati NTP ile eşitlenmemiş (`timedatectl`) | Uyarı |
+| `W_TIME_UNSYNCED` | Sunucu saati NTP ile eşitlenmemiş (`timedatectl`). Eşitleme kapalıysa nasıl açılacağı; açık ama başarısızsa UDP 123 ve kurum içi zaman sunucusu (chrony ya da systemd-timesyncd için) söylenir | Uyarı |
 | `W_DNS_NO_A` | Panelin alacağı adın (`--domain` ya da `<ip>.sslip.io`) A kaydı yok | Uyarı: HTTPS kurulamaz, panel yalnızca yerelde açılır |
 | `W_PORT_IN_USE` | O ad için gereken 80 ya da 443 başka bir süreçte | Uyarı: aynı sonuç (`behind-proxy` ile mevcut web sunucusunun arkasına alınabilir) |
 
-Son üçü yalnızca `install` raporunda görünür (`check` çıktısı değişmedi). Ön kontrollerden biri başarısız olursa
+Son üçü yalnızca `install` raporunda görünür. `check` ve kurulum özeti ayrıca sürekli yeniden başlayan servisleri adıyla
+söyler (`W_SERVICES_UNSTABLE`; panel çalıştığı için çıkış kodu değişmez). Ön kontrollerden biri başarısız olursa
 betik hiçbir şey kurmadan ve dosya oluşturmadan durur (`E_PRECHECK`); Docker da ancak kontroller geçtikten sonra
 kurulur. Rapor ayrıca bu dizinde ne bulduğunu söyler (`STATE`): kurulum yok (sıfırdan kurulur), yarıda kalmış
 (kaldığı yerden sürer) ya da tamamlanmış (ayarlar ve veriler korunur, servisler yeniden derlenip başlatılır; sürüm

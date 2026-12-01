@@ -1,6 +1,6 @@
 # Alan adı, reverse proxy ve HTTPS
 
-Panel üç erişim modundan biriyle çalışır. Mod `scripts/install.sh` ile seçilir. Seçilen değerler
+Panel dört erişim modundan biriyle çalışır. Mod `scripts/install.sh` ile seçilir. Seçilen değerler
 `.env` dosyasına yazılır ve yalnızca Caddy (`proxy` servisi) yeniden başlatılır. Bu işlem
 güvenlik duvarına, SSH'ye veya sunucudaki diğer web sunucularına dokunmaz.
 
@@ -9,6 +9,7 @@ güvenlik duvarına, SSH'ye veya sunucudaki diğer web sunucularına dokunmaz.
 | Yalnızca yerel | `sh scripts/install.sh local-only` (kurulumda `--local`) | `127.0.0.1:8080` | Yok; SSH tüneli kullanılır |
 | Alan adı | `sh scripts/install.sh domain panel.example.com [--acme-staging]` | `0.0.0.0:80` ve `:443` | Caddy, Let's Encrypt |
 | Mevcut proxy arkasında | `sh scripts/install.sh behind-proxy --public-url https://panel.example.com [--port 8080] [--trusted-cidr CIDR]` | `127.0.0.1:8080` | Önünüzdeki Nginx/Caddy/Traefik |
+| Yalnızca iç ağ | `sh scripts/install.sh lan [--address 10.0.0.5]` (kurulumda `--lan`) | özel IP'nin `:80` ve `:443` portları | Caddy, kendinden imzalı |
 
 İlk kurulumda mod kendiliğinden seçilir: `--domain` verildiyse o ad; verilmediyse ve sunucunun genel bir IPv4 adresi
 varsa `<ip>.sslip.io` adıyla alan adı modu; genel adres yoksa ya da `--local` verildiyse yalnızca yerel mod.
@@ -145,7 +146,30 @@ Panelin kendi Caddy'sini atlayıp API'nin önüne doğrudan başka bir proxy koy
 proxy de API'ye **tek** istemci adresi göndermeli ve `.env` içindeki `TRUSTED_PROXIES` yalnızca o proxy'yi
 listelemelidir.
 
-## 4. Cloudflare (isteğe bağlı)
+## 4. Yalnızca iç ağ (`lan`)
+Alan adı olmayan ve internete açılmayacak bir sunucu için:
+```sh
+curl -fsSL https://lightningvm.app/install.sh | sudo sh -s -- -- --lan
+```
+Kurulu bir panelde:
+```sh
+sudo sh scripts/install.sh lan
+```
+- **Adres:** sunucunun varsayılan çıkışındaki özel IPv4 adresi (10.x, 172.16–31.x, 192.168.x); birden çok adres varsa
+  `--address`. Bu sunucuda olmayan ya da genel bir adres `E_LAN_ADDRESS` ile reddedilir ve hiçbir şey değişmez.
+- **Dinlenen yer:** yalnızca o adresin 80 ve 443 portları. 80, HTTPS'e yönlendirir.
+- **Kim açabilir:** yalnızca özel ağlardan gelen istekler. Adres yanlışlıkla internete yönlendirilse bile genel bir
+  adresten gelen istek (panel, API, konsol ve terminal WebSocket'leri) 404 alır. Araya giren bir NAT ya da proxy
+  kaynak adresi özel bir adresle değiştiriyorsa bu denetim onu ayırt edemez.
+- **Sertifika:** `data/tls/` altında üretilir, kendinden imzalıdır, 825 gün geçerlidir. Tarayıcı uyarır; komutun ve
+  `check`'in yazdığı SHA-256 parmak iziyle karşılaştırın. Son 30 günde `check` uyarır (`W_LAN_CERT_EXPIRES`); `lan`
+  komutu yeniler. Süresi varken aynı sertifika korunur.
+- **Adresi sabitleyin:** IP DHCP'den geliyorsa rezervasyon yapın. Adres değişirse proxy başlayamaz; `lan` komutunu
+  yeniden çalıştırın.
+- **Olmazsa** (80/443 dolu, proxy başlamadı) önceki adres ve sertifika geri yüklenir. `.env`'de `PANEL_TLS=1`,
+  `PANEL_TLS_MODE=lan` ve `PANEL_PUBLIC_URL=https://<IP>` yazılır.
+
+## 5. Cloudflare (isteğe bağlı)
 Cloudflare zorunlu değildir.
 - **En basit yol:** kaydı "DNS only" (gri bulut) yapın. Caddy sertifikayı doğrudan alır.
 - **Proxy açık (turuncu bulut):** SSL/TLS modunu mutlaka **Full (strict)** yapın.
@@ -155,7 +179,7 @@ Cloudflare zorunlu değildir.
   - Gerçek istemci IP'si için `behind-proxy --trusted-cidr` ile Cloudflare'in IP aralıklarını
     vermeniz gerekir. Bu kurulum bu senaryoda test edilmedi.
 
-## 5. Alan adı veya IP olmadan: SSH tüneli
+## 6. Alan adı veya IP olmadan: SSH tüneli
 Kendi bilgisayarınızda:
 ```sh
 ssh -L 8080:127.0.0.1:8080 KULLANICI@SUNUCU
@@ -163,7 +187,7 @@ ssh -L 8080:127.0.0.1:8080 KULLANICI@SUNUCU
 Ardından http://127.0.0.1:8080 adresini açın. Trafik SSH ile şifrelenir. Sihirbazdaki adres testi
 bu durumda "yerel adres; doğrulanamaz" der; bu beklenen bir sonuçtur.
 
-## 6. Kontroller birbirinden ayrıdır
+## 7. Kontroller birbirinden ayrıdır
 Hem `install.sh domain/check` hem de sihirbazdaki "Alan adı ve HTTPS" adımı şu üç sonucu ayrı verir:
 
 | Kontrol | Başarılı | Başarısızlık kodları |
@@ -221,11 +245,11 @@ Demo sunucusunda denendi. Sistemd ajanı üzerinden şu akışlar sırayla doğr
 2. Bozuk sertifika: önceki sertifika geri yüklendi.
 3. Let's Encrypt'e dönüş.
 
-## 7. Alan adını değiştirmenin etkileri
+## 8. Alan adını değiştirmenin etkileri
 - **Oturumlar:** oturum çerezi alan adına bağlıdır; eski adla açılmış oturumlar yeni adda geçmez ve
   herkesin tekrar giriş yapması gerekir.
 - **Passkey'ler:** alan adına bağlıdır; yeni adda kullanıcıların passkey'lerini yeniden eklemesi gerekir.
-- **Secure çerez:** `domain` ve `behind-proxy` modları `.env`'de `PANEL_TLS=1`, `local-only` modu `0` yazar.
+- **Secure çerez:** `domain`, `behind-proxy` ve `lan` modları `.env`'de `PANEL_TLS=1`, `local-only` modu `0` yazar.
   Çerezin `Secure` bayrağı bu değere göre API başlarken belirlenir.
 - **Origin kontrolü:** API ve Next.js, isteğin `Origin` başlığını `Host` ile karşılaştırır. Bu yüzden
   ek bir izin listesi gerekmez; ancak önünüzdeki proxy `Host` başlığını korumalıdır.
@@ -238,7 +262,7 @@ Demo sunucusunda denendi. Sistemd ajanı üzerinden şu akışlar sırayla doğr
   üzerinden WebSocket ile çalışır; ayrı bir alan adı veya sertifika gerekmez. Öndeki proxy WebSocket yükseltmesini
   geçirmelidir ([console.md](console.md)).
 
-## 8. Güvenlik başlıkları
+## 9. Güvenlik başlıkları
 Caddy her yanıta şu başlıkları ekler:
 - `X-Content-Type-Options: nosniff`
 - `Referrer-Policy: same-origin`
