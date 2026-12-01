@@ -39,7 +39,7 @@ type Catalog = { packages: { id: string; name: string; vcpu: number; memoryMb: n
 // limits / usage: absent from an older API.
 type Quote = { shape: { vcpu: number; memoryMb: number; diskGb: number }; price: { monthly: string; currency: string };
   quota: { exceeded: string[]; scope?: 'project' | 'account'; usage?: { servers: number; vcpu: number; memoryMb: number; diskGb: number };
-    limits?: { max_servers: number | null; max_vcpu: number | null; max_memory_mb: number | null; max_disk_gb: number | null } }; capacityAvailable: boolean;
+    limits?: { max_servers: number | null; max_vcpu: number | null; max_memory_mb: number | null; max_disk_gb: number | null } }; capacityAvailable: boolean; addressAvailable?: boolean;
   budget: { amount: number; currency: string; monthly: number; state: 'ok' | 'near' | 'over' } | null;
   coupon: { code: string; monthly: string; periods: number | null } | { error: string } | null };
 type Project = { id: string; name: string };
@@ -210,9 +210,11 @@ export default function Order() {
   const missing = [
     !d.imageId && { key: 'image', at: t('location') },
     !ready && { key: 'plan', at: t('kind') },
+    // No free address in this location's IP pools (or none for the extra ones): the order would be refused.
+    quote.data?.addressAvailable === false && { key: 'address', at: t('location') },
     !nameOk && { key: 'name', at: t('access') },
     !d.sshKeyIds.length && { key: 'keys', at: t('access') },
-  ].filter((m): m is { key: 'image' | 'plan' | 'name' | 'keys'; at: string } => !!m);
+  ].filter((m): m is { key: 'image' | 'plan' | 'address' | 'name' | 'keys'; at: string } => !!m);
   // The quota this order counts against (the project's own, or the account's), as it would stand after the order.
   const projectQuota = quote.data?.quota.scope === 'project';
   const quotaRows = (() => {

@@ -8,7 +8,7 @@ import { apiError } from './errors';
 import { actedOn, actingFor, audit, SessionGuard, type AuthedRequest } from './auth';
 import { Can, PermissionGuard } from './rbac';
 import { can, limitsOf, type Permission } from './permissions';
-import { capacityOf, limitsFor, quotaExceeded, ratiosOf, recheckOrder, resolveOrder, usageOf } from './catalog';
+import { capacityOf, freeAddresses, limitsFor, quotaExceeded, ratiosOf, recheckOrder, resolveOrder, usageOf } from './catalog';
 import { orderNeedsVerifiedAddress } from './address-check';
 import { capabilitiesOf, costOf, exceededQuota, fits, reservingKinds } from './capacity';
 import { checkBudget } from './budget';
@@ -673,16 +673,8 @@ export class ServersController {
       // locations not the same location either.
       if (reseller) await checkResellerRoom(reseller, { servers: 1, ...order.shape }, client, true);
       const coupon = couponCode ? await checkCoupon(client, couponCode, req.user.id, { packageId: order.packageId, monthly: order.price.monthly, currency: order.price.currency }, true) : null;
-      // The primary and any extra IPv4 come from one IP pool (one subnet and gateway in the guest), skipping
-      // excluded, gateway, used and quarantined addresses; the first pool (by name) with enough room wins.
       const wanted = 1 + order.extraIpv4;
-      const { rows: ips } = await client.query(`WITH free AS (
-          SELECT i.id, i.name, i.range_start + g AS a, g FROM ip_pools i, generate_series(0::bigint, i.range_end - i.range_start) g
-          WHERE i.pool_id = $1 AND (i.range_start + g) <> ALL(i.excluded) AND (i.range_start + g) <> i.gateway
-            AND NOT EXISTS (SELECT 1 FROM ip_allocations a WHERE a.address = i.range_start + g)
-            AND NOT EXISTS (SELECT 1 FROM ip_quarantine q WHERE q.address = i.range_start + g AND q.available_at > now())),
-        roomy AS (SELECT id, name FROM free GROUP BY id, name HAVING count(*) >= $2 ORDER BY name LIMIT 1)
-        SELECT f.id AS ip_pool_id, host(f.a) AS address FROM free f JOIN roomy r ON r.id = f.id ORDER BY f.g LIMIT $2`, [order.rp.id, wanted]);
+      const ips = await freeAddresses(String(order.rp.id), wanted, client);
       if (ips.length < wanted) throw apiError(409, 'IP_EXHAUSTED', 'No free IP address in this location');
       const { rows: [s] } = await client.query(`INSERT INTO servers (owner_id, project_id, pool_id, image_id, package_id, name, vcpu, memory_mb, disk_gb, price_monthly, currency, state, ssh_public_keys, extra_ipv4, root_password_hash, root_password_enc, type_key, dedicated)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'provisioning', $12, $13, $14, $15, $16, $17) RETURNING id`,

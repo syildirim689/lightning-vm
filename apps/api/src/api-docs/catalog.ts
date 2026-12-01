@@ -519,7 +519,7 @@ export default {
       { name: 'coupon', type: 'string', text: { tr: 'Denenecek kupon kodu.', en: 'Coupon code to try.' } },
     ],
     example: { poolId: '3c4d5e6f-1a2b-4c3d-8e9f-0a1b2c3d4e5f', type: 'package', packageId: '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d', imageId: '1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b', extraIpv4: 1, coupon: 'WELCOME10' },
-    returns: { tr: '{ shape, price: { monthly, currency }, quota: { limits, exceeded }, capacityAvailable, type: { key, guarantee }, budget, coupon }', en: '{ shape, price: { monthly, currency }, quota: { limits, exceeded }, capacityAvailable, type: { key, guarantee }, budget, coupon }' },
+    returns: { tr: '{ shape, price: { monthly, currency }, quota: { limits, exceeded }, capacityAvailable, addressAvailable, type: { key, guarantee }, budget, coupon }', en: '{ shape, price: { monthly, currency }, quota: { limits, exceeded }, capacityAvailable, addressAvailable, type: { key, guarantee }, budget, coupon }' },
     errors: ['VALIDATION_FAILED', 'NOT_FOUND', 'LOCATION_UNAVAILABLE', 'LOCATION_NOT_ALLOWED'],
   },
 

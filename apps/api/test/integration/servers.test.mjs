@@ -124,11 +124,14 @@ test('creating needs an Idempotency-Key; repeating it returns the same server, n
 
 test('concurrent orders cannot take the same IP or exceed the pool', { skip }, async () => {
   // Range .10-.12 without .11: only .12 is left.
+  const quoted = async (extra = {}) => { const { name: _n, sshKeyIds: _k, ...o } = order('quoted'); const r = await send('POST', '/catalog/quote', { ...o, ...extra }, user); assert.equal(r.statusCode, 200, r.body); return r.json().addressAvailable; };
+  assert.equal(await quoted(), true, 'the quote sees the last free address');
   const names = ['race-a', 'race-b', 'race-c'];
   const results = await Promise.all(names.map((n) => create(order(n))));
   assert.deepEqual(results.map((r) => r.statusCode).sort(), [202, 409, 409]);
   assert.deepEqual(results.filter((r) => r.statusCode === 409).map((r) => r.json().code), ['IP_EXHAUSTED', 'IP_EXHAUSTED']);
   const won = results.find((r) => r.statusCode === 202).json().serverId;
+  assert.equal(await quoted(), false, 'and says when there is none, before the order is refused');
   assert.equal((await pool.query('SELECT host(address) AS a FROM ip_allocations WHERE server_id = $1', [won])).rows[0].a, '10.20.0.12');
   await until(async () => (await serverRow(won)).state === 'ready', 'second server ready');
   const del = await send('DELETE', `/servers/${won}`, { confirm: names[results.findIndex((r) => r.statusCode === 202)] }, user, { 'idempotency-key': randomUUID() });

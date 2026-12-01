@@ -1518,6 +1518,7 @@
       "title": "Sipariş için eksik",
       "image": "Bir işletim sistemi seçin",
       "plan": "Bir paket ya da özel kaynak seçin",
+      "address": "Bu konumda yeterli boş IP adresi yok",
       "name": "Geçerli ve kullanılmayan bir sunucu adı girin",
       "keys": "En az bir SSH anahtarı seçin"
     },

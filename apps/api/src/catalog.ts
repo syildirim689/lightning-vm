@@ -149,6 +149,19 @@ export async function guaranteesOf(db: Db = pool) {
     WHERE o.connection_id = p.connection_id AND o.compute_moref = p.compute_moref AND o.id <> p.id) AS shares FROM resource_pools p JOIN vmware_connections c ON c.id = p.connection_id`);
   return new Map<string, Guarantee>(rows.map((p) => [p.id, guaranteeOf(p.kind, ratiosOf(p), p.shares)]));
 }
+// The addresses a new server would get: the primary and any extra IPv4 come from one IP pool (one subnet and gateway in
+// the guest), skipping excluded, gateway, used and quarantined addresses; the first pool (by name) with enough room wins.
+// Fewer than wanted (none) when no pool has that room.
+export async function freeAddresses(poolId: string, wanted: number, db: Db = pool) {
+  const { rows } = await db.query(`WITH free AS (
+        SELECT i.id, i.name, i.range_start + g AS a, g FROM ip_pools i, generate_series(0::bigint, i.range_end - i.range_start) g
+        WHERE i.pool_id = $1 AND (i.range_start + g) <> ALL(i.excluded) AND (i.range_start + g) <> i.gateway
+          AND NOT EXISTS (SELECT 1 FROM ip_allocations a WHERE a.address = i.range_start + g)
+          AND NOT EXISTS (SELECT 1 FROM ip_quarantine q WHERE q.address = i.range_start + g AND q.available_at > now())),
+      roomy AS (SELECT id, name FROM free GROUP BY id, name HAVING count(*) >= $2 ORDER BY name LIMIT 1)
+      SELECT f.id AS ip_pool_id, host(f.a) AS address FROM free f JOIN roomy r ON r.id = f.id ORDER BY f.g LIMIT $2`, [poolId, wanted]);
+  return rows as { ip_pool_id: string; address: string }[];
+}
 // Whether servers can be made through this connection at all (capabilitiesOf).
 export async function canCreate(connectionId: string, db: Db = pool) {
   const { rows: [c] } = await db.query('SELECT kind, operations FROM vmware_connections WHERE id = $1', [connectionId]);
@@ -853,7 +866,7 @@ export class CatalogController {
       const { rowCount } = await pool.query('SELECT 1 FROM projects WHERE id = $1 AND owner_id = $2', [projectId, req.user.id]).catch(() => ({ rowCount: 0 }));
       if (!rowCount) throw apiError(404, 'NOT_FOUND', 'Unknown project');
     }
-    const { rp, shape, price, packageId, imageId, typeKey, dedicated } = await resolveOrder(poolId as string, body, limitsOf(req.user.roles.join(',')).allowedLocations);
+    const { rp, shape, price, packageId, imageId, typeKey, dedicated, extraIpv4 } = await resolveOrder(poolId as string, body, limitsOf(req.user.roles.join(',')).allowedLocations);
     // The same rule as the order itself (servers.ts): the image is the catalog's or the person's own, on this location's connection.
     if (imageId && !(await pool.query('SELECT 1 FROM os_images WHERE id = $1 AND (owner_id IS NULL OR owner_id = $2) AND connection_id = $3', [imageId, req.user.id, rp.connection_id])).rowCount) {
       throw apiError(400, 'VALIDATION_FAILED', 'Unknown image', { imageId: 'NOT_AVAILABLE' });
@@ -863,6 +876,8 @@ export class CatalogController {
     const over = exceededQuota(limits, usage, shape);
     const cap = await capacityOf(rp);
     const creates = await canCreate(String(rp.connection_id));
+    const wanted = 1 + extraIpv4;
+    const addressAvailable = (await freeAddresses(String(rp.id), wanted)).length === wanted; // the order answers IP_EXHAUSTED otherwise
     // The budget after this order, so the page can warn before it is placed (never a block).
     const current = await budgetState(req.user.id);
     const budget = current && price.currency.trim() === current.currency ? await budgetState(req.user.id, Number(price.monthly)) : current;
@@ -875,6 +890,6 @@ export class CatalogController {
         })
       : null;
     // scope: whose quota this is ('project': the chosen project's own; 'account': the caller's). usage: what counts against it now.
-    return { shape, price, quota: { limits, exceeded: over, usage, scope: quotaScope(limits) }, capacityAvailable: creates && fits(cap.available, costOf(shape, !!dedicated, ratiosOf(rp))), type: { key: typeKey, guarantee: dedicated ? 'dedicated' : 'shared' }, budget, coupon };
+    return { shape, price, quota: { limits, exceeded: over, usage, scope: quotaScope(limits) }, capacityAvailable: creates && fits(cap.available, costOf(shape, !!dedicated, ratiosOf(rp))), addressAvailable, type: { key: typeKey, guarantee: dedicated ? 'dedicated' : 'shared' }, budget, coupon };
   }
 }

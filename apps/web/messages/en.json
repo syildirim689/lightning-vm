@@ -1518,6 +1518,7 @@
       "title": "Still needed",
       "image": "Choose an operating system",
       "plan": "Choose a package or custom resources",
+      "address": "This location has too few free IP addresses",
       "name": "Enter a valid server name that is not in use",
       "keys": "Choose at least one SSH key"
     },
