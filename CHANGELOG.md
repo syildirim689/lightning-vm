@@ -18,7 +18,8 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
 - **The browser console works out of the box.** It now draws the VM screen with noVNC (MPL-2.0), bundled with the panel,
   instead of VMware's HTML Console SDK that had to be downloaded and copied into `console-sdk/` by hand. It connects by
   itself, reconnects up to three times with a fresh ticket when the link drops, and has Ctrl+Alt+Del, typing the
-  clipboard, fit/actual size, view-only and full screen; the `console-sdk/` mount and `/console-sdk/` route are gone.
+  clipboard, fit/actual size, view-only and full screen; the `console-sdk/` mount and `/console-sdk/` route are gone. The Shift each
+  character needs is sent with it, so capitals, symbols and other keyboard layouts (AltGr) arrive as typed.
 - **Servers on a standalone ESXi, without vCenter** ([docs/provisioning.md](docs/provisioning.md#tek-başına-esxi)). The panel
   downloads an Ubuntu cloud image into the host (Catalog → Operating system images), checks it against the publisher's
   SHA-256 list, and makes servers from a copy of its disk; cloud-init gets its data through guestinfo. Order, reinstall and

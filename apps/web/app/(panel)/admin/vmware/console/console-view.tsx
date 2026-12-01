@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, useErrorText } from '../../../../../lib/api';
 import { Notice, PageHeader, StatusChip } from '../../../../../components/ui';
+import { ConsoleKeys } from '../../../../../lib/console-keys';
 import { ConsoleSnippets } from '../../../../../components/console-snippets';
 
 // The screen is drawn by noVNC (MPL-2.0, bundled; the VM's console endpoint speaks plain RFB). It is loaded on first use,
@@ -89,6 +90,11 @@ export default function ConsoleView({ sessionPath, title }: { sessionPath: strin
       const screen = new RFB(box.current, ws, {});
       rfb.current = screen;
       screen.focusOnClick = true;
+      // Every key, pressed or typed for the person, goes through the Shift ESXi needs (lib/console-keys.ts).
+      const raw = screen.sendKey.bind(screen);
+      const keys = new ConsoleKeys(raw);
+      screen.sendKey = (k, c, d) => keys.key(k, c, d);
+      box.current.addEventListener('focusout', () => keys.reset());
       screen.background = '#000';
       screen.scaleViewport = options.current.fit;
       screen.clipViewport = !options.current.fit;
