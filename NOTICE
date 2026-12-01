@@ -56,8 +56,20 @@ All three are licensed under the SIL Open Font License, Version 1.1
 by themselves.
 
 -------------------------------------------------------------------------------
-Not included
+noVNC
 -------------------------------------------------------------------------------
 
-The VMware HTML Console SDK (wmks) that the browser console needs is not part
-of this repository and is not redistributed; see docs/console.md.
+The browser console (apps/web/app/(panel)/admin/vmware/console) draws the VM's
+screen with noVNC, bundled into the web app at build time from the npm package
+@novnc/novnc, unmodified.
+
+Source:  https://github.com/novnc/noVNC
+Licence: Mozilla Public License, Version 2.0 (https://www.mozilla.org/MPL/2.0/)
+         for the core library that is bundled; its core/des.js is under BSD
+         style licences and vendor/pako under the MIT licence (see the
+         package's LICENSE.txt and docs/LICENSE.*).
+
+Copyright (c) 2022 The noVNC authors. The MPL-2.0 applies only to noVNC's own files;
+the rest of this product stays under the Apache License, Version 2.0. The
+noVNC source is available from the address above, in the exact version the
+lock file (apps/web/package-lock.json) names.

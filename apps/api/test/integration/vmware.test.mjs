@@ -97,13 +97,14 @@ test('inventory and physical capacity come from discovery', { skip }, async () =
   assert.doesNotMatch(JSON.stringify(d), /sim-password|password_enc/);
 });
 
-// The simulated vCenter answers AcquireTicket with a fake WebMKS echo endpoint (test only).
+// The simulated vCenter answers AcquireTicket with a fake console endpoint, a minimal RFB server (test only).
 const consoleWs = process.env.CONSOLE_WS_URL;
 function openGateway(token) {
   return new Promise((resolve) => {
     const ws = new WebSocket(consoleWs, { protocols: ['binary'], headers: { origin: new URL(consoleWs).origin.replace('ws', 'http'), cookie: `lvm_console=${token}` } });
     const result = { messages: [], close: null, ws };
-    ws.onmessage = (m) => { result.messages.push(String(m.data)); resolve(result); };
+    ws.binaryType = 'arraybuffer';
+    ws.onmessage = (m) => { result.messages.push(new TextDecoder().decode(m.data)); resolve(result); };
     ws.onclose = (e) => { result.close = { code: e.code, reason: e.reason }; resolve(result); };
   });
 }
@@ -123,7 +124,7 @@ test('console sessions are one-time, cookie-only and the ticket never reaches th
   assert.ok((await redis.ttl(keys[0])) <= 60);
 
   const first = await openGateway(token);
-  assert.deepEqual(first.messages, [`fake-webmks ${vm.name}`], 'relayed from the (simulated) VM console endpoint');
+  assert.deepEqual(first.messages, ['RFB 003.008\n'], 'the RFB greeting, relayed from the (simulated) VM console endpoint');
   const second = await openGateway(token);
   assert.deepEqual([second.close?.code, second.close?.reason], [4401, 'CONSOLE_SESSION_INVALID'], 'a session works once');
 

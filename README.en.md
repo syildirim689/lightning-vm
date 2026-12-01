@@ -88,8 +88,8 @@ What is not the same everywhere (the table under "Platform kapsamı" above has e
 - **Usage graphs and traffic counting:** VMware and Proxmox VE only. **CPU usage per server** is not measured on
   XCP-ng, oVirt, KVM (libvirt) and Incus, so idle / oversized / mining findings, the health score and the energy
   report mean nothing there.
-- **Browser console:** needs VMware's HTML Console SDK, which is not in this repository, and was never tried with
-  the real SDK.
+- **Browser console:** drawn by noVNC, which ships with the panel (nothing to install). The RFB handshake was checked
+  against a real ESXi 8.0.3, but the screen, keyboard and mouse in a browser were not tried end to end on a real host.
 - **Payments:** only iyzico, PayTR, Craftgate, Param and Stripe (plus the built-in sandbox) can take a payment. The
   other 41 listed providers are credential forms, most with a check that moves no money. None was tried with a real
   merchant account. Stripe has a webhook (signature checked on the raw body, old signatures refused, recorded once

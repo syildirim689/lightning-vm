@@ -54,11 +54,6 @@
 			import client_address
 		}
 	}
-	# VMware HTML Console SDK files the operator downloads from Broadcom (not shipped; see console-sdk/README.md).
-	handle_path /console-sdk/* {
-		root * /srv/console-sdk
-		file_server
-	}
 	handle_path /api/* {
 		# Above the API's largest route limit (ticket attachments, 9 MB); the API has the real, per-route limits.
 		request_body {

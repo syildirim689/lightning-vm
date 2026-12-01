@@ -31,8 +31,8 @@ VMware'dedir. Snapshot yedek değildir.
 
 ## Konsol
 Kullanıcı kendi VM konsoluna; yönetici yetkili olduğu tüm VM konsollarına ulaşır. Yalnız VMware'de vardır:
-WebMKS, kısa ömürlü tek kullanımlık erişim ve ayrı bir ağ geçidi. VMware'in HTML Console SDK'sı depoda değildir ve
-akış gerçek SDK ile denenmedi ([console.md](console.md)). Konsol işletim sistemi
+WebMKS, kısa ömürlü tek kullanımlık erişim ve ayrı bir ağ geçidi. Ekranı panelle gelen noVNC çizer; gerçek
+bir hostta uçtan uca denenmedi ([console.md](console.md)). Konsol işletim sistemi
 kimlik doğrulamasını atlamaz. Sahiplik, origin ve oturum iptali kontrol edilir.
 
 ## İşletim

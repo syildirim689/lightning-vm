@@ -616,7 +616,7 @@ Used by `/v1/vm/find` (`name`), `/v1/task` (`task`), `/v1/vm/power` (`vm`, `acti
 - The ticket is a vSphere `webmks` ticket. The console gateway (`services/console`) connects to `url` as a
   WebSocket client offering the browser's sub-protocol (one of `binary`, `base64`, `uint8utf8`) and verifies
   the upstream certificate against `certPem`, `sha1` or `sha256`; it then relays frames between browser and
-  host unchanged. The browser side is VMware's WebMKS client.
+  host unchanged. The endpoint speaks plain RFB 003.008 (security type None), so the browser side is noVNC.
 
 ### 6.5 POST /v1/task
 

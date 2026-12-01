@@ -379,7 +379,7 @@ bakın.
 agent ile uygulanır. Şablonda agent yoksa bunlar uygulanmaz.
 ⁴ Boşta / büyük / küçük sunucu, madencilik şüphesi, sağlık puanı ve enerji raporu bu ölçüme dayanır; "yok" yazan
 platformlarda anlamlı sonuç vermezler. oVirt'te yalnızca host kullanımı okunur.
-⁵ VMware HTML Console SDK depoda yoktur ve gerçek SDK ile denenmedi ([docs/console.md](docs/console.md)).
+⁵ Ekranı noVNC çizer ve panelle birlikte gelir; kurulacak bir şey yoktur. Gerçek bir ESXi 8.0.3'ün konsol ucuyla RFB el sıkışması denendi; tarayıcıda ekran ve klavye gerçek bir hostta henüz denenmedi ([docs/console.md](docs/console.md)).
 ⁶ Dağıtık sanal anahtar (vSphere Distributed Switch) gerekir.
 
 VMware'de sunucu oluşturmak vCenter ister; tek başına ESXi'de yalnızca okuma ve güç işlemleri vardır. oVirt'te bir
@@ -879,9 +879,9 @@ kaynağında en son ne zaman doğrulandığını, `087` bir işlemin hesap payı
 - **Yapay zekâ ile yazıldı:** yukarıdaki uyarıya bakın. Hatalar olabilir; üretim öncesi inceleyin.
 - **VMware:** testlerin çoğu govmomi simülatörüyle yapıldı. Gerçek vCenter/ESXi'de farklı davranışlar
   görülebilir. Sunucu oluşturma vCenter ister (standalone ESXi'de yalnızca okuma ve güç işlemleri).
-- **Konsol:** tarayıcı konsolu **yalnız VMware'de** vardır. VMware HTML Console SDK (wmks) lisansı gereği depoda
-  yok; kurulumu yapan kişi ekler. Geçit ve bilet akışı sınandı, ancak **bütün, gerçek SDK ile hiç denenmedi**: ekranın
-  göründüğü, klavye ve farenin çalıştığı doğrulanmadı ([docs/console.md](docs/console.md)).
+- **Konsol:** tarayıcı konsolu **yalnız VMware'de** vardır. Ekranı panelle gelen noVNC çizer; ek dosya gerekmez. Geçit
+  ve bilet akışı sınandı ve gerçek bir ESXi 8.0.3'ün konsol ucu standart RFB konuşuyor; ancak tarayıcıda ekranın
+  görünmesi, klavye ve fare **gerçek bir hostta uçtan uca denenmedi** ([docs/console.md](docs/console.md)).
 - **Ödeme:** kartla tahsilat yalnız iyzico, PayTR, Craftgate, Param ve Stripe ile; diğer 41 sağlayıcı yalnızca bilgi
   kaydıdır. Beşinden **hiçbiri gerçek bir üye işyeri hesabıyla denenmedi**. **Stripe:** webhook vardır ama gerçek
   Stripe'la denenmedi (kendi imzaladığımız olaylarla sınandı); webhook kurulmamışsa müşteri ödedikten sonra

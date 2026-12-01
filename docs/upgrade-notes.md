@@ -7,7 +7,11 @@ davranışı değiştirmeyen işler burada yoktur. Tahsilat çalıştırması AP
 
 ## Yayımlanmamış: tek başına ESXi'de sunucu oluşturma
 
-Bir migration vardır (`094_esxi_create`). Yeni `.env` değişkeni ve yeni bağımlılık yoktur.
+Bir migration vardır (`094_esxi_create`). Yeni `.env` değişkeni yoktur; web uygulamasına noVNC (MPL-2.0) eklendi.
+
+- **Tarayıcı konsolu artık kendiliğinden çalışır:** ekranı panelle gelen noVNC çizer. `console-sdk/` klasörüne VMware
+  dosyaları koymanız gerekmez; `console-sdk/` klasörü ve Caddy'nin `/console-sdk/` yolu kaldırıldı. Güncellemeden
+  sonra yapılacak bir şey yoktur.
 
 - **Tek başına ESXi artık satılabilir bir konumdur** (hesap VM oluşturabiliyorsa). Güncellemeden sonra o konumdaki paketler
   sipariş sayfasında görünür; istemiyorsanız konumu pasif yapın. Önce imaj indirin ve IP havuzu ekleyin.

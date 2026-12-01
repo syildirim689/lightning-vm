@@ -309,7 +309,7 @@ export default function WindowChrome() {
       const target = e.target instanceof HTMLElement ? e.target : null;
       const shown = [...document.querySelectorAll<HTMLElement>('.modal__dialog[data-win]:not([data-win-min])')];
       const d = target?.closest<HTMLElement>('.modal__dialog[data-win]') ?? (shown.length === 1 ? shown[0] : null);
-      if (!d || d.dataset.winMin !== undefined || target?.closest('.xterm, .wmks, canvas')) return;
+      if (!d || d.dataset.winMin !== undefined || target?.closest('.xterm, canvas')) return;
       if (act === 'centre' && target && (target.isContentEditable || target.matches('input, textarea, select'))) return;
       e.preventDefault(); e.stopPropagation();
       if (e.repeat) return;

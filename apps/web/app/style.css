@@ -123,9 +123,6 @@ html[data-a11y-motion="reduce"] *, html[data-a11y-motion="reduce"] *::before, ht
   animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important;
 }
 
-/* Browser console canvas (VMware WebMKS draws into it). */
-.wmks { width: 100%; min-height: 480px; background: #000; border-radius: var(--radius); }
-
 @media (prefers-reduced-motion: reduce) {
   /* Unless the user chose "allow motion" in the accessibility settings. */
   html:not([data-a11y-motion="allow"]) *, html:not([data-a11y-motion="allow"]) *::before, html:not([data-a11y-motion="allow"]) *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

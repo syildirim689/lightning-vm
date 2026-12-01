@@ -1,4 +1,4 @@
-# Tarayıcı konsolu (VMware WebMKS)
+# Tarayıcı konsolu (VMware WebMKS, noVNC ile)
 
 ## Akış
 ```
@@ -80,26 +80,25 @@ arayüz bunları çevirerek gösterir.
 Bilinen sınır: kullanıcı başına sınır ve iptal, tek bir geçit örneği için tasarlandı. Birden fazla
 geçit örneği çalıştırmak için ortak bir sayaç gerekir.
 
-## VMware HTML Console SDK (kurulumu yapan kişi sağlar)
-Ekranı çizen istemci VMware'in HTML Console SDK'sıdır (`wmks.min.js`).
-- **Lisans:** Broadcom geliştirici portalından Broadcom hesabıyla indirilir. Yayın notları yeniden
-  dağıtım izni belirtmediği için bu projeyle **dağıtılmaz**. Kurmadan önce SDK'nın kendi lisansını
-  okuyun.
-- **Dosyalar:** `console-sdk/` klasörüne konur ve Caddy bunları `/console-sdk/` altında sunar:
-  ```
-  console-sdk/wmks.min.js
-  console-sdk/css/wmks-all.css   (SDK'daki css/ ve img/ klasörleriyle)
-  console-sdk/jquery.min.js      (SDK belgesinin belirttiği sürüm)
-  console-sdk/jquery-ui.min.js   (SDK belgesinin belirttiği sürüm)
-  ```
-- **SDK yoksa:** konsol sayfası bunu açıkça gösterir.
-- **Geçit testi:** SDK olmadan da konsol sayfasındaki "Geçit bağlantısını test et" düğmesi çalışır.
-  Taze bir oturum alır, geçit üzerinden VM'nin konsol ucuna bağlanır ve veri gelip gelmediğini
-  bildirir. Bu test ağ yolunu, sertifika sabitlemesini ve bileti doğrular; ekranın çizildiğini
-  doğrulamaz.
-- **SDK kullanımı:** sayfa SDK'yı programlama kılavuzundaki örneğe göre kullanır: `WMKS.createWMKS`,
-  `CONNECTION_STATE_CHANGE` olayı, `connect(url)` ve `sendCAD()`. Bu entegrasyon gerçek SDK ile
-  **denenmedi**.
+## Tarayıcı istemcisi (noVNC)
+Ekranı [noVNC](https://github.com/novnc/noVNC) (MPL-2.0, `@novnc/novnc` 1.7.0) çizer. Web uygulamasıyla birlikte
+derlenir ve yalnızca konsol sayfası açılınca tarayıcıda yüklenir; kurulacak, indirilecek veya klasöre konacak hiçbir
+şey yoktur. VMware'in `webmks` bileti standart RFB (`003.008`, güvenlik türü "None") konuşan bir WebSocket ucu verir;
+noVNC buna `binary` alt protokolüyle bağlanır.
+- **Açılış:** sayfa oturumu kendisi ister ve bağlanır. Araç çubuğu durumu gösterir (bağlanıyor, bağlı, bağlantı
+  kesildi ve nedeni) ve "Yeniden bağlan" düğmesi içerir.
+- **Otomatik yeniden bağlanma:** bağlantı kurulduktan sonra kopar ve neden geçici olabilirse (ağ, geçidin kapanması)
+  sayfa üç kez, taze bir oturum (bilet) alarak yeniden dener. İptal, süre dolması, sınır, sertifika ve bilet
+  hataları denenmez; neden gösterilir.
+- **Araçlar:** Ctrl+Alt+Del, panodaki metni yazma, pencereye sığdırma veya gerçek boyut, salt izleme, tam ekran.
+  Telefonda araç çubuğu simge olarak görünür ve ekran pencereye sığar.
+- **Metin yazma:** konuk sistemde pano aracısı olmadığı için metin (hazır komutlar, kayıtlı komutlar, pano)
+  panoya değil, **her karakter için tuş olayı** olarak gönderilir (X11 keysym).
+- **Geçit testi:** "Geçit bağlantısını test et" düğmesi taze bir oturum alır, geçit üzerinden VM'nin konsol ucuna
+  bağlanır ve veri gelip gelmediğini bildirir; ağ yolunu, sertifika sabitlemesini ve bileti doğrular.
+- **Doğrulama:** RFB el sıkışması gerçek bir ESXi 8.0.3'e karşı geçit üzerinden denendi (RFB 003.008, tek güvenlik
+  türü None, ServerInit 1280x768 32 bit, ham dikdörtgenlerle yanıt). noVNC ile tarayıcıda ekran, klavye ve fare gerçek
+  bir hostta henüz denenmedi.
 
 ## Reverse proxy ve HTTPS
 Konsol, panel ile aynı alan adı ve aynı sertifikayla `wss://<panel>/console/ws` üzerinden çalışır.
@@ -113,16 +112,18 @@ Konsol, panel ile aynı alan adı ve aynı sertifikayla `wss://<panel>/console/w
 Simülatör AcquireTicket'ı desteklemez ve konsol ekranı yoktur. Teste özel simülatör
 (`compose.simulator.yaml`) şu ikisini ekler:
 - bilet döndüren bir VM;
-- `172.29.250.10:8443` adresinde, kendi sertifikasıyla çalışan ve "fake-webmks" diye selam verip
-  gelen her şeyi geri yollayan bir TLS WebSocket ucu.
+- `172.29.250.10:8443` adresinde, kendi sertifikasıyla çalışan ve en küçük RFB 003.008 sunucusunu konuşan bir TLS
+  WebSocket ucu (güvenlik None, 1280x768 ekran, her güncelleme isteğine tek renkli ham dikdörtgen, tuş olaylarını kabul
+  eder).
 
-Bu, VMware'in konsol protokolü değildir; zinciri (API → adaptör → geçit → host) doğrular, ekranı değil.
+Bu, VMware'in sunucusu değildir; zinciri (API → adaptör → geçit → noVNC) ve konsol sayfasının "Bağlı" durumuna
+geçmesini doğrular, ESXi'nin gerçek ekranını değil.
 
 ## Gerçek ortam kabul testleri (henüz yapılmadı)
 1. ESXi 7/8 ve vCenter 7/8 üzerinde `AcquireTicket("webmks")` hangi host adını, portu ve parmak izi
    türlerini döndürüyor? `url` alanı dolu mu?
 2. Geçit vCenter'daki bir VM için doğru ESXi hostuna, sertifika sabitlemesiyle bağlanıyor mu?
-3. Gerçek SDK ile ekran görünüyor mu? Klavye/fare, Ctrl+Alt+Del ve yeniden boyutlandırma çalışıyor mu?
+3. noVNC ile gerçek hostta ekran görünüyor mu? Klavye/fare, Ctrl+Alt+Del ve yeniden boyutlandırma çalışıyor mu?
 4. Kapalı VM'de `VM_POWERED_OFF`, yönetim ağı kapalıyken `CONSOLE_UNREACHABLE` görünüyor mu?
 5. Biletin ESXi tarafındaki geçerlilik süresi ve tek kullanımlığı nasıl?
 6. Çıkış yapınca ve yönetici kapattığında açık konsol hemen kapanıyor mu?

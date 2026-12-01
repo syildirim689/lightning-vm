@@ -580,25 +580,31 @@ test.describe('VMware connections (simulator, English browser)', () => {
     await tour(page, 'vmware-detail-390', true);
     await page.setViewportSize({ width: 1280, height: 720 });
 
-    // Console: browser -> Caddy (wss) -> console gateway -> the simulator's fake WebMKS endpoint.
-    // Without the operator-installed VMware SDK the page says so; the gateway test still runs end to end.
+    // Console: browser (noVNC, bundled) -> Caddy (wss) -> console gateway -> the simulator's fake RFB console endpoint.
     await page.getByRole('link', { name: 'Console' }).first().click();
     await expect(page.getByRole('heading', { name: /^Console: / })).toBeVisible();
     await expect(page.getByText('does not bypass the operating system', { exact: false })).toBeVisible();
-    await expect(page.getByRole('status').filter({ hasText: 'Console component not installed' })).toBeVisible();
+    // It connects by itself: the toolbar says so and noVNC has drawn a canvas from the fake screen.
+    await expect(page.getByRole('status').filter({ hasText: /^Connected$/ })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('group', { name: 'Virtual machine screen' }).locator('canvas')).toBeVisible();
+    // A new session on demand: the toolbar goes through the states and is connected again.
+    await page.getByRole('button', { name: 'Reconnect' }).click();
+    await expect(page.getByRole('status').filter({ hasText: /^Connected$/ })).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('button', { name: 'Send Ctrl+Alt+Del' }).click();
     await page.getByRole('button', { name: 'Test the gateway connection' }).click();
     await expect(page.getByText('Success: the gateway reached the VM', { exact: false })).toBeVisible();
     const consoleCookie = (await page.context().cookies()).find((c) => c.name === 'lvm_console');
     expect(consoleCookie?.httpOnly && consoleCookie.path === '/console/ws' && consoleCookie.sameSite === 'Strict').toBe(true);
     expect(page.url()).not.toContain(consoleCookie!.value);
-    // Ready-made and saved commands: saving works now; typing waits for a connected console.
+    // Ready-made and saved commands: with the console connected they can be typed into it.
     await page.getByLabel('Command or text', { exact: true }).fill('uptime');
     await page.getByLabel('Name to save as (optional)', { exact: true }).fill('Uptime check');
     await page.getByRole('button', { name: 'Save command' }).click();
     await expect(page.getByText('Command saved.')).toBeVisible();
     const mine = page.getByRole('button', { name: 'Type into the console: Uptime check (uptime)' });
-    await expect(mine).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Type into the console: Disk usage (df -h)' })).toBeDisabled();
+    await expect(mine).toBeEnabled();
+    await page.getByRole('button', { name: 'Type into the console: Disk usage (df -h)' }).click();
+    await expect(page.getByText('Disk usage typed into the console.')).toBeVisible();
     // Windows guests get PowerShell versions of the same commands; the choice is remembered.
     await page.getByRole('button', { name: 'Windows (PowerShell)' }).click();
     await expect(page.getByRole('button', { name: 'Type into the console: Disk usage (Get-PSDrive -PSProvider FileSystem)' })).toBeVisible();

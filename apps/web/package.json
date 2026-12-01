@@ -20,6 +20,7 @@
     "@iconify/react": "6.0.3",
     "@internationalized/date": "3.12.4",
     "@marsidev/react-turnstile": "1.6.3",
+    "@novnc/novnc": "1.7.0",
     "@react-aria/ssr": "3.10.1",
     "@react-aria/utils": "3.34.1",
     "@tailwindcss/postcss": "4.3.3",

@@ -320,7 +320,6 @@ services:
       - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       # TLS snippet and, for your own certificate, cert.pem/key.pem (written by install.sh as root).
       - ./data/tls:/etc/caddy/site.d:ro
-      - ./console-sdk:/srv/console-sdk:ro
       # Certificates and ACME account survive restarts and upgrades; losing them means re-issuing.
       - caddy_data:/data
       - caddy_config:/config

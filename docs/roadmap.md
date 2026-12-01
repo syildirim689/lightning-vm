@@ -7,7 +7,7 @@ yalnızca **olmayanlar** ve **denenmemiş olanlar** durur. Tarih ya da söz veri
 ## Gerçek ortamda denenmemiş olanlar
 - **VMware:** testlerin çoğu govmomi simülatörüyle yapıldı; gerçek vCenter'daki kabul testleri
   ([provisioning.md](provisioning.md), [console.md](console.md)) yapılmadı.
-- **Tarayıcı konsolu:** VMware HTML Console SDK depoda yok; akış gerçek SDK ile hiç denenmedi.
+- **Tarayıcı konsolu:** noVNC ile çalışır; gerçek bir hostta ekran ve klavye tarayıcıdan uçtan uca denenmedi.
 - **Proxmox VE, XCP-ng, oVirt, Hyper-V, KVM (libvirt):** gerçek bir sunucuda çalıştırılmadı. Incus yalnızca
   konteynerlerle, tek bir Incus 6.0 sunucusunda denendi (sanal makine, LXD ve küme denenmedi).
 - **Ödeme:** beş tahsilat entegrasyonundan (iyzico, PayTR, Craftgate, Param, Stripe) hiçbiri gerçek bir üye işyeri

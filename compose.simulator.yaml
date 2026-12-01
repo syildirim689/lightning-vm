@@ -2,8 +2,8 @@
 #   docker compose -f compose.yaml -f compose.simulator.yaml up -d --build
 # Adds govmomi's vcsim as a simulated vCenter and a simulated standalone ESXi on an isolated
 # network. Everything discovered from them (hosts, datastores, VMs, capacity) is simulated.
-# The vCenter simulator also answers AcquireTicket with a fake WebMKS echo endpoint; it is not
-# VMware's console protocol and cannot show a screen.
+# The vCenter simulator also answers AcquireTicket with a fake console endpoint (a minimal RFB server that
+# shows one solid colour); it is TEST ONLY and not VMware's server.
 services:
   vmware:
     networks: [default, simnet]
