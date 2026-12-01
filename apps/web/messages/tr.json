@@ -1418,6 +1418,8 @@
     },
     "noKeys": "Henüz SSH anahtarınız yok. Buradan ekleyin (yapıştırın ya da GitHub’dan alın); bu sunucu için hemen işaretlenir.",
     "create": "Sunucuyu oluştur",
+    "creating": "Siparişiniz veriliyor…",
+    "opening": "Sipariş alındı, sunucunuz açılıyor…",
     "perMonth": "ay",
     "summary": "Özet",
     "choosePlan": "Bir konum ve paket ya da özel kaynak seçin.",
@@ -2152,6 +2154,7 @@
     },
     "step": {
       "queued": "kuyrukta",
+      "awaiting_payment": "ödeme bekleniyor",
       "clone": "şablondan kopyalanıyor",
       "power_on": "açılıyor",
       "readiness": "işletim sisteminin hazır olması bekleniyor",
@@ -10136,6 +10139,122 @@
     },
     "resize": {
       "sameType": "Yeniden boyutlandırma sunucunun türünü ({type}) değiştirmez; bu yüzden yalnızca aynı türdeki paketler listelenir."
+    }
+  },
+  "Build": {
+    "progress": "Kurulum ilerlemesi",
+    "copyProgress": "Disk kopyası",
+    "steps": "Adımlar",
+    "building": "Kurulan sunucu",
+    "facts": "Sunucunuz",
+    "elapsed": "Geçen süre",
+    "attempt": "{n}. deneme",
+    "stepOf": "{i}/{n}. adım",
+    "valueText": "{percent}, {step}",
+    "announce": "{step} ({i}/{n}. adım)",
+    "kind": {
+      "create": "Sunucunuz kuruluyor",
+      "reinstall": "Sunucunuz yeniden kuruluyor"
+    },
+    "phase": {
+      "payment": "Ödeme bekleniyor",
+      "cancelling": "İptal ediliyor, kurulanlar kaldırılıyor",
+      "retrying": "Birazdan yeniden denenecek"
+    },
+    "state": {
+      "pending": "sırada",
+      "running": "sürüyor",
+      "done": "tamamlandı",
+      "failed": "başarısız",
+      "stopped": "durduruldu",
+      "waiting": "bekliyor"
+    },
+    "step": {
+      "order": {
+        "title": "Sipariş ve kuyruk",
+        "now": "Sırada, birazdan başlıyor",
+        "what": "Sipariş denetlendi, IP adresi ve kaynaklar sizin için ayrıldı, iş kuyruğa alındı."
+      },
+      "remove": {
+        "title": "Eski sunucunun kaldırılması",
+        "now": "Eski sunucu kaldırılıyor",
+        "what": "Eski sanal makine ve diski silinir, gerçekten silindiği doğrulanır. IP adresiniz sizde kalır."
+      },
+      "copy": {
+        "title": "Diskin imajdan kopyalanması",
+        "now": "Disk imajdan kopyalanıyor",
+        "what": "İşletim sistemi imajı sunucunuzun kendi diskine kopyalanır. Genellikle en uzun adımdır; süresi diskin boyutuna bağlıdır."
+      },
+      "configure": {
+        "title": "Sanal makinenin yapılandırılması",
+        "now": "Sanal makine yapılandırılıyor",
+        "what": "İşlemci, bellek, disk boyutu ve ağ, siparişinize göre ayarlanır."
+      },
+      "firewall": {
+        "title": "Firewall kuralları",
+        "now": "Firewall uygulanıyor",
+        "what": "Kurallarınız, sunucu ilk kez açılmadan önce yerine konur."
+      },
+      "start": {
+        "title": "Sunucunun açılması",
+        "now": "Sunucu açılıyor",
+        "what": "Sanal makine çalıştırılır."
+      },
+      "system": {
+        "title": "İşletim sisteminin ilk açılışı",
+        "now": "İşletim sistemi bekleniyor",
+        "what": "Sistem ilk kez açılır; cloud-init ağı, SSH anahtarınızı ve sunucu adını ayarlar. Panel, sistemin IP adresini konuk aracısı (VMware Tools) üzerinden bildirmesini bekler.",
+        "windows": "Sistem ilk kez açılır, ağını ve sunucu adını ayarlar. Panel, sistemin IP adresini konuk aracısı (VMware Tools) üzerinden bildirmesini bekler."
+      },
+      "ready": {
+        "title": "Kullanıma hazır",
+        "now": "Sunucunuz hazır",
+        "what": "Sunucu kendi adresinden yanıt verir ve kullanımınıza açıktır."
+      }
+    },
+    "retry": {
+      "next": "{n}. deneme durdu: {reason} Sıradaki deneme birazdan kendiliğinden başlar.",
+      "running": "Bu {n}. deneme. Önceki deneme şu nedenle durdu: {reason}"
+    },
+    "payment": {
+      "headline": "Kurulum ödemenizle başlar",
+      "step": "Sipariş, ilk faturasının ödenmesini bekliyor. Ödeme gelince kurulum kendiliğinden başlar.",
+      "leave": "Bu sayfadan ayrılabilirsiniz. Fatura ödenince kurulum kendiliğinden başlar."
+    },
+    "failed": {
+      "title": "Sunucu kurulamadı",
+      "at": "Durduğu adım: {step}"
+    },
+    "commandHelp": "Sunucu hazır olduğu anda çalışır.",
+    "sshKey": "{n, plural, one {SSH anahtarı} other {SSH anahtarları}}",
+    "type": "Sunucu tipi",
+    "leave": "Bu sayfadan ayrılabilirsiniz. İşlem sürer, bitince size bildirilir.",
+    "cancel": {
+      "title": "Kurulum iptal edilsin mi?",
+      "body": "Şimdiye kadar kurulanlar kaldırılır ve IP adresi geri verilir. Süren bir disk kopyası varsa önce onun bitmesi beklenir.",
+      "yes": "Evet, kurulumu iptal et",
+      "no": "Kuruluma devam et",
+      "asked": "İptal istendi. Süren adım izin verir vermez kurulanlar kaldırılır."
+    },
+    "log": {
+      "title": "İşlem kaydı",
+      "count": "{n, plural, one {# kayıt} other {# kayıt}}",
+      "ordered": "Sipariş alındı ve kuyruğa eklendi",
+      "started": "İşe başlandı",
+      "undo": "İptal edildi; kurulanlar kaldırılıyor",
+      "done": "Bitti",
+      "failed": "Durdu",
+      "operation": "İşlem: {id}"
+    },
+    "done": {
+      "title": "Sunucunuz hazır",
+      "created": "{time} sürede kuruldu.",
+      "reinstalled": "{time} sürede yeniden kuruldu.",
+      "ssh": "SSH komutunu kopyala",
+      "rdp": "Uzak Masaüstü komutunu kopyala",
+      "console": "Konsolu aç",
+      "close": "Kapat",
+      "steps": "Adım süreleri"
     }
   }
 }

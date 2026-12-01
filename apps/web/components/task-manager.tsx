@@ -13,11 +13,15 @@ import { useErrorText } from '../lib/api';
 import { useApiQuery } from '../lib/query';
 import { I } from './icon';
 import { mayLeave } from '../lib/edits';
-import { EtaLine } from './eta';
+import { EtaLine, useEstimates } from './eta';
+import { BuildBar, useBuildWords } from './build';
+import { pickEstimate } from '../lib/eta';
+import { usePercent } from '../lib/percent';
+import { isBuild, steadyBuild } from '../lib/build-progress';
 
-type Op = { id: string; kind: string; status: string; step: string | null; attempts: number; errorCode: string | null; createdAt: string; finishedAt: string | null; serverId: string; serverName: string; diskGb?: number | null };
+type Op = { id: string; kind: string; status: string; step: string | null; attempts: number; errorCode: string | null; createdAt: string; finishedAt: string | null; serverId: string; serverName: string; diskGb?: number | null;
+  startedAt?: string | null; progress?: number | null; steps?: { step: string; at: string }[] };
 const steps: Record<string, string[]> = {
-  create: ['queued', 'clone', 'power_on', 'readiness', 'done'],
   delete: ['queued', 'destroy', 'verify_gone', 'done'],
 };
 const progress = (o: Op) => {
@@ -35,6 +39,9 @@ export default function TaskManager({ permissions }: { permissions: string[] }) 
   const ts = useTranslations('Servers');
   const format = useFormatter();
   const { error } = useErrorText();
+  const percent = usePercent();
+  const words = useBuildWords();
+  const estimates = useEstimates();
   const [cleared, setCleared] = useState<string[]>([]);
   const [said, setSaid] = useState('');
   useEffect(() => { try { setCleared(JSON.parse(sessionStorage.getItem(CLEARED) ?? '[]') as string[]); } catch { /* storage blocked */ } }, []);
@@ -74,6 +81,8 @@ export default function TaskManager({ permissions }: { permissions: string[] }) 
     try { sessionStorage.setItem(CLEARED, JSON.stringify(next)); } catch { /* storage blocked */ }
   }
   if (!ops.length && !all) return <span role="status" className="sr-only">{said}</span>;
+  // A build has its steps and its figure from the same place as the server's page.
+  const build = (o: Op) => isBuild(o.kind) && !o.finishedAt ? steadyBuild(o, { now: now.getTime(), usual: pickEstimate(estimates, o.kind, o.diskGb)?.e.median }) : null;
   const tone = (o: Op) => o.status === 'succeeded' ? 'text-success' : o.status === 'failed' ? 'text-danger' : o.status === 'cancelled' ? 'text-muted' : 'text-accent';
   const icon = (o: Op) => o.status === 'succeeded' ? <I name="circle-check" size={16}/> : o.status === 'failed' ? <I name="circle-x" size={16}/> : o.status === 'cancelled' ? <I name="square" size={14}/> : <Spinner size="sm" color="current"/>;
 
@@ -90,7 +99,7 @@ export default function TaskManager({ permissions }: { permissions: string[] }) 
         </header>
         <ul className="max-h-[50vh] divide-y divide-separator overflow-y-auto">
           {ops.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted">{t('empty')}</li>}
-          {ops.map((o) => <motion.li key={o.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+          {ops.map((o) => { const b = build(o); return <motion.li key={o.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
             <button type="button" onClick={() => { setOpen(false); if (mayLeave(`/servers/${o.serverId}`)) router.push(`/servers/${o.serverId}`); }}
               className="flex w-full flex-col gap-1.5 px-4 py-3 text-left transition-colors hover:bg-default focus-visible:bg-default focus-visible:outline-none">
               <span className="flex items-center gap-2 text-sm">
@@ -101,14 +110,14 @@ export default function TaskManager({ permissions }: { permissions: string[] }) 
               </span>
               <span className={`flex items-center justify-between gap-2 text-xs ${o.status === 'failed' ? 'text-danger' : 'text-muted'}`}>
                 <span className="min-w-0">{o.status === 'failed' ? (o.errorCode ? error({ code: o.errorCode }) : ts('opStatus.failed'))
-                  : o.status === 'succeeded' || o.status === 'cancelled' ? ts(`opStatus.${o.status}`) : ts(`step.${(o.step ?? 'queued') as 'queued'}`)}{o.attempts > 1 && ` · ${ts('attempt', { n: o.attempts })}`}
+                  : o.status === 'succeeded' || o.status === 'cancelled' ? ts(`opStatus.${o.status}`) : b ? words(b) : ts(`step.${(o.step ?? 'queued') as 'queued'}`)}{o.attempts > 1 && ` · ${ts('attempt', { n: o.attempts })}`}
                   {!o.finishedAt && stepAt(o) && <span className="text-muted"> · {t('stepOf', stepAt(o)!)}</span>}</span>
-                {!o.finishedAt && <span className="shrink-0 tabular-nums">{clock(now.getTime() - Date.parse(o.createdAt))}</span>}
+                {!o.finishedAt && <span className="shrink-0 tabular-nums">{b && <span className="font-medium text-foreground">{percent(b.percent)} · </span>}{clock(now.getTime() - Date.parse(o.createdAt))}</span>}
               </span>
-              {!o.finishedAt && <EtaLine kind={o.kind} diskGb={o.diskGb} elapsed={(now.getTime() - Date.parse(o.createdAt)) / 1000} className="text-xs"/>}
-              {(o.status === 'pending' || o.status === 'running') && <ProgressBar aria-label={t('progress')} value={progress(o)} size="sm"><ProgressBar.Track><ProgressBar.Fill/></ProgressBar.Track></ProgressBar>}
+              {!o.finishedAt && b?.phase !== 'payment' && <EtaLine kind={o.kind} diskGb={o.diskGb} elapsed={(now.getTime() - Date.parse(o.createdAt)) / 1000} className="text-xs"/>}
+              {b ? <BuildBar build={b} label={t('progress')}/> : (o.status === 'pending' || o.status === 'running') && <ProgressBar aria-label={t('progress')} value={progress(o)} size="sm"><ProgressBar.Track><ProgressBar.Fill/></ProgressBar.Track></ProgressBar>}
             </button>
-          </motion.li>)}
+          </motion.li>; })}
         </ul>
         {ops.some((o) => o.finishedAt) && <footer className="flex justify-end border-t border-separator px-3 py-2"><Button size="sm" variant="ghost" onPress={clear}><I name="check-check" size={14}/>{t('clear')}</Button></footer>}
       </motion.section>}

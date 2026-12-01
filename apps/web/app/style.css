@@ -318,6 +318,22 @@ html[data-a11y-transparency="reduce"] .page-loader { background: var(--backgroun
 .wall[data-motion="still"] :is(.wall-blink-fast, .wall-blink-slow) { animation: none; }
 @media (prefers-reduced-motion: reduce) { :is(.wall-blink-fast, .wall-blink-slow) { animation: none; } }
 
+/* A server being built (app/(panel)/server-build.tsx): a soft light in the corner of its card, a sheen over the part of
+   the bar that runs, and a ring that breathes around the running step. All stand still for people who ask for less motion. */
+.build-glow { position: absolute; inset: -40% -10% auto auto; width: 32rem; height: 24rem; max-width: 110%; pointer-events: none; opacity: 0.16;
+  background: radial-gradient(closest-side, var(--build-tone, var(--accent)), transparent); }
+.build-glow[data-tone="success"] { --build-tone: var(--success); }
+.build-glow[data-tone="warning"] { --build-tone: var(--warning); }
+.build-glow[data-tone="danger"] { --build-tone: var(--danger); }
+.build-run { background-image: linear-gradient(100deg, transparent 30%, color-mix(in oklab, white 45%, transparent) 50%, transparent 70%); background-size: 220% 100%;
+  animation: build-run 2.2s ease-in-out infinite; }
+.build-pulse::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 45%, transparent); animation: build-pulse 2.2s ease-in-out infinite; }
+@keyframes build-run { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+@keyframes build-pulse { 0%, 100% { opacity: 0.9; transform: none; } 50% { opacity: 0.25; transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { html:not([data-a11y-motion="allow"]) :is(.build-run, .build-pulse::after) { animation: none !important; background-image: none; } }
+html[data-a11y-motion="reduce"] :is(.build-run, .build-pulse::after) { animation: none !important; background-image: none; }
+html[data-a11y-transparency="reduce"] .build-glow { display: none; }
+
 /* Small icon buttons (a tag's ×, an attachment's ×, a copy icon) keep their look but take a 44 px touch area on
    touch screens, centred on them (WCAG 2.5.5 / Apple HIG). The element needs no other positioning. */
 @media (pointer: coarse) {

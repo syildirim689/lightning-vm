@@ -32,6 +32,9 @@ import { ServerReinstall, ServerResize } from './server-change';
 import { useBytes } from '../../lib/units';
 import { latestFailure, nextStep } from '../../lib/next-step';
 import { EtaLine, useSpoken } from '../../components/eta';
+import { BuildLine } from '../../components/build';
+import { failedBeforeVm, isBuild } from '../../lib/build-progress';
+import { BuildDone, ServerBuild } from './server-build';
 import { ETA_KINDS } from '../../lib/eta';
 import { useUndoableRemove } from '../../components/undo';
 // The charts (and their library) load with the server page's lower part, not with the server list.
@@ -57,7 +60,7 @@ import { Claim, TypeBadge, type Guarantee } from './server-types-ui';
 
 export type Server = { id: string; name: string; state: string; powerState: string; guestReady: boolean; vcpu: number; memoryMb: number; diskGb: number;
   priceMonthly: string; currency: string; trafficGb?: number | null; trafficBytes?: number; billingMode?: 'monthly' | 'hourly'; priceHourly?: string | null; trafficThrottled?: boolean; errorCode: string | null; poolName: string; location: string; locationCity?: string | null; locationCountry?: string | null; locationDatacenter?: string | null; imageName: string; address: string | null;
-  createdAt: string; platform?: string | null; capabilities?: Capabilities | null; favorite?: boolean; locked?: boolean; billingHold?: boolean; deleteAt?: string | null; tags?: string[]; notes?: string; poolId: string; imageId: string; packageId: string | null; vdcId?: string | null; projectId?: string | null; ownerEmail?: string; hasRootPassword?: boolean; typeKey?: string; typeNameTr?: string; typeNameEn?: string; typeIcon?: string; guarantee?: Guarantee; guaranteePending?: boolean; applicationName?: string | null; appState?: 'pending' | 'installing' | 'installed' | 'failed' | null; appMessage?: string | null; firewallStatus?: 'applied' | 'pending' | 'failed'; firewallError?: string | null; firewallCount?: number; lastOperation: { id: string; kind: string; status: string; step: string | null; errorCode: string | null } | null };
+  createdAt: string; platform?: string | null; capabilities?: Capabilities | null; favorite?: boolean; locked?: boolean; billingHold?: boolean; deleteAt?: string | null; tags?: string[]; notes?: string; poolId: string; imageId: string; packageId: string | null; vdcId?: string | null; projectId?: string | null; ownerEmail?: string; hasRootPassword?: boolean; typeKey?: string; typeNameTr?: string; typeNameEn?: string; typeIcon?: string; guarantee?: Guarantee; guaranteePending?: boolean; applicationName?: string | null; appState?: 'pending' | 'installing' | 'installed' | 'failed' | null; appMessage?: string | null; firewallStatus?: 'applied' | 'pending' | 'failed'; firewallError?: string | null; firewallCount?: number; lastOperation: { id: string; kind: string; status: string; step: string | null; errorCode: string | null; createdAt?: string; progress?: number | null; steps?: { step: string; at: string }[] } | null; hasVm?: boolean; sshKeys?: string[] };
 const firewallFailed = (s: Server) => s.firewallStatus === 'failed';
 // A server's type as a badge (a dedicated one in colour); nothing from an API that does not send it yet.
 export function ServerType({ server }: { server: Server }) {
@@ -72,7 +75,9 @@ function ServerTypeRow({ server }: { server: Server }) {
 }
 // Something on this server is still changing (a task, an application install, firewall rules being applied).
 export const moving = (s: Server) => ['pending', 'running'].includes(s.lastOperation?.status ?? '') || s.appState === 'pending' || s.appState === 'installing' || s.firewallStatus === 'pending';
-type Operation = { id: string; kind: string; status: string; step: string | null; attempts: number; errorCode: string | null; createdAt: string; finishedAt: string | null };
+type Operation = { id: string; kind: string; status: string; step: string | null; attempts: number; errorCode: string | null; createdAt: string; startedAt?: string | null; finishedAt: string | null; progress?: number | null; steps?: { step: string; at: string }[] };
+// The open build (create, reinstall) a server is in, as the list shows it.
+const building = (s: Server) => s.lastOperation && isBuild(s.lastOperation.kind) && ['pending', 'running'].includes(s.lastOperation.status) ? s.lastOperation : null;
 
 // One Idempotency-Key per user intention: a double click or a retry after a timeout reuses it,
 // so the server never receives two different "create" requests for one click.
@@ -238,6 +243,7 @@ export function ServerList() {
           {price(s) && <span className="text-xs font-medium tabular-nums">{price(s)}</span>}
           <span className="flex items-center gap-1 text-xs text-muted"><I name="map-pin" size={12}/>{s.location || s.poolName}</span>
           {traffic(s)}
+          {building(s) && <span className="w-56 max-w-full"><BuildLine op={building(s)!} diskGb={s.diskGb} firewall={!!s.firewallCount}/></span>}
           {!!s.tags?.length && <span className="flex flex-wrap gap-1">{s.tags.map((x) => <span key={x} className="rounded-full bg-default px-2 py-0.5 text-xs">{x}</span>)}</span>}
           {firewallFailed(s) && <StatusChip tone="danger">{t('list.firewall.failed', { n: s.firewallCount ?? 0 })}</StatusChip>}
           {s.deleteAt && <StatusChip tone="danger">{t('trash.badge', { when: format.relativeTime(new Date(s.deleteAt), new Date()) })}</StatusChip>}
@@ -253,8 +259,9 @@ export function ServerList() {
               {price(s) && <span className="shrink-0 text-xs font-semibold tabular-nums">{price(s)}</span>}</span>
             {showType && <span className="flex"><ServerType server={s}/></span>}
             {traffic(s)}
+            {building(s) && <BuildLine op={building(s)!} diskGb={s.diskGb} firewall={!!s.firewallCount}/>}
             <span className="flex items-center justify-between gap-2 text-xs text-muted"><span className="truncate">{s.imageName}</span>
-              {!!s.firewallCount && <span className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 font-medium ${s.firewallStatus === 'failed' ? 'bg-danger/10 text-danger' : s.firewallStatus === 'pending' ? 'bg-accent-soft text-accent' : 'bg-success/10 text-success'}`}>
+              {!!s.firewallCount && !building(s) && <span className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 font-medium ${s.firewallStatus === 'failed' ? 'bg-danger/10 text-danger' : s.firewallStatus === 'pending' ? 'bg-accent-soft text-accent' : 'bg-success/10 text-success'}`}>
                 <I name={firewallFailed(s) ? 'shield-x' : 'shield-check'} size={12}/>{t(`list.firewall.${s.firewallStatus ?? 'applied'}`, { n: s.firewallCount })}</span>}</span>
             {s.notes?.trim() && <span className="flex items-center gap-1.5 text-xs text-muted"><I name="sticky-note" size={13} className="shrink-0"/>
               <span className="sr-only">{t('list.note')}: </span><span className="truncate">{noteLine(s.notes, f.q)}</span></span>}
@@ -608,12 +615,14 @@ function OperationTime({ op, diskGb }: { op: Operation; diskGb: number }) {
 
 // A long operation that just succeeded says so with the time it took (for two minutes), so the result is not only a
 // changed badge. Power actions and the like are left out: they take seconds and the state shows them.
-function JustFinished({ operations }: { operations: Operation[] }) {
+// A build says it with a card of its own (server-build.tsx).
+function JustFinished({ server, operations, hasConsole }: { server: Server; operations: Operation[]; hasConsole: boolean }) {
   const t = useTranslations('Servers');
   const te = useTranslations('Eta');
   const say = useSpoken();
   const now = useNow({ updateInterval: 30_000 });
   const o = operations.find((x) => x.finishedAt);
+  if (o && o.status === 'succeeded' && isBuild(o.kind) && server.state === 'ready') return <BuildDone server={server} op={o} console={hasConsole}/>;
   if (!o || o.status !== 'succeeded' || !(ETA_KINDS as readonly string[]).includes(o.kind) || now.getTime() - Date.parse(o.finishedAt!) > 120_000) return null;
   return <div role="status"><Notice tone="success">{te('finished', { kind: t(`kind.${o.kind as 'create'}`), time: say((Date.parse(o.finishedAt!) - Date.parse(o.createdAt)) / 1000) })}</Notice></div>;
 }
@@ -669,10 +678,31 @@ export function ServerDetail({ id }: { id: string }) {
     if (!allowed.power) return null;
     return o.kind === 'power_on' ? power('power_on', icon, off, label) : o.kind === 'shutdown' ? power('shutdown', icon, on, label) : o.kind === 'reset' ? risky('reset', icon, label) : null;
   };
+  const priceText = s.billingMode === 'hourly' && s.priceHourly ? t('detail.hourly', { price: format.number(Number(s.priceHourly), { style: 'currency', currency: s.currency, maximumFractionDigits: 4 }) })
+    : format.number(Number(s.priceMonthly), { style: 'currency', currency: s.currency });
   // A ticket about a failed operation, with what support will ask for already written.
   const ticketHref = (o: Operation) => `/support?${new URLSearchParams({ new: '1', server: id,
     subject: t('failedTicket.subject', { kind: t(`kind.${o.kind as 'create'}`), name: s.name }),
     body: t('failedTicket.body', { kind: t(`kind.${o.kind as 'create'}`), when: format.dateTime(new Date(o.createdAt), { dateStyle: 'medium', timeStyle: 'medium' }), error: `${error({ code: o.errorCode ?? '' })} (${o.errorCode})`, op: o.id }) })}`;
+
+  const header = <PageHeader eyebrow={s.location || s.poolName} title={s.name} description={<span className="mt-2 inline-flex"><StateBadge server={s}/></span>}
+    actions={own && <ButtonLink variant="ghost" href={`/support?new=1&server=${id}`}><I name="life-buoy" size={16}/>{t('getSupport')}</ButtonLink>}/>;
+  const alert = message && <div role="alert"><Notice tone="danger">{message}</Notice></div>;
+  const hold = s.billingHold && <Notice tone="danger" title={t('billingHold')}>{t('billingHoldHelp')} <NextLink href="/billing?show=open" className="font-medium text-accent hover:underline">{t('payNow')}</NextLink></Notice>;
+  const unpaid = s.lastOperation?.step === 'awaiting_payment' && open && <Notice tone="warning" title={t('awaitingPayment')}>{t('awaitingPaymentHelp')} <NextLink href="/billing?show=open" className="font-medium text-accent hover:underline">{t('payNow')}</NextLink></Notice>;
+  const deletion = allowed.delete && !s.deleteAt && <Section title={t('delete.title')} description={t('delete.explain')} className="border border-danger/30">
+    <DeleteServerForm server={s} grace={q.data.deleteGraceHours ?? 0} canUnlock={own || allowed.delete} onDelete={(body) => act(`/servers/${id}`, 'DELETE', body)}/>
+  </Section>;
+  // While it is built (and when that failed before there was a VM), the page is about the build alone.
+  const build = open && isBuild(open.kind) && s.state !== 'deleting' ? open : !open && failedBeforeVm(operations[0], s) ? operations[0] : null;
+  if (build) return <div className="flex flex-col gap-6">
+    {header}{alert}{hold}{unpaid}
+    <ServerBuild key={build.id} server={s} op={build} sshKeys={s.sshKeys}
+      words={{ size: size(t, format, s), price: Number(s.priceMonthly) > 0 || s.billingMode === 'hourly' ? (s.billingMode === 'hourly' && s.priceHourly ? priceText : t('list.perMonth', { price: priceText })) : '', type: s.typeKey ? <ServerType server={s}/> : null }}
+      onCancel={build.kind === 'create' ? () => change.act(`/servers/${id}/operations/${build.id}/cancel`, 'POST') : undefined}
+      failed={build.status === 'failed' ? <FailedNotice op={build} own={own} staff={seesCodes} retry={null} ticket={ticketHref(build)}/> : undefined}
+      remove={build.status === 'failed' ? deletion : undefined}/>
+  </div>;
 
   return <div ref={page} className="flex flex-col gap-6">
     <PageHeader eyebrow={s.location || s.poolName} title={s.name} description={<span className="mt-2 inline-flex"><StateBadge server={s}/></span>}
@@ -683,14 +713,14 @@ export function ServerDetail({ id }: { id: string }) {
         {(own || allowed.delete) && <RenameServer key={s.name} server={s}/>}</>}/>
     <SectionNav root={page} label={t('detail.sections')} top={t('detail.toTop')}
       lead={<span data-lead className="flex min-w-0 items-center gap-2 border-r border-separator pr-3"><span className="truncate text-sm font-semibold">{s.name}</span><span className="hidden shrink-0 md:inline-flex"><StateBadge server={s}/></span></span>}/>
-    {message && <div role="alert"><Notice tone="danger">{message}</Notice></div>}
-    {s.billingHold && <Notice tone="danger" title={t('billingHold')}>{t('billingHoldHelp')} <NextLink href="/billing?show=open" className="font-medium text-accent hover:underline">{t('payNow')}</NextLink></Notice>}
-    {s.lastOperation?.step === 'awaiting_payment' && <Notice tone="warning" title={t('awaitingPayment')}>{t('awaitingPaymentHelp')} <NextLink href="/billing?show=open" className="font-medium text-accent hover:underline">{t('payNow')}</NextLink></Notice>}
+    {alert}
+    {hold}
+    {unpaid}
     {s.deleteAt && <TrashBar server={s} canChange={allowed.delete}/>}
+    {!open && !failure && <JustFinished server={s} operations={operations} hasConsole={allowed.console}/>}
     <LockBar id={id} locked={locked} canChange={own || allowed.delete}/>
     {s.errorCode && s.errorCode !== failure?.errorCode && <Notice tone="danger"><Failure code={s.errorCode} staff={seesCodes}/></Notice>}
     {failure && <FailedNotice op={failure} own={own} staff={seesCodes} retry={retry(failure)} ticket={ticketHref(failure)}/>}
-    {!open && !failure && <JustFinished operations={operations}/>}
     {!open && s.state === 'ready' && <ServerHints id={s.id}/>}
 
     {open && <Section title={t('detail.progress')}>
@@ -698,7 +728,6 @@ export function ServerDetail({ id }: { id: string }) {
         <p role="status" className="text-sm">{t(`kind.${open.kind as 'create'}`)}: {t(`step.${(open.step ?? 'queued') as 'queued'}`)}{open.attempts > 1 && ` · ${t('attempt', { n: open.attempts })}`}</p>
         <ProgressBar aria-label={t('detail.progress')} isIndeterminate size="sm"><ProgressBar.Track><ProgressBar.Fill/></ProgressBar.Track></ProgressBar>
         <OperationTime op={open} diskGb={s.diskGb}/>
-        {open.kind === 'create' && <div><Button size="sm" variant="secondary" onPress={() => act(`/servers/${id}/operations/${open.id}/cancel`, 'POST')}>{actionLabel('cancel')}</Button></div>}
       </div>
     </Section>}
 
@@ -706,10 +735,8 @@ export function ServerDetail({ id }: { id: string }) {
       {/* "Copy summary": the facts in plain lines, for a ticket, a chat or a colleague. */}
       <Section title={t('detail.overview')} className="lg:col-span-2" actions={<Button size="sm" variant="ghost" onPress={async () => {
         const state = `${t(`state.${s.state as 'ready'}`)}${s.state === 'ready' ? ` · ${t(`power.${s.powerState as 'poweredOn'}`)}` : ''}`;
-        const price = s.billingMode === 'hourly' && s.priceHourly ? t('detail.hourly', { price: format.number(Number(s.priceHourly), { style: 'currency', currency: s.currency, maximumFractionDigits: 4 }) })
-          : format.number(Number(s.priceMonthly), { style: 'currency', currency: s.currency });
         const lines = [s.name, `IP: ${s.address ?? '–'}`, `${t('col.size')}: ${size(t, format, s)}`, `${t('detail.location')}: ${s.location || s.poolName}`, `${t('detail.image')}: ${s.imageName}`,
-          `${t('col.state')}: ${state}`, `${t('detail.price')}: ${price}`, `${t('detail.created')}: ${format.dateTime(new Date(s.createdAt), { dateStyle: 'medium', timeStyle: 'short' })}`];
+          `${t('col.state')}: ${state}`, `${t('detail.price')}: ${priceText}`, `${t('detail.created')}: ${format.dateTime(new Date(s.createdAt), { dateStyle: 'medium', timeStyle: 'short' })}`];
         await copy(lines.join('\n'), t('detail.summaryCopied'));
       }}><I name="clipboard-copy" size={15}/>{t('detail.copySummary')}</Button>}>
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
@@ -722,9 +749,7 @@ export function ServerDetail({ id }: { id: string }) {
             {(s.locationCity || s.locationDatacenter) && <span className="text-xs text-muted">{[s.locationCity, s.locationDatacenter].filter(Boolean).join(' · ')}</span>}</dd></div>
           <div><dt className="text-muted">{t('detail.image')}</dt><dd className="mt-0.5">{s.imageName}</dd></div>
           <ServerTypeRow server={s}/>
-          <div><dt className="text-muted">{t('detail.price')}</dt><dd className="mt-0.5">{s.billingMode === 'hourly' && s.priceHourly
-            ? t('detail.hourly', { price: format.number(Number(s.priceHourly), { style: 'currency', currency: s.currency, maximumFractionDigits: 4 }) })
-            : format.number(Number(s.priceMonthly), { style: 'currency', currency: s.currency })}</dd></div>
+          <div><dt className="text-muted">{t('detail.price')}</dt><dd className="mt-0.5">{priceText}</dd></div>
           {s.applicationName && <div><dt className="text-muted">{t('detail.application')}</dt><dd className="mt-0.5 flex flex-wrap items-center gap-2">{s.applicationName}
             {s.appState && <StatusChip tone={s.appState === 'installed' ? 'success' : s.appState === 'failed' ? 'danger' : 'accent'}>{t(`appState.${s.appState}`)}</StatusChip>}
             {s.appState === 'failed' && s.appMessage && <span className="text-xs text-muted">{s.appMessage}</span>}</dd></div>}
@@ -784,9 +809,7 @@ export function ServerDetail({ id }: { id: string }) {
     </Section>
 
     {(own || can(me?.permissions, 'servers.manage_all')) && s.state === 'ready' && !s.vdcId && <TransferServer serverId={s.id} serverName={s.name} staff={!own} busy={!!open}/>}
-    {allowed.delete && !s.deleteAt && <Section title={t('delete.title')} description={t('delete.explain')} className="border border-danger/30">
-      <DeleteServerForm server={s} grace={q.data.deleteGraceHours ?? 0} canUnlock={own || allowed.delete} onDelete={(body) => act(`/servers/${id}`, 'DELETE', body)}/>
-    </Section>}
+    {deletion}
   </div>;
 }
 

@@ -780,7 +780,21 @@ test.describe('server lifecycle (simulator, Turkish customer)', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('web-1');
     // The task manager (bottom right) shows the background work while it runs.
     await expect(page.getByRole('button', { name: /iş sürüyor|Son işler/ })).toBeVisible();
+    // While it is built the page is about the build: the figure, the steps and what is needed next. The simulator can be
+    // done before the page is there, so either the build or its result is seen; then the two minutes of "it is ready".
+    const building = page.locator('[data-build-view]');
+    const built = page.getByRole('region', { name: 'Sunucunuz hazır' });
+    await expect(building.or(built).first()).toBeVisible({ timeout: 60_000 });
+    if (await building.isVisible().catch(() => false)) {
+      await expect(building.or(built).getByRole('list', { name: /^(Adımlar|Adım süreleri)$/ }).first()).toBeVisible();
+    }
     await expect(page.getByText(/Hazır · açık/).first()).toBeVisible({ timeout: 60_000 });
+    await expect(building).toHaveCount(0);
+    await expect(built).toContainText(/\d\d:\d\d sürede kuruldu/);
+    await expect(built.getByRole('list', { name: 'Adım süreleri' })).toContainText('İşletim sisteminin ilk açılışı');
+    await expect(built.getByRole('button', { name: 'SSH komutunu kopyala' })).toBeVisible();
+    await built.getByRole('button', { name: 'Kapat', exact: true }).click();
+    await expect(built).toHaveCount(0);
     await expect(page.getByText('10.30.0.20').first()).toBeVisible(); // overview and the IP addresses section
     // Live metrics from the simulator's performance manager (20-second samples).
     await expect(page.getByRole('heading', { name: 'Canlı performans' })).toBeVisible();

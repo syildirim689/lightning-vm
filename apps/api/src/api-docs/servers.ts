@@ -113,13 +113,13 @@ export default {
     tag: 'servers',
     summary: { tr: 'Sunucularınızı listeler.', en: 'Lists your servers.' },
     details: { tr: 'Yalnız size ait, silinmemiş sunucular; en yenisi önce.', en: 'Only servers you own that are not deleted; newest first.' },
-    returns: { tr: '`servers`: durum, güç, boyut, fiyat, adres, konum, imaj, trafik, etiketler, kilit, silinme zamanı, firewall durumu, son işlem, sunucu tipi (`typeKey`, `typeNameTr`, `typeNameEn`, `typeIcon`) ve `guarantee` (`reserved` veya `unshared`; dedicated değilse ya da rezervasyon hipervizörde henüz doğrulanmadıysa null) ile `guaranteePending` (dedicated sunucunun rezervasyonu doğrulanmayı bekliyor).', en: '`servers`: state, power, shape, price, address, location, image, traffic, tags, lock, deletion time, firewall status, last operation, the server type (`typeKey`, `typeNameTr`, `typeNameEn`, `typeIcon`) and `guarantee` (`reserved` or `unshared`; null unless dedicated, and while the reservation is not yet confirmed on the hypervisor) with `guaranteePending` (a dedicated server whose reservation waits to be confirmed).' },
+    returns: { tr: '`servers`: durum, güç, boyut, fiyat, adres, konum, imaj, trafik, etiketler, kilit, silinme zamanı, firewall durumu, son işlem (`progress` ve `steps` ile), sunucu tipi (`typeKey`, `typeNameTr`, `typeNameEn`, `typeIcon`) ve `guarantee` (`reserved` veya `unshared`; dedicated değilse ya da rezervasyon hipervizörde henüz doğrulanmadıysa null) ile `guaranteePending` (dedicated sunucunun rezervasyonu doğrulanmayı bekliyor).', en: '`servers`: state, power, shape, price, address, location, image, traffic, tags, lock, deletion time, firewall status, last operation (with `progress` and `steps`), the server type (`typeKey`, `typeNameTr`, `typeNameEn`, `typeIcon`) and `guarantee` (`reserved` or `unshared`; null unless dedicated, and while the reservation is not yet confirmed on the hypervisor) with `guaranteePending` (a dedicated server whose reservation waits to be confirmed).' },
   },
   'GET /operations/active': {
     tag: 'operations',
     summary: { tr: 'Süren ve son 15 dakikada biten işlemleri listeler.', en: 'Lists running operations and those finished in the last 15 minutes.' },
     query: [{ name: 'scope', type: 'string', values: ['all'], text: { tr: '`all`: herkesin işlemleri (servers.view_all yetkisi gerekir; yoksa yok sayılır).', en: '`all`: everyone\'s operations (needs servers.view_all; ignored otherwise).' } }],
-    returns: { tr: '`operations` (en çok 20): `id`, `kind`, `status`, `step`, `attempts`, `errorCode`, zamanlar, `serverId`, `serverName`, `diskGb` (süre tahmininin boyut grubu için).', en: '`operations` (at most 20): `id`, `kind`, `status`, `step`, `attempts`, `errorCode`, times, `serverId`, `serverName`, `diskGb` (for the size group of the time estimate).' },
+    returns: { tr: '`operations` (en çok 20): `id`, `kind`, `status`, `step`, `attempts`, `errorCode`, zamanlar, `serverId`, `serverName`, `diskGb` (süre tahmininin boyut grubu için), `progress` (süren kurulumdaki görevin yüzdesi, bilinmiyorsa null) ve `steps` (kurulumda her adımın başlangıcı: `step`, `at`; yoksa boş).', en: '`operations` (at most 20): `id`, `kind`, `status`, `step`, `attempts`, `errorCode`, times, `serverId`, `serverName`, `diskGb` (for the size group of the time estimate), `progress` (percentage of the task a build is in, null when unknown) and `steps` (when each step of a build began: `step`, `at`; empty when there are none).' },
   },
   'GET /operations/estimates': {
     tag: 'operations',
@@ -163,7 +163,7 @@ export default {
     tag: 'servers',
     summary: { tr: 'Bir sunucunun ayrıntılarını ve işlem geçmişini verir.', en: 'Returns one server with its operation history.' },
     params: [serverId],
-    returns: { tr: '`server` (GET /servers ile aynı alanlar), son 50 `operations`, `own` (sizin mi), `allowed` (hangi işlemlere izniniz var) ve `deleteGraceHours`.', en: '`server` (the same fields as GET /servers), the last 50 `operations`, `own` (yours or not), `allowed` (which actions you may take) and `deleteGraceHours`.' },
+    returns: { tr: '`server` (GET /servers ile aynı alanlar; ayrıca VM\'in var olup olmadığı `hasVm` ve sahibine gösterilen SSH anahtarı adları `sshKeys`), son 50 `operations` (`progress` ve `steps` ile, GET /operations/active gibi), `own` (sizin mi), `allowed` (hangi işlemlere izniniz var) ve `deleteGraceHours`.', en: '`server` (the same fields as GET /servers, plus `hasVm`, whether its VM exists, and `sshKeys`, the names of its SSH keys, shown to the owner), the last 50 `operations` (with `progress` and `steps`, as in GET /operations/active), `own` (yours or not), `allowed` (which actions you may take) and `deleteGraceHours`.' },
     errors: ['NOT_FOUND'],
   },
   'POST /servers': {

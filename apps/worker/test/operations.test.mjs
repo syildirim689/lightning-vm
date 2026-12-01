@@ -801,3 +801,25 @@ test('deleting a server on a standalone ESXi removes what a build without a VM l
     assert.deepEqual(calls.to('/v1/vm/cleanup').map((c) => [c.body.name, c.body.datastores]), Array(n).fill([`lvm-${ids.server}`, ['ds-1']]));
   }
 });
+
+// What the page reads during a build: the steps with their times and the platform's percentage. For display only.
+test('a build notes its steps and the task percentage; a write of them that fails does not fail the build', async () => {
+  for (const broken of [false, true]) {
+    const steps = [], progress = [];
+    const note = (list) => (p) => { if (broken) throw new Error('params write refused'); list.push(p[1]); };
+    const db = fakeDb({ op: { kind: 'create' }, server: { vm_moref: null, datastore_morefs: ['ds-1'], compute_moref: 'c-1', firewall_version: 0, firewall_applied_version: 0 },
+      routes: [[/FROM vmware_datastores/, () => [{ moref: 'ds-1' }]], [/FROM vmware_compute/, () => [{ resource_pool: 'rp-1' }]],
+        [/^UPDATE operations SET params = \(params - 'progress'\)/, note(steps)],
+        [/^UPDATE operations SET params = params \|\| jsonb_build_object\('progress'/, note(progress)]] });
+    const polls = [{ progress: 5 }, { progress: 5 }, {}, { progress: 'x' }, { progress: 41.9 }, { progress: 400 }];
+    fakeAdapter((path) => (path === '/v1/vm/clone' ? { task: 'task-1' } : path === '/v1/task' ? (polls.length ? { state: 'running', ...polls.shift() } : { state: 'success', vm: 'vm-9' }) : vmOf('poweredOn', 'vm-9')));
+    assert.equal(await attempt(processOperation, db), null);
+    assert.equal(db.op.status, 'succeeded');
+    if (!broken) { assert.deepEqual(steps, ['clone', 'configure', 'power_on', 'readiness']); assert.deepEqual(progress, [5, 41, 100]); }
+  }
+  // Other operations leave their params alone.
+  const other = fakeDb({ op: { kind: 'power_on' } });
+  fakeAdapter((path) => (path === '/v1/vm/power' ? { task: 'task-2' } : path === '/v1/task' ? { state: 'success', progress: 50 } : vmOf('poweredOn')));
+  await attempt(processOperation, other);
+  assert.equal(other.ran(/SET params =/).length, 0);
+});

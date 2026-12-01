@@ -22,6 +22,12 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
   the free ESXi licence (read-only API).
 - **SSH keys are made for you:** an order without a saved key makes one in the browser, saves the private half as a file and
   adds the public half to the account; the account and order pages have a button for it. The private key is never sent.
+- **A page for the server being built.** While a server is created or reinstalled its page shows only that: an overall
+  percentage (the real one while the disk is copied), every step with what happens in it and how long it took, the time
+  passed and the usual time, attempts and why the last one stopped, the address, SSH command and key, an activity log and
+  Cancel. A create that failed before there was a VM stays there with its failed step; a finished one shows its times for two
+  minutes. The server list and the task manager show the same step and percentage. The API's operations have `progress` and
+  `steps`, `GET /servers/:id` also `hasVm` and `sshKeys`; `/v1/task` of the VMware adapter reports `progress`. No migration.
 - The order page tells staff what is missing before a server can be ordered (location, image, IP pool), and everyone when
   the location has too few free addresses (`addressAvailable` in the quote); the order was only refused at the end.
 - One migration (`094_esxi_create`); a standalone ESXi that is connected already needs no new discovery.

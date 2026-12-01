@@ -94,7 +94,30 @@ async function loadServer(db, serverId) {
   return { s, target, kind: c.kind, vmName: `lvm-${s.id}`, customization: c.customization ?? 'auto', compat: c.compat };
 }
 
-const setStep = (db, op, step) => db.query('UPDATE operations SET step = $2, updated_at = now() WHERE id = $1', [op.id, step]);
+async function setStep(db, op, step) {
+  await db.query('UPDATE operations SET step = $2, updated_at = now() WHERE id = $1', [op.id, step]);
+  await noteStep(db, op, step);
+}
+// What the page that shows a build reads beside the step (the API: servers.ts): when each step began (params.steps, the
+// newest 40) and how far the platform's task is (params.progress, while it says so). For reading only: no step decides
+// anything by them, and a write that fails is dropped, so they can never fail or repeat an operation.
+// 'configure' is noted without being a step: the disk is there, the VM is being made or settled (op.step stays 'clone',
+// which a retry goes by).
+const builds = new Set(['create', 'reinstall']);
+async function noteStep(db, op, step) {
+  if (!builds.has(op.kind)) return;
+  op.reported = undefined;
+  await db.query(`UPDATE operations SET params = (params - 'progress') || jsonb_build_object('steps', (SELECT jsonb_agg(x.e ORDER BY x.n) FROM (SELECT a.e, a.n FROM
+      jsonb_array_elements(COALESCE(params->'steps', '[]'::jsonb) || jsonb_build_array(jsonb_build_object('step', $2::text, 'at', now()))) WITH ORDINALITY AS a(e, n)
+      ORDER BY a.n DESC LIMIT 40) x)) WHERE id = $1 AND params->'steps'->(-1)->>'step' IS DISTINCT FROM $2::text`, [op.id, step]).catch(() => undefined);
+}
+async function saveProgress(db, op, value) {
+  if (!builds.has(op.kind) || typeof value !== 'number' || !Number.isFinite(value)) return;
+  const n = Math.min(100, Math.max(0, Math.floor(value)));
+  if (op.reported === n) return;
+  op.reported = n;
+  await db.query("UPDATE operations SET params = params || jsonb_build_object('progress', $2::int) WHERE id = $1", [op.id, n]).catch(() => undefined);
+}
 // What a platform did not do although the request went through (codes, e.g. Proxmox EXTRA_ADDRESSES_NOT_CONFIGURED):
 // kept on the operation (params.warnings, shown with it in the admin's operations list) and in the log, because a
 // retry after a lost answer finds the server already there and is not told again.
@@ -139,6 +162,7 @@ async function waitTask(db, ctx, task) {
       throw new OperationError(t.code, t.error, permanent.has(t.code));
     }
     if (t.code === 'TASK_NOT_FOUND') { ctx.waiting = null; return t; } // expired from vCenter: the caller checks the real object (or lostTask)
+    await saveProgress(db, ctx.op, t.progress);
     await sleep(taskPollMs);
   }
 }
@@ -310,6 +334,7 @@ async function ensureVM(db, ctx) {
     const ask = { ...ctx.target, name: ctx.vmName, serverId: s.id, ...source, pool, datastore,
       network: s.network_moref, vcpu: s.vcpu, memoryMb: s.memory_mb, diskGb: s.disk_gb, ...hw, ...guest, ...(await reservation(db, ctx, s.vcpu)), ...(await inheritedReservation(db, ctx)) };
     op.provider_task_id = null; // waited for above; a retry after a failure here starts from the disk again
+    if (copied) await noteStep(db, op, 'configure');
     let out = await adapter('/v1/vm/clone', copied ? { ...ask, copied: true } : ask);
     if (out.step === 'copy') {
       await saveTask(db, op, out.task);
@@ -317,6 +342,7 @@ async function ensureVM(db, ctx) {
       await saveTask(db, op, null);
       if (t.state !== 'success') throw new OperationError('CLONE_RESULT_MISSING', 'the platform forgot the disk copy before its result was read');
       await guard(db, op);
+      await noteStep(db, op, 'configure');
       out = await adapter('/v1/vm/clone', { ...ask, copied: true });
     }
     await saveWarnings(db, ctx, out);
@@ -331,6 +357,7 @@ async function ensureVM(db, ctx) {
   await db.query('UPDATE servers SET vm_moref = $2, updated_at = now() WHERE id = $1', [s.id, vm]);
   await saveTask(db, op, null);
   op.provider_task_id = null; // any task id stored from here on belongs to the next step
+  await noteStep(db, op, 'configure');
   return vm;
 }
 

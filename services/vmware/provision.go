@@ -60,10 +60,11 @@ type VMState struct {
 }
 
 type TaskState struct {
-	State string `json:"state"` // queued, running, success, error
-	VM    string `json:"vm,omitempty"`
-	Code  string `json:"code,omitempty"`
-	Error string `json:"error,omitempty"`
+	State    string `json:"state"` // queued, running, success, error
+	VM       string `json:"vm,omitempty"`
+	Code     string `json:"code,omitempty"`
+	Error    string `json:"error,omitempty"`
+	Progress int    `json:"progress,omitempty"` // percent; left out while the host reports none
 }
 
 const managedPrefix = "lvm-"
@@ -286,7 +287,7 @@ func taskState(ctx context.Context, c *vim25.Client, moref string) (*TaskState, 
 		}
 		return nil, err
 	}
-	s := &TaskState{State: string(t.Info.State)}
+	s := &TaskState{State: string(t.Info.State), Progress: int(t.Info.Progress)}
 	if ref, ok := t.Info.Result.(types.ManagedObjectReference); ok {
 		s.VM = ref.Value
 	}

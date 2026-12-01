@@ -105,6 +105,7 @@ export default function Order() {
   const availability = useApiQuery<Availability>(['availability', d.poolId, d.projectId], d.poolId ? `/catalog/availability?poolId=${d.poolId}${d.projectId ? `&projectId=${d.projectId}` : ''}` : null).data;
   const [failure, setFailure] = useState<ApiError & { text: string }>();
   const [busy, setBusy] = useState(false);
+  const [accepted, setAccepted] = useState(false);
   const [nameError, setNameError] = useState<string>();
   const [want, setWant] = useState<{ w: Workload; traffic: Traffic } | null>(null);
   // The code typed, and the one applied to the quote (the API checks it again when the order is placed).
@@ -259,6 +260,7 @@ export default function Order() {
   const quoteField = (name: string) => field(quote.error?.fields?.[name]) ?? field(failure?.fields?.[name]);
 
   async function create() {
+    if (busy || accepted) return;
     setFailure(undefined); setNameError(undefined);
     if (!hostnameSchema.safeParse(d.name).success) { setNameError(field('INVALID_HOSTNAME')); return; }
     if (taken.has(d.name)) { setNameError(field('NAME_TAKEN')); return; }
@@ -267,6 +269,8 @@ export default function Order() {
       const sshKeyIds = makesKey ? [await generateKey(d.name, [])] : d.sshKeyIds;
       const out = await apiFetch<{ serverId: string; passwordReplaced?: boolean; invoiceId?: string; awaitingPayment?: boolean }>('/servers', { method: 'POST', body: { ...body, name: d.name, sshKeyIds, firewallIds: supports(pool, 'firewall') ? firewallIds : [], ...(rootPassword && { rootPassword }) }, headers: { 'idempotency-key': intent.key() } });
       if (out.passwordReplaced) toast.info(t('passwordReplaced'));
+      // The button says so until the next page is there.
+      setAccepted(true);
       intent.reset(); d.clear(); setRootPassword(''); queryClient.invalidateQueries({ queryKey: ['tasks'] });
       if (out.awaitingPayment && out.invoiceId) { toast.info(t('payToStart')); router.push(`/billing/invoices/${out.invoiceId}`); } else router.push(`/servers/${out.serverId}`);
     } catch (e) {
@@ -466,12 +470,12 @@ export default function Order() {
             {failure && <p role="alert" className="text-danger">{failure.text}</p>}
           </Card.Content>
           <Card.Footer className="flex flex-col items-stretch gap-3">
-            {missing.length > 0 && <ul aria-label={t('missing.title')} className="flex flex-col gap-1 text-sm">
+            {missing.length > 0 && !accepted && <ul aria-label={t('missing.title')} className="flex flex-col gap-1 text-sm">
               <li className="text-xs font-medium uppercase tracking-wider text-muted">{t('missing.title')}</li>
               {missing.map((m) => <li key={m.key}><button type="button" onClick={() => jump(m.at)} className="flex w-full items-center gap-2 rounded-lg px-1 py-0.5 text-left text-warning hover:bg-default focus-visible:outline-2 focus-visible:outline-accent">
                 <I name="circle-alert" size={14} className="shrink-0"/>{t(`missing.${m.key}`)}<I name="arrow-right" size={13} className="ml-auto shrink-0"/></button></li>)}
             </ul>}
-            <Button fullWidth size="lg" isDisabled={!canCreate} isPending={busy} onPress={create}><I name="rocket" size={18}/>{t('create')}</Button>
+            <Button fullWidth size="lg" isDisabled={!canCreate} isPending={busy || accepted} onPress={create}>{busy ? <><Spinner size="sm" color="current"/>{t('creating')}</> : accepted ? <><Spinner size="sm" color="current"/>{t('opening')}</> : <><I name="rocket" size={18}/>{t('create')}</>}</Button>
             {/* The configuration as a link: location, image, plan and period only. */}
             <div className="flex flex-col gap-1">
               <Button fullWidth variant="ghost" isDisabled={!ready || !!d.cloneFrom} onPress={() => void copy(`${window.location.origin}/order?${orderLinkQuery(d)}`, t('link.copied'))}><I name="link" size={16}/>{t('link.copy')}</Button>

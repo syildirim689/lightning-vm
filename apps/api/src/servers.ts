@@ -324,6 +324,9 @@ async function admitGrowth(db: PoolClient, server: { owner_id: string; project_i
   await admitRoom(db, server, more);
 }
 
+// How far a build is, as the worker noted it (operations.mjs): the running task's percentage and when each step began. The
+// only two things of an operation's params that leave the API here.
+const operationProgress = `(params->>'progress')::int AS progress, COALESCE(params->'steps', '[]'::jsonb) AS steps`;
 const serverColumns = `s.id, s.name, s.state, s.power_state AS "powerState", s.guest_ready AS "guestReady", s.vcpu, s.memory_mb AS "memoryMb", s.disk_gb AS "diskGb",
   s.price_monthly::text AS "priceMonthly", s.currency, s.traffic_gb AS "trafficGb", s.billing_mode AS "billingMode", s.price_hourly::text AS "priceHourly", s.traffic_throttled AS "trafficThrottled",
   (SELECT COALESCE(sum(t.rx_bytes + t.tx_bytes), 0)::float8 FROM server_traffic t WHERE t.server_id = s.id AND t.day >= date_trunc('month', current_date)) AS "trafficBytes", s.error_code AS "errorCode", s.created_at AS "createdAt", s.project_id AS "projectId",
@@ -333,7 +336,7 @@ const serverColumns = `s.id, s.name, s.state, s.power_state AS "powerState", s.g
   CASE WHEN s.firewall_applied_version >= s.firewall_version THEN 'applied' WHEN s.firewall_error IS NOT NULL THEN 'failed' ELSE 'pending' END AS "firewallStatus",
   s.firewall_error AS "firewallError", s.root_password_enc IS NOT NULL AS "hasRootPassword",
   (SELECT name FROM applications ap WHERE ap.id = s.application_id) AS "applicationName", s.app_state AS "appState", s.app_message AS "appMessage", (SELECT count(*)::int FROM firewall_servers fs WHERE fs.server_id = s.id) AS "firewallCount",
-  (SELECT row_to_json(o) FROM (SELECT id, kind, status, step, error_code AS "errorCode", created_at AS "createdAt" FROM operations
+  (SELECT row_to_json(o) FROM (SELECT id, kind, status, step, error_code AS "errorCode", created_at AS "createdAt", ${operationProgress} FROM operations
     WHERE server_id = s.id ORDER BY created_at DESC LIMIT 1) o) AS "lastOperation",
   (SELECT json_build_object('kind', c.kind, 'operations', c.operations) FROM vmware_connections c WHERE c.id = p.connection_id) AS platform`;
 // What the server's platform can do (capacity.ts), instead of the connection's own details.
@@ -452,7 +455,7 @@ export class ServersController {
   async active(@Req() req: AuthedRequest, @Query('scope') scope?: string) {
     const all = scope === 'all' && can(req.user.permissions, 'servers.view_all');
     const { rows } = await pool.query(`SELECT o.id, o.kind, o.status, o.step, o.attempts, o.error_code AS "errorCode", o.created_at AS "createdAt",
-        o.started_at AS "startedAt", o.finished_at AS "finishedAt", s.id AS "serverId", s.name AS "serverName", COALESCE((o.params->>'diskGb')::int, s.disk_gb) AS "diskGb"
+        o.started_at AS "startedAt", o.finished_at AS "finishedAt", s.id AS "serverId", s.name AS "serverName", COALESCE((o.params->>'diskGb')::int, s.disk_gb) AS "diskGb", ${operationProgress}
       FROM operations o JOIN servers s ON s.id = o.server_id
       WHERE (o.status IN ('pending', 'running') OR o.finished_at > now() - interval '15 minutes') AND ($2 OR o.owner_id = $1)
       ORDER BY (o.status IN ('pending', 'running')) DESC, o.created_at DESC LIMIT 20`, [req.user.id, all]);
@@ -536,15 +539,17 @@ export class ServersController {
   async detail(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     const found = await findServer(req, id);
     const own = found.owner_id === req.user.id;
-    const [{ rows: [server] }, { rows: operations }] = await Promise.all([
-      pool.query(`SELECT ${serverColumns} ${serverJoins} WHERE s.id = $1`, [id]),
-      pool.query(`SELECT id, kind, status, step, attempts, error_code AS "errorCode", created_at AS "createdAt", started_at AS "startedAt", finished_at AS "finishedAt"
+    const [{ rows: [server] }, { rows: operations }, { rows: keys }] = await Promise.all([
+      pool.query(`SELECT ${serverColumns}, s.vm_moref IS NOT NULL AS "hasVm" ${serverJoins} WHERE s.id = $1`, [id]),
+      pool.query(`SELECT id, kind, status, step, attempts, error_code AS "errorCode", created_at AS "createdAt", started_at AS "startedAt", finished_at AS "finishedAt", ${operationProgress}
         FROM operations WHERE server_id = $1 ORDER BY created_at DESC LIMIT 50`, [id]),
+      // The names of the owner's keys that go onto the server; nobody else sees what the owner called them.
+      own ? pool.query('SELECT name FROM ssh_keys WHERE owner_id = $1 AND public_key = ANY($2::text[]) ORDER BY name', [found.owner_id, found.ssh_public_keys ?? []]) : { rows: [] as { name: string }[] },
     ]);
     // Billed by an outside system: its size changes there (refuseBilledElsewhere), so the page does not offer it.
     const allowed = await allowedFor(req);
     if (found.external_source && !can(req.user.permissions, 'servers.manage_all')) allowed.resize = false;
-    return { server: withCapabilities(server), operations, own, allowed, deleteGraceHours: (await getSettings('servers')).deleteGraceHours };
+    return { server: { ...withCapabilities(server), sshKeys: keys.map((k) => k.name as string) }, operations, own, allowed, deleteGraceHours: (await getSettings('servers')).deleteGraceHours };
   }
 
   @Post('servers') @HttpCode(202) @Can('servers.create')

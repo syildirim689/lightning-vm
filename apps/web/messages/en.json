@@ -1418,6 +1418,8 @@
     },
     "noKeys": "You have no SSH key yet. Add one here (paste it or import it from GitHub); it is ticked for this server at once.",
     "create": "Create server",
+    "creating": "Placing your order…",
+    "opening": "Order accepted, opening your server…",
     "perMonth": "month",
     "summary": "Summary",
     "choosePlan": "Choose a location and a package or custom resources.",
@@ -2152,6 +2154,7 @@
     },
     "step": {
       "queued": "queued",
+      "awaiting_payment": "waiting for payment",
       "clone": "cloning from the template",
       "power_on": "powering on",
       "readiness": "waiting for the operating system to be ready",
@@ -10136,6 +10139,122 @@
     },
     "resize": {
       "sameType": "Resizing keeps the server's type ({type}), so only plans of that type are listed."
+    }
+  },
+  "Build": {
+    "progress": "Build progress",
+    "copyProgress": "Disk copy",
+    "steps": "Steps",
+    "building": "What is being built",
+    "facts": "Your server",
+    "elapsed": "Elapsed",
+    "attempt": "attempt {n}",
+    "stepOf": "step {i} of {n}",
+    "valueText": "{percent}, {step}",
+    "announce": "{step} (step {i} of {n})",
+    "kind": {
+      "create": "Your server is being built",
+      "reinstall": "Your server is being reinstalled"
+    },
+    "phase": {
+      "payment": "Waiting for payment",
+      "cancelling": "Cancelling, removing what was built",
+      "retrying": "Trying again shortly"
+    },
+    "state": {
+      "pending": "to come",
+      "running": "running",
+      "done": "done",
+      "failed": "failed",
+      "stopped": "stopped",
+      "waiting": "waiting"
+    },
+    "step": {
+      "order": {
+        "title": "Order and queue",
+        "now": "In the queue, starting shortly",
+        "what": "The order was checked, the address and the capacity are reserved, and the work is in the queue."
+      },
+      "remove": {
+        "title": "Removal of the old server",
+        "now": "Removing the old server",
+        "what": "The old virtual machine and its disk are deleted, and it is checked that they are gone. The address stays yours."
+      },
+      "copy": {
+        "title": "Disk copy from the image",
+        "now": "Copying the disk from the image",
+        "what": "The operating system image is copied to your server's own disk. This is usually the longest step and depends on the size of the disk."
+      },
+      "configure": {
+        "title": "Virtual machine setup",
+        "now": "Configuring the virtual machine",
+        "what": "Processor, memory, disk size and network are set as ordered."
+      },
+      "firewall": {
+        "title": "Firewall rules",
+        "now": "Applying the firewall",
+        "what": "Your rules are in place before the server starts for the first time."
+      },
+      "start": {
+        "title": "Power on",
+        "now": "Powering on",
+        "what": "The virtual machine is started."
+      },
+      "system": {
+        "title": "First start of the operating system",
+        "now": "Waiting for the operating system",
+        "what": "The system starts for the first time; cloud-init sets the network, your SSH key and the host name. The panel waits until the system reports its address through the guest agent (VMware Tools).",
+        "windows": "The system starts for the first time and sets its network and host name. The panel waits until it reports its address through the guest agent (VMware Tools)."
+      },
+      "ready": {
+        "title": "Ready",
+        "now": "Your server is ready",
+        "what": "The server answers at its address and is yours to use."
+      }
+    },
+    "retry": {
+      "next": "Attempt {n} stopped: {reason} The next attempt starts by itself in a moment.",
+      "running": "This is attempt {n}. The one before stopped: {reason}"
+    },
+    "payment": {
+      "headline": "The build starts with your payment",
+      "step": "The order waits for its first invoice to be paid. The build then starts by itself.",
+      "leave": "You can leave this page. The build starts by itself once the invoice is paid."
+    },
+    "failed": {
+      "title": "The server could not be built",
+      "at": "Stopped at: {step}"
+    },
+    "commandHelp": "Works as soon as the server is ready.",
+    "sshKey": "{n, plural, one {SSH key} other {SSH keys}}",
+    "type": "Server type",
+    "leave": "You can leave this page. The work goes on, and you are notified when it is done.",
+    "cancel": {
+      "title": "Cancel the build?",
+      "body": "What was built so far is removed and the address is released. A disk copy that is running is waited for first.",
+      "yes": "Yes, cancel the build",
+      "no": "Keep building",
+      "asked": "Cancel requested. What was built is removed as soon as the running step allows it."
+    },
+    "log": {
+      "title": "Activity log",
+      "count": "{n, plural, one {# entry} other {# entries}}",
+      "ordered": "Order accepted and queued",
+      "started": "Work started",
+      "undo": "Cancelled; removing what was built",
+      "done": "Finished",
+      "failed": "Stopped",
+      "operation": "Operation: {id}"
+    },
+    "done": {
+      "title": "Your server is ready",
+      "created": "Built in {time}.",
+      "reinstalled": "Reinstalled in {time}.",
+      "ssh": "Copy SSH command",
+      "rdp": "Copy Remote Desktop command",
+      "console": "Open console",
+      "close": "Close",
+      "steps": "Time per step"
     }
   }
 }

@@ -127,6 +127,27 @@ test('types: a dedicated package is sold on vCenter, the order page offers it by
     await page.request.delete(`/api/servers/${id}`, { headers: { ...csrf, 'idempotency-key': `e2e-types-undo-${Date.now()}` }, data: { confirm: 'e2e-vds', now: true } });
   });
   const server = async () => (await getJson(page, `/servers/${id}`)).server as { state: string; guarantee: string | null; guaranteePending: boolean };
+  // The page while it is built, held at one moment (the simulator's copy takes seconds): the figure, the steps and what is
+  // needed next, without the sections that make no sense yet. An operation from before there was a step log renders too.
+  const real = await getJson(page, `/servers/${id}`) as { server: object; operations: object[] };
+  const at = (s: number) => new Date(Date.now() - s * 1000).toISOString();
+  for (const log of [{ progress: 43, steps: [{ step: 'clone', at: at(58) }] }, {}]) {
+    await page.route(`**/api/servers/${id}`, (route) => route.fulfill({ json: { ...real, server: { ...real.server, state: 'provisioning' },
+      operations: [{ ...real.operations[0], progress: null, steps: [], kind: 'create', status: 'running', step: 'clone', attempts: 1, errorCode: null, createdAt: at(60), startedAt: at(59), finishedAt: null, ...log }] } }));
+    await page.goto(`/servers/${id}`);
+    const view = page.locator('[data-build-view="running"]');
+    await expect(view).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('e2e-vds');
+    await expect(view.getByRole('list', { name: 'Steps', exact: true }).locator('[aria-current="step"]')).toContainText('Disk copy from the image');
+    const percent = Number(await view.getByRole('progressbar', { name: 'Build progress' }).getAttribute('aria-valuenow'));
+    expect(percent).toBeGreaterThan(0);
+    expect(percent).toBeLessThanOrEqual(95);
+    if (log.progress) await expect(view.getByRole('progressbar', { name: 'Disk copy' })).toHaveAttribute('aria-valuenow', '43');
+    await expect(view.getByText(/^ssh root@/)).toBeVisible();
+    await expect(page.getByText('Reinstall', { exact: true })).toHaveCount(0);
+    await look(page, log.progress ? 'server-building' : 'server-building-old-row');
+    await page.unroute(`**/api/servers/${id}`);
+  }
   // The simulator's clone drops the reservation: the worker has to notice, set it again and read it back.
   await expect.poll(async () => (await server()).state, { timeout: 180_000, intervals: [2_000] }).toBe('ready');
   expect(await server()).toMatchObject({ guarantee: 'reserved', guaranteePending: false });

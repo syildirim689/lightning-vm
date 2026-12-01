@@ -295,10 +295,11 @@ do, already in the wanted state"; the callers test `if (out.task)`.
 
   ```go
   type TaskState struct {
-      State string `json:"state"` // queued, running, success, error
-      VM    string `json:"vm,omitempty"`
-      Code  string `json:"code,omitempty"`
-      Error string `json:"error,omitempty"`
+      State    string `json:"state"` // queued, running, success, error
+      VM       string `json:"vm,omitempty"`
+      Code     string `json:"code,omitempty"`
+      Error    string `json:"error,omitempty"`
+      Progress int    `json:"progress,omitempty"` // percent; left out while the host reports none
   }
   ```
 
@@ -308,8 +309,9 @@ do, already in the wanted state"; the callers test `if (out.task)`.
   | `vm` | Present when the task's result is a managed object reference: its id. For a clone this is the new VM's id. **Note**: the field is filled for any task whose result is a reference (a snapshot task returns the snapshot's id here), so it is only meaningful after `/v1/vm/clone` and `/v1/image/create`. The worker reads it only after a clone. |
   | `code` | Only with `state: "error"` (see below), or `"TASK_NOT_FOUND"` with `state: "unknown"`. |
   | `error` | Only with `state: "error"`: vSphere's localized fault message (may be empty). |
+  | `progress` | Optional: how far the task is, 1 to 100 (vSphere's `TaskInfo.progress`). Left out while the platform reports none, and by an adapter that knows none. Shown to people only: during a build the worker keeps it in `operations.params.progress`, and nothing is decided by it. |
 
-  There is **no progress field**. The HTTP status is 200 for every task state, including `error` and `unknown`.
+  The HTTP status is 200 for every task state, including `error` and `unknown`.
 - A task that has expired from vCenter's memory is not an error:
   `200 {"state":"unknown","code":"TASK_NOT_FOUND"}`. A task the platform no longer knows proves nothing about its
   result, so the worker does not treat it as finished: see "How the worker polls" below.
@@ -1572,7 +1574,7 @@ application/json` (except the ISO upload).
 | `/v1/discover` | `apps/api/src/vmware.ts` (`discover`, 70 s): test connection, create, update, refresh, set compat | Target (plus `apiVersion` when pinned) | Everything: `product` (whole object stored; `product.kind` becomes the connection's `kind`, `product.instanceUuid` its `instance_uuid`), `licenses`, `writeApi`, `privileges`, `operations`, `warnings`, `compat`, and the five inventory lists stored in tables (section 8). Returned to the UI: `product`, `writeApi`, `operations`, `warnings`, `compat` and the list lengths. On failure during refresh the `code` is stored in `vmware_connections.last_error_code`. |
 | `/v1/scan` | `apps/api/src/vmware-scan.ts` (100 s), in chunks of addresses | `{addresses, port, timeoutMs: 1500}` | `hits[]` (`address`, `state`, `hostname`, `product`, `certificate` stored in `vmware_scan_hits`; `product.instanceUuid`, `product.kind`, `certificate.dnsNames` used to match known connections), `closed`, `silent`, `blocked` (counters) |
 | `/v1/console-ticket` | `apps/api/src/console.ts` (30 s) | Target, `vm` (validated `^[\w-]{1,80}$`) | `url`, `sha1`, `sha256`, `certPem`, `vmName`; stored in Redis for the console gateway (`services/console`), which dials `url` and verifies the certificate. Only `vmName` reaches the browser. |
-| `/v1/task` | `apps/worker/operations.mjs` (`waitTask`) | Target, `task` | `state`, `code`, `error`, `vm` (after a clone) |
+| `/v1/task` | `apps/worker/operations.mjs` (`waitTask`) | Target, `task` | `state`, `code`, `error`, `vm` (after a clone), `progress` (if any, for display) |
 | `/v1/vm/clone` | `apps/worker/operations.mjs` (`ensureVM`; kinds `create`, `reinstall`) | Target, `name: lvm-<server id>`, `serverId`, `template`, `pool`, `datastore`, `network`, `vcpu`, `memoryMb`, `diskGb`, `cpuHotAdd`, `memoryHotAdd`, `nestedHv`, for a dedicated server `reserve` + `cpuReservationMhz`, and either `customization` + `metadata` + `userdata` or `customization: "appliance"` + `vappProperties` | `vm` (already exists) or `task` (stored, then polled; the new id comes from the task's `vm`, falling back to `/v1/vm/find`). `existed` is not read. |
 | `/v1/vm/find` | `apps/worker/operations.mjs` (`find`, `waitReady`, `refreshPower`, `power`, `removeVM`, `image_create`) | Target, `name` | `vm` (null check), `vm.moref`, `vm.powerState`, `vm.toolsRunning`, `vm.ips`. A server is "ready" when `powerState === 'poweredOn' && toolsRunning && ips.includes(<primary address>)`. After delete, `vm` must be null. |
 | `/v1/vms/managed` | `apps/worker/operations.mjs` (`reconcile`; connections that have a resource pool and whose kind is `vcenter`, `proxmox`, `xcpng`, `ovirt`, `hyperv`, `libvirt` or `incus`) | Target | `vms[].name`, `vms[].moref`, `vms[].powerState`. Compared with the `servers` table: missing VMs, power drift, orphan VMs (names not starting `lvm-img-` and not a known server). Failure sets the connection's status to `error`. |
