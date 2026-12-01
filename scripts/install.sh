@@ -2054,10 +2054,14 @@ write_tls() { # custom | auto | lan ADDRESS
     # every browser. lan.address says what it was made for; a certificate of one's own has no such file.
     if ! { [ "$(cat data/tls/lan.address 2>/dev/null)" = "$2" ] && cert_pair data/tls/cert.pem data/tls/key.pem &&
         openssl x509 -in data/tls/cert.pem -noout -checkend 2592000 >/dev/null 2>&1; }; then
+      # A renewal keeps the key: the update reporters in servers know the panel by it (apps/api/src/panel-pin.ts).
+      lan_key='-newkey rsa:2048 -nodes -keyout data/tls/key.pem'
+      if [ "$(cat data/tls/lan.address 2>/dev/null)" = "$2" ] && openssl pkey -in data/tls/key.pem -noout >/dev/null 2>&1; then lan_key='-key data/tls/key.pem'; fi
       rm -f data/tls/lan.address
-      (umask 077; openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 825 -subj "/O=Lightning VM/CN=$2" \
+      # shellcheck disable=SC2086
+      (umask 077; openssl req -x509 $lan_key -sha256 -days 825 -subj "/O=Lightning VM/CN=$2" \
         -addext "subjectAltName=IP:$2" -addext extendedKeyUsage=serverAuth \
-        -keyout data/tls/key.pem -out data/tls/cert.pem) >> "$UI_LOG" 2>&1 || return 1
+        -out data/tls/cert.pem) >> "$UI_LOG" 2>&1 || return 1
       echo "$2" > data/tls/lan.address
     fi
     chmod 600 data/tls/cert.pem data/tls/key.pem || return 1

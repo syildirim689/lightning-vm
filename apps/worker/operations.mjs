@@ -251,13 +251,14 @@ export function esxiProperties(s) {
 
 // Installs the update reporter (api: guest-updates-script.ts) on the first boot. The panel may not be reachable
 // the moment the network comes up, so it tries for about ten minutes; then the owner can still install it by hand.
-export function updatesInstaller(url, id, token) {
+// `pin`: a panel with a certificate made on its own server (api: panel-pin.ts).
+export function updatesInstaller(url, id, token, pin) {
   return `#!/bin/sh
 # Lightning VM update reporter: tells the panel which updates wait. Turn it off on the server's page in the panel.
 command -v curl >/dev/null 2>&1 || apt-get install -y curl >/dev/null 2>&1 || dnf install -y curl >/dev/null 2>&1 || yum install -y curl >/dev/null 2>&1
 n=0
 while [ "$n" -lt 30 ]; do
-  if curl -fsSL -m 30 '${url}/api/guest/updates.sh' -o /root/lightning-updates.sh && sh /root/lightning-updates.sh '${url}' '${id}' '${token}'; then break; fi
+  if curl -fsSL -m 30 ${pin ? `-k --pinnedpubkey 'sha256//${pin}' ` : ''}'${url}/api/guest/updates.sh' -o /root/lightning-updates.sh && sh /root/lightning-updates.sh '${url}' '${id}' '${token}'${pin ? ` '${pin}'` : ''}; then break; fi
   n=$((n + 1)); sleep 20
 done
 rm -f /root/lightning-updates.sh /root/lightning-updates-install.sh
@@ -280,9 +281,9 @@ export function cloudInit(s) {
     commands.push(['sh', '-c', 'nohup sh /root/lightning-app.sh > /var/log/lightning-app.log 2>&1 &']);
   }
   // The update reporter (Linux), also in the background. A copy without one must not report as the server it was copied from.
-  const [url, token] = s.updates_install_enc && s.image_family === 'linux' ? decrypt(s.updates_install_enc, 'server-updates-install').split(' ') : [];
+  const [url, token, pin] = s.updates_install_enc && s.image_family === 'linux' ? decrypt(s.updates_install_enc, 'server-updates-install').split(' ') : [];
   if (url && token) {
-    files.push({ path: '/root/lightning-updates-install.sh', permissions: '0700', content: updatesInstaller(url, s.id, token) });
+    files.push({ path: '/root/lightning-updates-install.sh', permissions: '0700', content: updatesInstaller(url, s.id, token, pin) });
     commands.push(['sh', '-c', 'nohup sh /root/lightning-updates-install.sh > /var/log/lightning-updates-install.log 2>&1 &']);
   } else if (s.clone_from_moref) commands.push(['sh', '-c', 'rm -f /etc/lightning-updates.conf']);
   // disable_root false: on stock cloud images the top-level keys otherwise reach root only as a "please login as the

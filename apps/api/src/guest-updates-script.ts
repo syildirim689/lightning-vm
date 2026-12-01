@@ -3,18 +3,22 @@
 // Served as plain text at GET /guest/updates.sh; written without ${...} and backticks so it can live in a template.
 export const guestScript = String.raw`#!/bin/sh
 # Lightning VM update reporter.
-# Install: curl -fsSL PANEL/api/guest/updates.sh | sudo sh -s -- PANEL SERVER_ID TOKEN
+# Install: curl -fsSL PANEL/api/guest/updates.sh | sudo sh -s -- PANEL SERVER_ID TOKEN [PIN]
+# PIN: the public key of a panel whose certificate was made on its own server; without it the certificate must be trusted.
 # Remove:  turn it off on the server's page in the panel (the reporter removes itself on its next run).
 set -u
 CONF=/etc/lightning-updates.conf
 SELF=/usr/local/sbin/lightning-updates
+# With a pin only the panel's own key is accepted, whoever signed its certificate.
+web() { if [ -n "$PIN" ]; then curl -k --pinnedpubkey "sha256//$PIN" "$@"; else curl "$@"; fi; }
 if [ "$#" -eq 0 ] || [ "$1" != run ]; then
   [ "$(id -u)" = 0 ] || { echo "Run as root (sudo)." >&2; exit 1; }
-  [ "$#" -eq 3 ] || { echo "Usage: sh -s -- PANEL_URL SERVER_ID TOKEN" >&2; exit 2; }
+  [ "$#" -eq 3 ] || [ "$#" -eq 4 ] || { echo "Usage: sh -s -- PANEL_URL SERVER_ID TOKEN [PIN]" >&2; exit 2; }
   command -v curl >/dev/null 2>&1 || { echo "curl is needed." >&2; exit 1; }
   umask 077
-  printf 'URL=%s\nID=%s\nTOKEN=%s\n' "$1" "$2" "$3" > "$CONF"
-  curl -fsSL "$1/api/guest/updates.sh" -o "$SELF.tmp" && mv "$SELF.tmp" "$SELF" && chmod 700 "$SELF" || { echo "Could not download the reporter." >&2; exit 1; }
+  PIN=""; if [ "$#" -eq 4 ]; then PIN=$4; fi
+  printf 'URL=%s\nID=%s\nTOKEN=%s\nPIN=%s\n' "$1" "$2" "$3" "$PIN" > "$CONF"
+  web -fsSL "$1/api/guest/updates.sh" -o "$SELF.tmp" && mv "$SELF.tmp" "$SELF" && chmod 700 "$SELF" || { echo "Could not download the reporter." >&2; exit 1; }
   if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
     printf '[Unit]\nDescription=Lightning VM update reporter\n[Service]\nType=oneshot\nExecStart=%s run\n' "$SELF" > /etc/systemd/system/lightning-updates.service
     printf '[Unit]\nDescription=Lightning VM update reporter\n[Timer]\nOnBootSec=3min\nOnUnitActiveSec=10min\nRandomizedDelaySec=60\n[Install]\nWantedBy=timers.target\n' > /etc/systemd/system/lightning-updates.timer
@@ -33,6 +37,7 @@ fi
 URL=$(sed -n 's/^URL=//p' "$CONF" | head -n 1)
 ID=$(sed -n 's/^ID=//p' "$CONF" | head -n 1)
 TOKEN=$(sed -n 's/^TOKEN=//p' "$CONF" | head -n 1)
+PIN=$(sed -n 's/^PIN=//p' "$CONF" | head -n 1)
 # One run at a time (a long upgrade outlasts the timer).
 if command -v flock >/dev/null 2>&1; then exec 9>/run/lightning-updates.lock; flock -n 9 || exit 0; fi
 OS=$( (. /etc/os-release 2>/dev/null && printf '%s' "$PRETTY_NAME") | tr -cd 'A-Za-z0-9 ._()/-' | cut -c1-80)
@@ -71,7 +76,7 @@ gather() {
 report() { # $1: nothing, or a ,"run":{...} fragment
   OUT=$(mktemp)
   CODE=$(printf '{"id":"%s","token":"%s","os":"%s","manager":"%s","total":%s,"security":%s,"rebootRequired":%s,"packages":[%s]%s}' "$ID" "$TOKEN" "$OS" "$MGR" "$TOTAL" "$SEC" "$REBOOT" "$PK" "$1" \
-    | curl -sS -m 60 --retry 2 -o "$OUT" -w '%{http_code}' -X POST -H 'content-type: application/json' -H 'x-lightning-csrf: 1' --data-binary @- "$URL/api/guest/updates/report" 2>/dev/null)
+    | web -sS -m 60 --retry 2 -o "$OUT" -w '%{http_code}' -X POST -H 'content-type: application/json' -H 'x-lightning-csrf: 1' --data-binary @- "$URL/api/guest/updates/report" 2>/dev/null)
   RESP=$(cat "$OUT" 2>/dev/null); rm -f "$OUT"
 }
 field() { printf '%s' "$RESP" | sed -n 's/.*"'"$1"'":"\{0,1\}\([^",}]*\).*/\1/p'; }

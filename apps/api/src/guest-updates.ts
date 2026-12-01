@@ -9,6 +9,7 @@ import { pool } from './db';
 import { apiError } from './errors';
 import { guestScript } from './guest-updates-script';
 import { notify } from './notify';
+import { panelPin } from './panel-pin';
 import { Can, PermissionGuard } from './rbac';
 import { encryptSecret } from './secrets';
 import { findServer, ownerWrite } from './servers';
@@ -38,10 +39,11 @@ export async function reporterOrigin(req: AuthedRequest) {
 // forgotten (it described the old disk); the owner's policy stays.
 export async function prepareGuestUpdates(db: { query: (text: string, values?: unknown[]) => Promise<unknown> }, serverId: string, origin: string) {
   if (!safeOrigin.test(origin)) return false;
+  const pin = await panelPin(origin);
   const token = randomBytes(24).toString('base64url');
   await db.query(`INSERT INTO server_updates (server_id, token_hash, install_enc) VALUES ($1, $2, $3) ON CONFLICT (server_id) DO UPDATE SET token_hash = $2, install_enc = $3,
     reported_at = NULL, os = NULL, manager = NULL, total = 0, security = 0, reboot_required = false, packages = '[]', last_run = NULL, pending_action = NULL, action_at = NULL,
-    notified_security_at = NULL, notified_reboot_at = NULL`, [serverId, hash(token), encryptSecret(`${origin} ${token}`, 'server-updates-install')]);
+    notified_security_at = NULL, notified_reboot_at = NULL`, [serverId, hash(token), encryptSecret([origin, token, pin].filter(Boolean).join(' '), 'server-updates-install')]);
   return true;
 }
 
@@ -62,7 +64,8 @@ export class ServerUpdatesController {
     await ownerWrite(s, (db) => db.query(`INSERT INTO server_updates (server_id, token_hash) VALUES ($1, $2) ON CONFLICT (server_id) DO UPDATE SET token_hash = $2, install_enc = NULL`, [id, hash(token)]));
     await audit(req, 'server.updates_enabled', 'success', req.user.id, { serverId: id });
     const origin = await reporterOrigin(req);
-    return { command: `curl -fsSL ${origin}/api/guest/updates.sh | sudo sh -s -- ${origin} ${id} ${token}`, ...view(await row(id)) };
+    const pin = safeOrigin.test(origin) ? await panelPin(origin) : null;
+    return { command: `curl -fsSL ${pin ? `-k --pinnedpubkey 'sha256//${pin}' ` : ''}${origin}/api/guest/updates.sh | sudo sh -s -- ${origin} ${id} ${token}${pin ? ` '${pin}'` : ''}`, ...view(await row(id)) };
   }
 
   @Put()

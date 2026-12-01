@@ -40,6 +40,9 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
 ### Fixed
 - On a standalone ESXi a task that takes longer than its request (a disk copy: a new server, a backup or its restore) failed
   with `PERMISSION_DENIED`: the host ends it when the session that started it logs out. The session is now kept for it.
+- In private-network mode the update reporter could not be installed in servers: they do not trust the certificate made on
+  the panel's server. It now gets the fingerprint of the panel's public key and accepts only that key; a renewal of that
+  certificate keeps the key. A server made before needs its install command run once more (turn tracking off and on).
 
 ## [0.10.0] - 2026-12-01
 

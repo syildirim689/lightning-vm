@@ -14,6 +14,13 @@ test('the installer downloads the reporter from the panel and hands it the serve
   assert.ok(sh.includes('rm -f /root/lightning-updates.sh /root/lightning-updates-install.sh'), 'the token does not stay in /root');
 });
 
+test('a panel with its own certificate is accepted only by its key', () => {
+  const sh = updatesInstaller('https://192.0.2.1', server.id, 'tok', 'aB+/9=');
+  assert.ok(sh.includes("curl -fsSL -m 30 -k --pinnedpubkey 'sha256//aB+/9=' 'https://192.0.2.1/api/guest/updates.sh'"));
+  assert.ok(sh.includes(`'${server.id}' 'tok' 'aB+/9='; then break`));
+  assert.ok(!updatesInstaller('https://panel.example', server.id, 'tok').includes('-k '), 'without a pin the certificate is verified');
+});
+
 test('a server without an application or update tracking gets no commands', () => {
   const u = userdata(server);
   assert.equal(u.runcmd, undefined);
