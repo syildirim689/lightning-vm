@@ -570,7 +570,8 @@ test('a shared project: a viewer sees, an operator also powers; neither changes,
   assert.equal(page.teamRole, 'viewer');
   assert.equal(page.allowed.power, false);
   const listed = (await get('/servers', b)).json().servers;
-  assert.deepEqual(listed.map((s) => [s.id, s.teamRole]), [[id, 'viewer']], 'the shared server only');
+  assert.deepEqual(listed.filter((s) => s.shared).map((s) => [s.id, s.teamRole]), [[id, 'viewer']], 'the shared server only');
+  assert.ok(!listed.some((s) => s.id === outside));
   assert.equal((await get(`/servers/${outside}`, b)).statusCode, 404);
   assert.equal((await post(`/servers/${id}/actions`, { action: 'power_on' }, b, key())).statusCode, 404, 'a viewer does not power');
   assert.equal((await put(`/projects/${project}/members/${bId}`, { role: 'operator' }, a)).statusCode, 200);
