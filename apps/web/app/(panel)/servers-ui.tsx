@@ -844,10 +844,10 @@ function RootPassword({ id, address, stored, canReset, resetting, busy }: { id: 
       <dt className="text-muted">{t('user')}</dt><dd><Mono>root</Mono></dd>
       {address && <><dt className="text-muted">{t('address')}</dt><dd><Mono>{address}</Mono></dd>
         <dt className="text-muted">{t('ssh')}</dt><dd><Mono>{`ssh root@${address}`}</Mono></dd></>}
-      <dt className="text-muted">{t('passwordLabel')}</dt><dd>{resetting ? <span className="text-muted">{t('resetBusy')}</span> : !stored ? <span className="text-muted">{t('noPassword')}</span> : null}</dd>
+      <dt className="text-muted">{t('passwordLabel')}</dt><dd>{resetting ? <span className="text-muted">{t('resetBusy')}</span> : !stored ? <span className="text-muted">{t('noPassword')}</span> : <Mono>{shown ?? '••••••••'}</Mono>}</dd>
     </dl>
     <div className="flex flex-wrap items-center gap-2">
-      {!stored || resetting ? null : shown ? <><Mono>{shown}</Mono><Button size="sm" variant="ghost" onPress={() => void copy(shown, t('copied'))}><I name="copy" size={14}/>{t('copy')}</Button>
+      {!stored || resetting ? null : shown ? <><Button size="sm" variant="ghost" onPress={() => void copy(shown, t('copied'))}><I name="copy" size={14}/>{t('copy')}</Button>
           <Button size="sm" variant="ghost" onPress={() => { latest.drop(); setShown(undefined); }}><I name="eye-off" size={14}/>{t('hide')}</Button></>
         : <Button size="sm" variant="secondary" onPress={reveal}><I name="eye" size={14}/>{t('show')}</Button>}
       {stored && !resetting && <ConfirmButton size="sm" variant="ghost" icon={<I name="trash-2" size={14}/>} label={t('forget')} title={t('forgetTitle')} body={t('forgetBody')}
