@@ -86,7 +86,8 @@ async function loadServer(db, serverId) {
       ARRAY(SELECT host(e.address) FROM ip_allocations e WHERE e.server_id = s.id AND e.kind = 'extra' ORDER BY e.address) AS extra,
       (SELECT host(v.address) FROM ip_allocations v WHERE v.server_id = s.id AND v.kind = 'ipv6') AS ipv6,
       masklen(ip.ipv6_prefix) AS ipv6_prefix_len, host(ip.ipv6_gateway) AS ipv6_gateway,
-      (SELECT u.install_enc FROM server_updates u WHERE u.server_id = s.id) AS updates_install_enc
+      (SELECT u.install_enc FROM server_updates u WHERE u.server_id = s.id) AS updates_install_enc,
+      (SELECT coalesce((x.value->>'consoleAutologin')::boolean, true) FROM settings x WHERE x.key = 'servers') AS console_autologin
     FROM servers s JOIN resource_pools p ON p.id = s.pool_id JOIN os_images i ON i.id = s.image_id
     LEFT JOIN ip_allocations a ON a.server_id = s.id AND a.kind = 'primary' LEFT JOIN ip_pools ip ON ip.id = a.ip_pool_id WHERE s.id = $1`, [serverId]);
   if (!s) return null;
@@ -280,6 +281,15 @@ export function cloudInit(s) {
     match: { name: 'e*' }, addresses, routes, nameservers: { addresses: s.dns } } } } });
   // The root password, when one was chosen, arrives only as a SHA-512 crypt hash (console and RDP; SSH stays key-only).
   const files = [], commands = [];
+  // Root signs in by itself on the VM console (tty1, the serial console) unless the admin turned it off (Settings →
+  // Servers). getty may already be up when cloud-init writes this, so it is restarted; a guest without systemd skips it.
+  if (s.image_family !== 'windows' && s.console_autologin !== false) {
+    for (const [unit, args] of [['getty@tty1', '--noclear %I $TERM'], ['serial-getty@ttyS0', '--keep-baud 115200,57600,38400,9600 %I $TERM']]) {
+      files.push({ path: `/etc/systemd/system/${unit}.service.d/lightning-autologin.conf`, permissions: '0644',
+        content: `[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin root ${args}\n` });
+    }
+    commands.push(['sh', '-c', 'systemctl daemon-reload && systemctl restart getty@tty1.service; systemctl try-restart serial-getty@ttyS0.service; true']);
+  }
   // An application (cPanel, Plesk, ...): its script runs in the background so the server becomes ready meanwhile.
   if (s.app_script_enc) {
     files.push({ path: '/root/lightning-app.sh', permissions: '0700', content: decrypt(s.app_script_enc, 'server-app-script') });
@@ -298,6 +308,17 @@ export function cloudInit(s) {
     ...(s.root_password_hash && { chpasswd: { expire: false, list: `root:${s.root_password_hash}` } }),
     ...(files.length && { write_files: files }), ...(commands.length && { runcmd: commands }) });
   return { metadata, userdata };
+}
+
+// The emergency root password for cloud-init's VMware datasource: a new instance-id makes the guest apply it on the
+// next boot. Only the password (and what keeps the server as it is): no files, no commands, host keys and the host
+// name the customer may have changed stay, the network is the one it has.
+export function passwordResetInit(s, hash, opId) {
+  const meta = JSON.parse(cloudInit(s).metadata);
+  meta['instance-id'] = `${s.id}-pw-${String(opId).slice(0, 8)}`;
+  const userdata = '#cloud-config\n' + JSON.stringify({ disable_root: false, ssh_pwauth: false, ssh_deletekeys: false, preserve_hostname: true,
+    apt: { preserve_sources_list: true }, chpasswd: { expire: false, list: `root:${hash}` } });
+  return { metadata: JSON.stringify(meta), userdata };
 }
 
 async function ensureVM(db, ctx) {
@@ -691,6 +712,36 @@ const kinds = {
     await refreshPower(db, ctx);
   },
   async power_on(db, ctx) { await power(db, ctx, 'on'); await refreshPower(db, ctx); },
+  // The emergency root password (api: servers.ts resetRootPassword). The server's own copy changes once the guest has it.
+  async password_reset(db, ctx) {
+    const { hash, enc } = ctx.op.params ?? {};
+    if (!hash || !enc) throw new OperationError('INVALID_REQUEST', 'the new password is missing', true);
+    if (ctx.kind === 'proxmox') {
+      await setStep(db, ctx.op, 'guest_setup');
+      const out = await adapter('/v1/vm/guest-setup', { ...ctx.target, vm: ctx.s.vm_moref, expectName: ctx.vmName, userdata: '#cloud-config\n' + JSON.stringify({ chpasswd: { expire: false, list: `root:${hash}` } }) });
+      if (!out?.applied) throw new OperationError('PASSWORD_RESET_NOT_SUPPORTED', `the guest agent cannot set it (${out?.reason ?? 'unknown'})`, true);
+    } else if (ctx.kind === 'vcenter' || ctx.kind === 'esxi') {
+      if (!['on', 'readiness'].includes(ctx.op.step)) {
+        await setStep(db, ctx.op, 'guest_setup');
+        await adapter('/v1/vm/guestinfo', { ...ctx.target, vm: ctx.s.vm_moref, expectName: ctx.vmName, ...passwordResetInit(ctx.s, hash, ctx.op.id) });
+        // A clean restart if the guest takes it, else a hard one: cloud-init reads the new data on the way up.
+        if ((await find(ctx))?.powerState === 'poweredOn') {
+          let off = false;
+          try {
+            await power(db, ctx, 'shutdown');
+            for (let i = 0; i < 60 && !off; i++) { await guard(db, ctx.op); off = (await find(ctx))?.powerState === 'poweredOff'; if (!off) await sleep(shutdownPollMs); }
+          } catch (e) { if (e.code !== 'TOOLS_NOT_RUNNING') throw e; }
+          if (!off) { await saveTask(db, ctx.op, null); ctx.op.provider_task_id = null; await power(db, ctx, 'off'); }
+        }
+        await saveTask(db, ctx.op, null); ctx.op.provider_task_id = null;
+      }
+      if (ctx.op.step !== 'readiness') await power(db, ctx, 'on');
+      await waitReady(db, ctx);
+      await refreshPower(db, ctx);
+    } else throw new OperationError('PASSWORD_RESET_NOT_SUPPORTED', 'this platform cannot set a password inside the server', true);
+    await db.query('UPDATE servers SET root_password_hash = $2, root_password_enc = $3, updated_at = now() WHERE id = $1', [ctx.s.id, hash, enc]);
+    await db.query("UPDATE operations SET params = params - 'hash' - 'enc' WHERE id = $1", [ctx.op.id]);
+  },
   async shutdown(db, ctx) {
     await power(db, ctx, 'shutdown');
     let off = false;

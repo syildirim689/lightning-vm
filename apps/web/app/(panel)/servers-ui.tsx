@@ -779,7 +779,8 @@ export function ServerDetail({ id }: { id: string }) {
     {['ready', 'error'].includes(s.state) && <ServerUpdates serverId={s.id} windows={/windows/i.test(s.imageName)} canChange={own || can(me?.permissions, 'servers.manage_all')} powered={s.powerState === 'poweredOn'}/>}
     <ServerIps server={s}/>
     {allowed.iso && supports(s, 'iso') && <ServerIso id={s.id} ready={s.state === 'ready' || s.state === 'error'}/>}
-    {s.hasRootPassword && allowed.rootPassword && <RootPassword id={s.id}/>}
+    {allowed.rootPassword && ['ready', 'error'].includes(s.state) && <RootPassword id={s.id} address={s.address} stored={!!s.hasRootPassword}
+      canReset={s.state === 'ready' && !/windows/i.test(s.imageName)} resetting={open?.kind === 'password_reset'} busy={!!open}/>}
     <ConnectCheck server={s}/>
     <ServerFirewalls server={s}/>
 
@@ -814,8 +815,9 @@ export function ServerDetail({ id }: { id: string }) {
 }
 
 // The firewalls protecting this server and whether VMware has their current rules.
-// The root password chosen (or generated) at order time: shown on request, and the panel's copy can be forgotten.
-function RootPassword({ id }: { id: string }) {
+// How to get into the server: root, its address and the password chosen (or generated) at order time, shown on request.
+// The panel's copy can be forgotten; a lost password is reset inside the server (servers.ts resetRootPassword).
+function RootPassword({ id, address, stored, canReset, resetting, busy }: { id: string; address: string | null; stored: boolean; canReset: boolean; resetting: boolean; busy: boolean }) {
   const t = useTranslations('Servers.password');
   const copy = useCopy();
   const { error } = useErrorText();
@@ -832,13 +834,26 @@ function RootPassword({ id }: { id: string }) {
     try { await apiFetch(`/servers/${id}/root-password`, { method: 'DELETE' }); setShown(undefined); toast.success(t('forgotten')); client.invalidateQueries({ queryKey: ['servers', id] }); }
     catch (e) { toast.danger(error(e)); throw e; }
   }
+  async function reset() {
+    latest.drop(); setShown(undefined);
+    try { await apiFetch(`/servers/${id}/root-password/reset`, { method: 'POST', body: {}, headers: { 'idempotency-key': crypto.randomUUID() } }); toast.success(t('resetStarted')); client.invalidateQueries({ queryKey: ['servers', id] }); }
+    catch (e) { toast.danger(error(e)); throw e; }
+  }
   return <Section title={t('title')} description={t('help')}>
+    <dl className="mb-3 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+      <dt className="text-muted">{t('user')}</dt><dd><Mono>root</Mono></dd>
+      {address && <><dt className="text-muted">{t('address')}</dt><dd><Mono>{address}</Mono></dd>
+        <dt className="text-muted">{t('ssh')}</dt><dd><Mono>{`ssh root@${address}`}</Mono></dd></>}
+      <dt className="text-muted">{t('passwordLabel')}</dt><dd>{resetting ? <span className="text-muted">{t('resetBusy')}</span> : !stored ? <span className="text-muted">{t('noPassword')}</span> : null}</dd>
+    </dl>
     <div className="flex flex-wrap items-center gap-2">
-      {shown ? <><Mono>{shown}</Mono><Button size="sm" variant="ghost" onPress={() => void copy(shown, t('copied'))}><I name="copy" size={14}/>{t('copy')}</Button>
+      {!stored || resetting ? null : shown ? <><Mono>{shown}</Mono><Button size="sm" variant="ghost" onPress={() => void copy(shown, t('copied'))}><I name="copy" size={14}/>{t('copy')}</Button>
           <Button size="sm" variant="ghost" onPress={() => { latest.drop(); setShown(undefined); }}><I name="eye-off" size={14}/>{t('hide')}</Button></>
         : <Button size="sm" variant="secondary" onPress={reveal}><I name="eye" size={14}/>{t('show')}</Button>}
-      <ConfirmButton size="sm" variant="ghost" icon={<I name="trash-2" size={14}/>} label={t('forget')} title={t('forgetTitle')} body={t('forgetBody')}
-        confirmLabel={t('forget')} cancelLabel={t('cancel')} onConfirm={forget}/>
+      {stored && !resetting && <ConfirmButton size="sm" variant="ghost" icon={<I name="trash-2" size={14}/>} label={t('forget')} title={t('forgetTitle')} body={t('forgetBody')}
+        confirmLabel={t('forget')} cancelLabel={t('cancel')} onConfirm={forget}/>}
+      {canReset && <ConfirmButton size="sm" variant="secondary" icon={<I name="rotate-ccw" size={14}/>} label={t('reset')} title={t('resetTitle')} body={t('resetBody')}
+        confirmLabel={t('reset')} cancelLabel={t('cancel')} onConfirm={reset} isDisabled={busy}/>}
     </div>
   </Section>;
 }

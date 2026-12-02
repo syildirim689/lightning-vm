@@ -13,7 +13,7 @@ import { keepEdits } from '../../../../lib/latest';
 
 type Doc = { customer: { power: boolean; console: boolean; iso: boolean; rootPassword: boolean; delete: boolean; snapshots: boolean; resize: boolean; reinstall: boolean; backups: boolean };
   backups?: { maxPerServer: number }; hardware: { cpuHotAdd: boolean; memoryHotAdd: boolean; nestedHv: boolean };
-  traffic?: { overLimit: 'notify' | 'throttle'; throttleMbps: number }; deleteGraceHours?: number; guestUpdates?: boolean; naming?: { pattern: string; customerMayChoose: boolean; vmLabel?: string }; ipHistoryMonths?: number };
+  traffic?: { overLimit: 'notify' | 'throttle'; throttleMbps: number }; deleteGraceHours?: number; guestUpdates?: boolean; consoleAutologin?: boolean; naming?: { pattern: string; customerMayChoose: boolean; vmLabel?: string }; ipHistoryMonths?: number };
 
 export default function ServerSettings({ readOnly }: { readOnly: boolean }) {
   const t = useTranslations('Settings.servers');
@@ -78,6 +78,12 @@ export default function ServerSettings({ readOnly }: { readOnly: boolean }) {
       <div className="flex items-start justify-between gap-3 rounded-xl border border-border p-3">
         <div><p className="text-sm font-medium">{t('guestUpdates')}</p><p className="text-xs text-muted">{t('guestUpdatesHelp')}</p></div>
         <SwitchInput label={<span className="sr-only">{t('guestUpdates')}</span>} isSelected={v.guestUpdates !== false} isDisabled={readOnly} onChange={(x) => setV({ ...v, guestUpdates: x })}/>
+      </div>
+    </FormSection>
+    <FormSection title={t('consoleTitle')} description={t('consoleHelp')} icon={<I name="terminal" size={16}/>}>
+      <div className="flex items-start justify-between gap-3 rounded-xl border border-border p-3">
+        <div><p className="text-sm font-medium">{t('consoleAutologin')}</p><p className="text-xs text-muted">{t('consoleAutologinHelp')}</p></div>
+        <SwitchInput label={<span className="sr-only">{t('consoleAutologin')}</span>} isSelected={v.consoleAutologin !== false} isDisabled={readOnly} onChange={(x) => setV({ ...v, consoleAutologin: x })}/>
       </div>
     </FormSection>
     <FormSection title={t('hardware')} description={t('hardwareHelp')} icon={<I name="cpu" size={16}/>}>

@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { attempt, connection, fail, fakeAdapter, fakeDb, ids } from './harness.mjs';
-import { adapterBase, addedDisk, cloudInit, forgetRestoreHold, processOperation, reconcile, warningCodes } from '../operations.mjs';
+import { adapterBase, addedDisk, cloudInit, forgetRestoreHold, passwordResetInit, processOperation, reconcile, warningCodes } from '../operations.mjs';
 
 const vmOf = (powerState, moref = 'vm-1') => ({ vm: { moref, powerState, toolsRunning: powerState === 'poweredOn', ips: ['203.0.113.20'] } });
 const resizeParams = { vcpu: 4, memoryMb: 8192, diskGb: 80, powerOn: true, from: { vcpu: 2, memoryMb: 4096, diskGb: 40, priceMonthly: '10.00', packageId: 'pkg-old' } };
@@ -369,6 +369,35 @@ test('the customer\'s SSH keys are root\'s: disable_root is off and the keys sta
   assert.equal(u.disable_root, false);
   assert.deepEqual(u.ssh_authorized_keys, ['ssh-ed25519 AAAA me']);
   assert.equal(u.ssh_pwauth, false);
+});
+
+test('root signs in by itself on the VM console unless turned off; never on Windows', () => {
+  const base = { id: ids.server, name: 'web1', address: '203.0.113.20', prefix: 24, gateway: '203.0.113.1', dns: ['1.1.1.1'], ssh_public_keys: [], image_family: 'linux', root_password_hash: '$6$salt$hash' };
+  const u = (s) => JSON.parse(cloudInit(s).userdata.replace('#cloud-config\n', ''));
+  const on = u(base);
+  const tty = on.write_files.find((f) => f.path === '/etc/systemd/system/getty@tty1.service.d/lightning-autologin.conf');
+  assert.match(tty.content, /^\[Service\]\nExecStart=\nExecStart=-\/sbin\/agetty --autologin root --noclear %I \$TERM\n$/);
+  assert.ok(on.write_files.some((f) => f.path.startsWith('/etc/systemd/system/serial-getty@ttyS0.service.d/')));
+  assert.match(on.runcmd[0][2], /systemctl restart getty@tty1\.service/);
+  assert.deepEqual(on.chpasswd, { expire: false, list: 'root:$6$salt$hash' }, 'the password still works over the console and RDP');
+  assert.equal(on.ssh_pwauth, false, 'SSH stays key-only');
+  const off = u({ ...base, console_autologin: false });
+  assert.ok(!(off.write_files ?? []).some((f) => f.path.includes('autologin')));
+  assert.ok(!(u({ ...base, image_family: 'windows' }).write_files ?? []).some((f) => f.path.includes('autologin')));
+});
+
+test('an emergency password reaches cloud-init as a new instance with only the password', () => {
+  const s = { id: ids.server, name: 'web1', address: '203.0.113.20', prefix: 24, gateway: '203.0.113.1', dns: ['1.1.1.1'], ssh_public_keys: ['ssh-ed25519 AAAA me'], image_family: 'linux' };
+  const { metadata, userdata } = passwordResetInit(s, '$6$salt$new', '0a1b2c3d-0000-4000-8000-000000000000');
+  const meta = JSON.parse(metadata);
+  assert.equal(meta['instance-id'], `${ids.server}-pw-0a1b2c3d`);
+  assert.deepEqual(meta.network, JSON.parse(cloudInit(s).metadata).network, 'the same network');
+  const u = JSON.parse(userdata.replace('#cloud-config\n', ''));
+  assert.deepEqual(u.chpasswd, { expire: false, list: 'root:$6$salt$new' });
+  assert.equal(u.ssh_deletekeys, false, 'host keys stay');
+  assert.equal(u.preserve_hostname, true);
+  assert.equal(u.ssh_pwauth, false);
+  assert.ok(!u.runcmd && !u.write_files, 'nothing runs again');
 });
 
 test('each platform has its adapter; an unknown or absent kind is VMware\'s', () => {

@@ -105,6 +105,7 @@
     "VM_NAME_NOT_SET": "The VM was made but could not be given its name in ESXi/vCenter; it kept its lvm-id name.",
     "DATASTORE_FULL": "No datastore in this location has room for a disk of this size.",
     "NAME_FIXED": "Server names are given from a pattern here and cannot be changed.",
+    "PASSWORD_RESET_NOT_SUPPORTED": "This server’s password cannot be reset from the panel. Sign in as root on the console and change it with passwd.",
     "NAME_NOT_MADE": "No free server name could be made from the pattern; tell the administrator.",
     "UNTRANSLATED": "The panel refused this ({code}). Try again; if it keeps happening, send support this code and the time.",
     "SERVER_STATUS": "The panel's server failed to answer properly (HTTP {status}). It may be restarting or updating: try again in a minute.",
@@ -1515,7 +1516,7 @@
     "extraIpv4Help": "Up to {max}, {price} a month each. Configured on the server automatically.",
     "ipv6Included": "An IPv6 address is included and configured automatically.",
     "rootPassword": "Root password (optional)",
-    "rootPasswordHelp": "For the console. SSH stays key-only. A weak password is replaced by a strong generated one, shown on the server page.",
+    "rootPasswordHelp": "Left empty, a strong password is generated; a weak one is replaced by a strong one too. It is shown on the server page. The console opens signed in as root; SSH stays key-only.",
     "passwordReplaced": "Your password was weak, so a strong one was generated. See it on the server page.",
     "application": "Ready-made application",
     "applicationHelp": "Installed in the background after the first boot; the server page shows its progress.",
@@ -2305,7 +2306,8 @@
       "disk_remove": "Remove a disk",
       "nic_add": "Join a network",
       "nic_remove": "Leave a network",
-      "image_create": "Save as an image"
+      "image_create": "Save as an image",
+      "password_reset": "Root password reset"
     },
     "opStatus": {
       "pending": "Queued",
@@ -2337,7 +2339,8 @@
       "migrate": "Moving",
       "disk": "Changing disks",
       "nic": "Changing network cards",
-      "image": "Copying the disk"
+      "image": "Copying the disk",
+      "guest_setup": "Giving the server its new password"
     },
     "action": {
       "power_on": "Power on",
@@ -2600,8 +2603,18 @@
       "saved": "Reverse DNS updated."
     },
     "password": {
-      "title": "Root password",
-      "help": "Set at order time for console sign-in. Forget it here once you have stored it elsewhere.",
+      "title": "Access details",
+      "help": "For the console and RDP. SSH opens with keys only. Once you have stored the password elsewhere, the panel can forget it.",
+      "user": "User name",
+      "address": "IP address",
+      "passwordLabel": "Password",
+      "noPassword": "The panel does not keep this server’s password.",
+      "ssh": "SSH",
+      "reset": "Reset the password",
+      "resetTitle": "Reset the root password?",
+      "resetBody": "The server gets a new strong password, shown here. On VMware the server restarts (shut down cleanly first); unsaved work may be lost. The old password works until the operation ends.",
+      "resetStarted": "The password is being reset. The new one shows here once it is done.",
+      "resetBusy": "Resetting the password…",
       "show": "Show",
       "hide": "Hide",
       "copy": "Copy",
@@ -4801,7 +4814,11 @@
       "updatesTitle": "Operating system updates",
       "updatesHelp": "The panel follows the updates inside servers through a small reporter that runs in the server.",
       "guestUpdates": "Install the reporter on new Linux servers by itself",
-      "guestUpdatesHelp": "The reporter is installed on first boot and only tells about waiting updates; the server’s owner chooses what is installed by itself, or turns tracking off. When this is off, customers can still install it with the command on the server’s page."
+      "guestUpdatesHelp": "The reporter is installed on first boot and only tells about waiting updates; the server’s owner chooses what is installed by itself, or turns tracking off. When this is off, customers can still install it with the command on the server’s page.",
+      "consoleTitle": "Console",
+      "consoleHelp": "Every server gets a root password (generated when the customer chooses none), shown on the server page.",
+      "consoleAutologin": "Sign in as root on the console by itself",
+      "consoleAutologinHelp": "On new Linux servers the VM console (tty1 and the serial console) opens a root session without asking for the password. Only people who may manage the server can open the panel console. SSH stays key-only. Turned off, the console asks for root and the password."
     },
     "announcement": {
       "title": "Announcement",

@@ -188,6 +188,11 @@ func handler(token string, guard *netGuard) http.Handler {
 		q := r.(*LabelRequest)
 		return withClient(ctx, guard, q.Request, func(c *vim25.Client) (any, error) { return labelVM(ctx, c, *q) })
 	})
+	// New cloud-init data for a running server, applied on its next boot: the emergency root password (guestinfo.go).
+	handle("/v1/vm/guestinfo", 60*time.Second, func() any { return &GuestinfoRequest{} }, func(ctx context.Context, r any) (any, error) {
+		q := r.(*GuestinfoRequest)
+		return withClient(ctx, guard, q.Request, func(c *vim25.Client) (any, error) { return setGuestinfo(ctx, c, *q) })
+	})
 	// Every detail of one VM: hardware, NICs and ports, disks, tools, guest network, placement (details.go).
 	handle("/v1/vm/details", 30*time.Second, newVM, func(ctx context.Context, r any) (any, error) {
 		q := r.(*VMRequest)

@@ -7,7 +7,16 @@ davranışı değiştirmeyen işler burada yoktur. Tahsilat çalıştırması AP
 
 ## Yayımlanmamış: disk yönetimi, yük dengeleme, IP geçmişi, ad kalıbı
 
-Bir migration vardır (`095_storage_balance_ip_history`). Yeni ayar zorunlu değildir; dengeleme ve ad kalıbı kapalı gelir.
+İki migration vardır (`095_storage_balance_ip_history`, `096_root_password_reset`). Yeni ayar zorunlu değildir; dengeleme ve ad kalıbı kapalı gelir.
+
+- **Her yeni sunucuya root parolası verilir**: müşteri seçmezse üretilir ve sunucu sayfasında gösterilir (önceden parola
+  isteğe bağlıydı). Müşterinin görmesini Ayarlar → Sunucular → müşteri izinlerinden kapatabilirsiniz.
+- **Yeni Linux sunucularda VM konsolu root olarak kendiliğinden açılır** (tty1 ve seri konsol). Panel konsolunu yalnız
+  sunucuyu yönetebilenler açar; SSH yalnız anahtarla kalır. İstemiyorsanız Ayarlar → Sunucular → Konsol'dan kapatın.
+  Mevcut sunucular değişmez.
+- **Acil parola sıfırlama** (Linux; VMware ve Proxmox): VMware'de sunucu yeniden başlatılır. Bunun için sunucudaki
+  cloud-init'in VMware veri kaynağını (guestinfo, cloud-init 21.3+) okuması gerekir; şablonlarınız zaten bununla
+  kuruluyorsa ek bir şey gerekmez.
 
 - **Datastore dolulukları artık birkaç dakikada bir ölçülür** (VMware); önceden yalnız keşifte okunurdu. Konumun satılabilir
   depolaması bu yüzden güncellemeden sonra değişebilir.

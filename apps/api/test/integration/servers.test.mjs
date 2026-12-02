@@ -520,7 +520,27 @@ test('root password: a weak one is replaced by a branded strong one, shown only 
   const strong = await create({ ...order('pw-2'), poolId: dvPool, packageId: pkg, rootPassword: 'Tr0ub4dor&3-horse-Battery' });
   assert.equal(strong.json().passwordReplaced, false);
   assert.equal((await send('GET', `/servers/${strong.json().serverId}/root-password`, undefined, user)).json().password, 'Tr0ub4dor&3-horse-Battery');
-  for (const s of [id, strong.json().serverId]) {
+  // None given: one is generated all the same, so the customer always has a password for the console.
+  const none = await create({ ...order('pw-3'), poolId: dvPool, packageId: pkg });
+  assert.equal(none.statusCode, 202, none.body);
+  assert.equal(none.json().passwordReplaced, false);
+  assert.match((await serverRow(none.json().serverId)).root_password_hash, /^\$6\$/);
+  assert.match((await send('GET', `/servers/${none.json().serverId}/root-password`, undefined, user)).json().password, /^Acme(-[A-Za-z2-9]{4}){4}$/);
+  // Emergency reset: a new password set in the running server; the panel's copy changes once the guest has it.
+  const third = none.json().serverId;
+  await until(async () => (await serverRow(third)).state === 'ready', 'ready');
+  const before = (await send('GET', `/servers/${third}/root-password`, undefined, user)).json().password;
+  assert.equal((await send('POST', `/servers/${third}/root-password/reset`, {}, user)).statusCode, 400, 'an Idempotency-Key is required');
+  assert.equal((await send('POST', `/servers/${third}/root-password/reset`, {}, other, { 'idempotency-key': randomUUID() })).statusCode, 404);
+  const reset = await send('POST', `/servers/${third}/root-password/reset`, {}, user, { 'idempotency-key': randomUUID() });
+  assert.equal(reset.statusCode, 202, reset.body);
+  await until(async () => (await pool.query('SELECT status FROM operations WHERE id = $1', [reset.json().operation.id])).rows[0].status === 'succeeded', 'reset done');
+  const after = (await send('GET', `/servers/${third}/root-password`, undefined, user)).json().password;
+  assert.notEqual(after, before);
+  assert.match(after, /^Acme(-[A-Za-z2-9]{4}){4}$/);
+  const { rows: [op] } = await pool.query('SELECT params FROM operations WHERE id = $1', [reset.json().operation.id]);
+  assert.ok(!('hash' in op.params) && !('enc' in op.params), 'the new password does not stay in the operation');
+  for (const s of [id, strong.json().serverId, none.json().serverId]) {
     await until(async () => (await serverRow(s)).state === 'ready', 'ready');
     await send('DELETE', `/servers/${s}`, { confirm: (await serverRow(s)).name }, user, { 'idempotency-key': randomUUID() });
   }

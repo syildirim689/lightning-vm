@@ -133,7 +133,8 @@ export class SettingsController {
     const wrong = checkPattern(naming.pattern);
     if (wrong) throw apiError(400, 'VALIDATION_FAILED', 'Invalid name pattern', { 'naming.pattern': wrong });
     const value = { naming, ipHistoryMonths, customer: pick(body?.customer, current.customer), hardware: pick(body?.hardware, current.hardware), traffic, backups: { maxPerServer: maxBackups }, deleteGraceHours: grace,
-      guestUpdates: typeof body?.guestUpdates === 'boolean' ? body.guestUpdates : current.guestUpdates !== false };
+      guestUpdates: typeof body?.guestUpdates === 'boolean' ? body.guestUpdates : current.guestUpdates !== false,
+      consoleAutologin: typeof body?.consoleAutologin === 'boolean' ? body.consoleAutologin : current.consoleAutologin !== false };
     await saveSettings('servers', value);
     await audit(req, 'settings.servers', 'success', req.user.id, value);
     return value;

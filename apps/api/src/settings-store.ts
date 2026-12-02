@@ -55,6 +55,9 @@ export type ServerSettings = { customer: { power: boolean; console: boolean; iso
   deleteGraceHours: number;
   // New Linux servers install the update reporter on first boot (guest-updates.ts).
   guestUpdates: boolean;
+  // New Linux servers sign root in by themselves on the VM console (tty1 and the serial console; cloud-init). The panel's
+  // console is only open to whoever may manage the server, so the password is not asked there.
+  consoleAutologin?: boolean;
   // Names of new servers (naming.ts): an empty pattern leaves them to whoever orders.
   naming?: Naming;
   // Months an ended entry of the address history is kept; 0: for good.
@@ -111,7 +114,7 @@ const defaults = {
   abuse: { portScan: true, scanMinutes: 30, cpu: true, cpuThreshold: 90, cpuHours: 6, notifyCustomer: false,
     ports: [{ port: 23, label: 'Telnet' }, { port: 445, label: 'SMB' }, { port: 1433, label: 'MS SQL' }, { port: 2375, label: 'Docker API' }, { port: 3306, label: 'MySQL' },
       { port: 5432, label: 'PostgreSQL' }, { port: 6379, label: 'Redis' }, { port: 9200, label: 'Elasticsearch' }, { port: 11211, label: 'Memcached' }, { port: 27017, label: 'MongoDB' }] } as AbuseSettings,
-  servers: { customer: { power: true, console: true, iso: true, rootPassword: true, delete: true, snapshots: true, resize: true, reinstall: true, backups: true }, backups: { maxPerServer: 7 }, hardware: { cpuHotAdd: false, memoryHotAdd: false, nestedHv: false }, traffic: { overLimit: 'throttle', throttleMbps: 10 }, deleteGraceHours: 24, guestUpdates: true, naming: { pattern: '', customerMayChoose: true, vmLabel: '{name}' }, ipHistoryMonths: 0 } as ServerSettings,
+  servers: { customer: { power: true, console: true, iso: true, rootPassword: true, delete: true, snapshots: true, resize: true, reinstall: true, backups: true }, backups: { maxPerServer: 7 }, hardware: { cpuHotAdd: false, memoryHotAdd: false, nestedHv: false }, traffic: { overLimit: 'throttle', throttleMbps: 10 }, deleteGraceHours: 24, guestUpdates: true, consoleAutologin: true, naming: { pattern: '', customerMayChoose: true, vmLabel: '{name}' }, ipHistoryMonths: 0 } as ServerSettings,
   hostLimits: { cpuPct: 90, memoryPct: 90, storagePct: 80, minutes: 15, stopSales: true, alert: true } as HostLimits,
   rdns: { provider: 'none', apiUrl: '', apiKeyEnc: null, serverId: 'localhost', template: '', ttl: 3600, customerEdit: true, forwardCheck: true } as RdnsSettings,
   chat: { apps: ['slack', 'discord', 'teams', 'googlechat', 'mattermost', 'rocketchat', 'matrix', 'ntfy', 'gotify', 'webhook'], telegram: { tokenEnc: null, username: '' },

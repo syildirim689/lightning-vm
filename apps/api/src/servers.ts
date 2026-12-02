@@ -41,7 +41,7 @@ const queue = new Queue('operations', { connection: redis });
 export const enqueue = (operationId: string) => queue.add('operation', {}, {
   jobId: operationId, attempts: 6, backoff: { type: 'exponential', delay: 5000 }, removeOnComplete: true, removeOnFail: true,
 }).catch(() => undefined); // if Redis is down the worker's recovery scan enqueues it later
-const deadlineMinutes = { create: 45, delete: 20, power_on: 10, shutdown: 10, power_off: 10, reset: 10, snapshot_create: 30, snapshot_revert: 30, snapshot_delete: 60, resize: 30, reinstall: 45, backup_create: 360, backup_restore: 360, backup_delete: 30, migrate: 240, disk_add: 30, disk_remove: 30, nic_add: 30, nic_remove: 30, image_create: 240 } as const;
+const deadlineMinutes = { create: 45, delete: 20, power_on: 10, shutdown: 10, power_off: 10, reset: 10, snapshot_create: 30, snapshot_revert: 30, snapshot_delete: 60, resize: 30, reinstall: 45, backup_create: 360, backup_restore: 360, backup_delete: 30, migrate: 240, disk_add: 30, disk_remove: 30, nic_add: 30, nic_remove: 30, image_create: 240, password_reset: 30 } as const;
 export type Kind = keyof typeof deadlineMinutes;
 
 export function idempotencyKey(header: string | undefined, userId: string) {
@@ -603,7 +603,8 @@ export class ServersController {
     const vdc = body.vdcId ? await resolveVdcOrder(req.user.id, body) : null;
     const order = vdc ? vdc.order : await resolveOrder(String(body.poolId ?? ''), body, external ? undefined : limitsOf(req.user.roles.join(',')).allowedLocations);
     const { rows: keys } = await pool.query('SELECT public_key FROM ssh_keys WHERE owner_id = $1 AND id = ANY($2::uuid[])', [req.user.id, sshKeyIds]).catch(() => ({ rows: [] }));
-    // Optional root password (console/RDP): a weak one is replaced by a strong one that starts with the brand.
+    // Root password (console/RDP): every server has one. A weak one is replaced by a strong one that starts with the
+    // brand; none given, one is generated. The owner sees it on the server's page (GET /servers/:id/root-password).
     if (body.rootPassword !== undefined && (typeof body.rootPassword !== 'string' || body.rootPassword.length > 128)) throw apiError(400, 'VALIDATION_FAILED', 'Invalid input', { rootPassword: 'INVALID_VALUE' });
     const branding = await getSettings('branding');
     const { rows: [img] } = await pool.query('SELECT family, cloud_init FROM os_images WHERE id = $1', [order.imageId]).catch(() => ({ rows: [] }));
@@ -611,7 +612,7 @@ export class ServersController {
     if (img?.family === 'esxi' && (order.shape.vcpu < 2 || order.shape.memoryMb < 4096)) throw apiError(400, 'VALIDATION_FAILED', 'ESXi needs 2 vCPU and 4 GB', { imageId: 'ESXI_NEEDS_MORE' });
     const prefix = branding.passwordPrefix || branding.name;
     const root = choosePassword((body.rootPassword as string | undefined) || undefined, prefix, [name, req.user.email.split('@')[0]])
-      ?? (img?.family === 'esxi' ? { password: generatePassword(prefix), replaced: true } : null);
+      ?? { password: generatePassword(prefix), replaced: false };
     if (keys.length !== sshKeyIds.length) throw apiError(400, 'VALIDATION_FAILED', 'Unknown key', { sshKeyIds: 'NOT_AVAILABLE' });
     // Firewalls chosen at order time are applied before the VM is first powered on.
     const firewallIds = Array.isArray(body.firewallIds) ? [...new Set(body.firewallIds.map(String))] : [];
@@ -763,6 +764,31 @@ export class ServersController {
     if (!s.root_password_enc) throw apiError(404, 'NOT_FOUND', 'No stored password');
     await audit(req, 'server.root_password_viewed', 'success', req.user.id, { serverId: id });
     return { password: decryptSecret(s.root_password_enc, 'server-root-password') };
+  }
+
+  // Emergency: a new root password set inside the running server, for an owner who lost it. VMware: cloud-init gets it
+  // through guestinfo and the server restarts; Proxmox: the guest agent sets it, without a restart. The panel's copy
+  // changes only once the guest has it (worker); until then the old one stays valid. Linux only.
+  @Post('servers/:id/root-password/reset') @HttpCode(202) @Can('server.root_password')
+  async resetRootPassword(@Req() req: AuthedRequest, @Headers('idempotency-key') header: string | undefined, @Param('id', ParseUUIDPipe) id: string, @Body() body: Input) {
+    const key = idempotencyKey(header, req.user.id);
+    if (body?.password !== undefined && (typeof body.password !== 'string' || body.password.length > 128)) throw apiError(400, 'VALIDATION_FAILED', 'Invalid input', { password: 'INVALID_VALUE' });
+    // The password itself is not part of the hash: a repeated request is the same reset.
+    const requestHash = hashOf({ id, reset: 'root-password' });
+    const earlier = await replay(key, requestHash);
+    if (earlier) return earlier;
+    const server = await findServer(req, id, true);
+    await customerMay(req, 'rootPassword');
+    if (server.state !== 'ready' || !server.vm_moref) throw apiError(409, 'INVALID_SERVER_STATE', 'Not possible in this state');
+    const { rows: [where] } = await pool.query(`SELECT i.family, c.kind FROM servers s JOIN os_images i ON i.id = s.image_id JOIN resource_pools p ON p.id = s.pool_id
+      LEFT JOIN vmware_connections c ON c.id = p.connection_id WHERE s.id = $1`, [id]);
+    if (where?.family !== 'linux' || !['vcenter', 'esxi', 'proxmox'].includes(where?.kind)) throw apiError(409, 'PASSWORD_RESET_NOT_SUPPORTED', 'The password of this server is changed inside it (console)');
+    const branding = await getSettings('branding');
+    const root = choosePassword((body?.password as string | undefined) || undefined, branding.passwordPrefix || branding.name, [server.name, req.user.email.split('@')[0]])
+      ?? { password: generatePassword(branding.passwordPrefix || branding.name), replaced: false };
+    const operation = await startOperation(req, server, 'password_reset', key, requestHash, { hash: sha512Crypt(root.password), enc: encryptSecret(root.password, 'server-root-password') });
+    await audit(req, 'server.root_password_reset', 'success', req.user.id, { serverId: id });
+    return { serverId: id, operation, passwordReplaced: root.replaced };
   }
 
   // Lock or unlock (the owner, or staff who may manage all servers).
@@ -930,7 +956,7 @@ export class ServersController {
     const branding = await getSettings('branding');
     const prefix = branding.passwordPrefix || branding.name;
     const root = choosePassword((body.rootPassword as string | undefined) || undefined, prefix, [server.name, req.user.email.split('@')[0]])
-      ?? ((img.family === 'esxi' && !server.root_password_enc) || (!keys.length && !server.root_password_hash) ? { password: generatePassword(prefix), replaced: true } : null);
+      ?? (!server.root_password_enc || !server.root_password_hash ? { password: generatePassword(prefix), replaced: false } : null);
     // Keys and password first (the worker reads them when it builds); the image is set by the worker once the old VM is gone.
     // Only on a server that is still this owner's (ownerWrite): the keys are the requester's.
     await ownerWrite(server, async (db) => {

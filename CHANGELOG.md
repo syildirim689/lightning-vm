@@ -16,6 +16,13 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
 
 ### Added
 
+- Every server has a root password: one is generated when the customer chooses none, and the server page shows the
+  access details (user root, address, SSH command, password on request).
+- Emergency password reset on the server page and at `POST /servers/:id/root-password/reset` (Linux on VMware and
+  Proxmox): the new password is set inside the running server. On VMware it reaches cloud-init and the server restarts
+  (cleanly, else forced); on Proxmox the guest agent sets it. The old password works until the operation ends.
+- The VM console of new Linux servers opens signed in as root (tty1 and the serial console). Admins turn it off in
+  Settings → Servers → Console; SSH stays key-only.
 - Disks of a location (Catalog → Pools): how full each datastore is, what is promised there, the room left for a new
   disk and which servers are on it. Where a new disk goes is chosen by a rule (most room, best fit, in order); a datastore
   can be closed for new servers or, on vCenter, emptied while its servers run.

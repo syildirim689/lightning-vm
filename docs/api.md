@@ -104,6 +104,7 @@ Requests that start an operation need an `Idempotency-Key` header (8–100 chara
 | `POST /servers/:id/actions` | `action`: `power_on`, `shutdown`, `power_off` or `reset` | Power |
 | `POST /servers/:id/resize/quote` | same shape fields as an order | New price and what is due now |
 | `POST /servers/:id/resize` | same | Change the size. The disk only grows; an increase is invoiced for the rest of the period |
+| `POST /servers/:id/root-password/reset` | optional `password` | Emergency: a new root password set inside the server (Linux; VMware restarts it, Proxmox does not) |
 | `POST /servers/:id/reinstall` | `imageId`, `confirm` (the server's name), optional `sshKeyIds[]`, `rootPassword` | Fresh install; the disk is erased |
 | `GET/POST /servers/:id/snapshots`, `POST …/:snap/revert`, `DELETE …/:snap` | `name`, `description` | Snapshots |
 | `DELETE /servers/:id` | `confirm` (the server's name) | Delete |

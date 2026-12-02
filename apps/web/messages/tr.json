@@ -105,6 +105,7 @@
     "VM_NAME_NOT_SET": "VM oluştu ama ESXi/vCenter’da istenen ad verilemedi; lvm-kimlik adıyla kaldı.",
     "DATASTORE_FULL": "Bu konumdaki hiçbir datastore’da bu boyutta bir diske yer yok.",
     "NAME_FIXED": "Sunucu adları burada kalıptan verilir, değiştirilemez.",
+    "PASSWORD_RESET_NOT_SUPPORTED": "Bu sunucunun parolası panelden sıfırlanamıyor. Konsoldan root olarak girip passwd komutuyla değiştirin.",
     "NAME_NOT_MADE": "Kalıptan boş bir sunucu adı üretilemedi; yöneticiye bildirin.",
     "UNTRANSLATED": "Panel bunu reddetti ({code}). Yeniden deneyin; sürerse bu kodu ve saati desteğe iletin.",
     "SERVER_STATUS": "Panel sunucusu düzgün yanıt veremedi (HTTP {status}). Yeniden başlıyor ya da güncelleniyor olabilir: bir dakika sonra yeniden deneyin.",
@@ -1515,7 +1516,7 @@
     "extraIpv4Help": "En fazla {max}, adet başı aylık {price}. Sunucuya otomatik yapılandırılır.",
     "ipv6Included": "Bir IPv6 adresi dahildir ve otomatik yapılandırılır.",
     "rootPassword": "Root parolası (isteğe bağlı)",
-    "rootPasswordHelp": "Konsol girişi için. SSH yalnızca anahtarla kalır. Zayıf bir parola, üretilen güçlü bir parolayla değiştirilir ve sunucu sayfasında gösterilir.",
+    "rootPasswordHelp": "Boş bırakırsanız güçlü bir parola üretilir; zayıf bir parola da güçlüsüyle değiştirilir. Parola sunucu sayfasında gösterilir. Konsol root olarak kendiliğinden açılır; SSH yalnızca anahtarla kalır.",
     "passwordReplaced": "Parolanız zayıf olduğu için güçlü bir parola üretildi. Sunucu sayfasından görebilirsiniz.",
     "application": "Hazır uygulama",
     "applicationHelp": "İlk açılıştan sonra arka planda kurulur; sunucu sayfasında durumunu görürsünüz.",
@@ -2305,7 +2306,8 @@
       "disk_remove": "Disk kaldırma",
       "nic_add": "Ağa katılma",
       "nic_remove": "Ağdan ayrılma",
-      "image_create": "İmaj olarak kaydetme"
+      "image_create": "İmaj olarak kaydetme",
+      "password_reset": "Root parolası sıfırlama"
     },
     "opStatus": {
       "pending": "Sırada",
@@ -2337,7 +2339,8 @@
       "migrate": "Taşınıyor",
       "disk": "Diskler değiştiriliyor",
       "nic": "Ağ kartları değiştiriliyor",
-      "image": "Disk kopyalanıyor"
+      "image": "Disk kopyalanıyor",
+      "guest_setup": "Yeni parola sunucuya veriliyor"
     },
     "action": {
       "power_on": "Aç",
@@ -2600,8 +2603,18 @@
       "saved": "Ters DNS güncellendi."
     },
     "password": {
-      "title": "Root parolası",
-      "help": "Siparişte konsol girişi için belirlendi. Başka bir yere kaydettikten sonra buradan unutturabilirsiniz.",
+      "title": "Erişim bilgileri",
+      "help": "Konsol ve RDP için. SSH yalnızca anahtarla açılır. Parolayı başka bir yere kaydettikten sonra panelden unutturabilirsiniz.",
+      "user": "Kullanıcı adı",
+      "address": "IP adresi",
+      "passwordLabel": "Parola",
+      "noPassword": "Panel bu sunucunun parolasını saklamıyor.",
+      "ssh": "SSH",
+      "reset": "Parolayı sıfırla",
+      "resetTitle": "Root parolası sıfırlansın mı?",
+      "resetBody": "Sunucuya yeni, güçlü bir parola verilir ve burada gösterilir. VMware'de sunucu yeniden başlatılır (önce düzgün kapatılır); kaydedilmemiş işler kaybolabilir. İşlem bitene kadar eski parola geçerlidir.",
+      "resetStarted": "Parola sıfırlanıyor. Bitince yeni parola burada görünür.",
+      "resetBusy": "Parola sıfırlanıyor…",
       "show": "Göster",
       "hide": "Gizle",
       "copy": "Kopyala",
@@ -4801,7 +4814,11 @@
       "updatesTitle": "İşletim sistemi güncellemeleri",
       "updatesHelp": "Sunucuların içindeki güncellemeleri panel, sunucuda çalışan küçük bir bildirici üzerinden izler.",
       "guestUpdates": "Yeni Linux sunuculara bildiriciyi kendiliğinden kur",
-      "guestUpdatesHelp": "Bildirici ilk açılışta kurulur ve yalnızca bekleyen güncellemeleri haber verir; neyin kendiliğinden kurulacağını sunucunun sahibi seçer, isterse takibi kapatır. Kapalıyken müşteri sunucu sayfasındaki komutla kendisi kurabilir."
+      "guestUpdatesHelp": "Bildirici ilk açılışta kurulur ve yalnızca bekleyen güncellemeleri haber verir; neyin kendiliğinden kurulacağını sunucunun sahibi seçer, isterse takibi kapatır. Kapalıyken müşteri sunucu sayfasındaki komutla kendisi kurabilir.",
+      "consoleTitle": "Konsol",
+      "consoleHelp": "Her sunucuya bir root parolası verilir (müşteri seçmezse üretilir) ve sunucu sayfasında gösterilir.",
+      "consoleAutologin": "Konsolda root olarak kendiliğinden oturum aç",
+      "consoleAutologinHelp": "Yeni Linux sunucularda VM konsolu (tty1 ve seri konsol) parola sormadan root oturumu açar. Panel konsolunu yalnızca sunucuyu yönetebilen kişiler açabilir. SSH yalnızca anahtarla kalır. Kapatırsanız konsolda root ve parola ile girilir."
     },
     "announcement": {
       "title": "Duyuru",
