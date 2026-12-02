@@ -450,7 +450,7 @@ function DeleteFromList({ id, onClose }: { id: string; onClose: () => void }) {
   </div>;
 }
 
-type ServerPage = { server: Server; operations: Operation[]; own?: boolean; allowed?: Record<'power' | 'console' | 'iso' | 'rootPassword' | 'delete' | 'snapshots' | 'resize' | 'reinstall' | 'backups', boolean>; deleteGraceHours?: number };
+type ServerPage = { server: Server; operations: Operation[]; own?: boolean; teamRole?: 'viewer' | 'operator' | null; allowed?: Record<'power' | 'console' | 'iso' | 'rootPassword' | 'delete' | 'snapshots' | 'resize' | 'reinstall' | 'backups', boolean>; deleteGraceHours?: number };
 
 // A request that changes a server, from its page or from the list. The same Idempotency-Key is kept until the
 // server answers; only a network failure keeps it for a retry. False (with the reason shown) when it failed.
@@ -642,6 +642,7 @@ export function ServerDetail({ id }: { id: string }) {
   const q = useApiQuery<ServerPage>(['servers', id], `/servers/${id}`, { refetchInterval: (d) => (!d || d.operations.some((o) => !o.finishedAt) || moving(d.server) ? 3_000 : 15_000) });
   const gone = (q.error as { code?: string } | null)?.code === 'NOT_FOUND';
   const me = useMe();
+  const tTeam = useTranslations('Team');
   // The viewer's own server names, for the next free name in "order similar".
   const mine = useApiQuery<{ servers: Server[] }>(['servers'], '/servers').data?.servers;
   const name = q.data?.server.name;
@@ -654,6 +655,7 @@ export function ServerDetail({ id }: { id: string }) {
   const allowed = { power: true, console: true, iso: true, rootPassword: true, delete: true, snapshots: true, resize: true, reinstall: true, backups: true, ...q.data.allowed };
   const open = operations.find((o) => runningStates.includes(o.status));
   const own = !!q.data.own; // owner-only helpers: tags and notes, order similar
+
   const seesCodes = !own || isStaff(me?.permissions); // error codes beside the sentences: staff, not customers
   const canAct = !open && ['ready', 'error'].includes(s.state);
   // Locked: what would end the server or lose its state waits until it is unlocked (the API refuses it too).
@@ -705,6 +707,7 @@ export function ServerDetail({ id }: { id: string }) {
   </div>;
 
   return <div ref={page} className="flex flex-col gap-6">
+    {q.data.teamRole && <Notice tone="accent">{tTeam('serverNotice', { role: tTeam(`role.${q.data.teamRole}`) })}</Notice>}
     <PageHeader eyebrow={s.location || s.poolName} title={s.name} description={<span className="mt-2 inline-flex"><StateBadge server={s}/></span>}
       actions={<>{s.state === 'ready' && allowed.console && supports(s, 'console') && <ButtonLink variant="secondary" href={`/servers/${id}/console`}><I name="square-terminal" size={16}/>{actionLabel('console')}</ButtonLink>}
         {own && <ButtonLink variant="ghost" href={`/support?new=1&server=${id}`}><I name="life-buoy" size={16}/>{t('getSupport')}</ButtonLink>}
@@ -777,7 +780,7 @@ export function ServerDetail({ id }: { id: string }) {
     {allowed.snapshots && ['ready', 'error'].includes(s.state) && <ServerSnapshots serverId={s.id} serverName={s.name} busy={!!open}/>}
     {allowed.backups && supports(s, 'backup') && ['ready', 'error'].includes(s.state) && <ServerBackups serverId={s.id} serverName={s.name} busy={!!open}/>}
     {['ready', 'error'].includes(s.state) && <ServerUpdates serverId={s.id} windows={/windows/i.test(s.imageName)} canChange={own || can(me?.permissions, 'servers.manage_all')} powered={s.powerState === 'poweredOn'}/>}
-    <ServerIps server={s}/>
+    <ServerIps server={s} canBuy={allowed.resize}/>
     {allowed.iso && supports(s, 'iso') && <ServerIso id={s.id} ready={s.state === 'ready' || s.state === 'error'}/>}
     {allowed.rootPassword && ['ready', 'error'].includes(s.state) && <RootPassword id={s.id} address={s.address} stored={!!s.hasRootPassword}
       canReset={s.state === 'ready' && !/windows/i.test(s.imageName)} resetting={open?.kind === 'password_reset'} busy={!!open}/>}
@@ -858,7 +861,7 @@ function RootPassword({ id, address, stored, canReset, resetting, busy }: { id: 
 }
 
 // The server's addresses (primary, extra IPv4, IPv6) and their reverse DNS, editable when the admin allows it.
-function ServerIps({ server }: { server: Server }) {
+function ServerIps({ server, canBuy }: { server: Server; canBuy: boolean }) {
   const t = useTranslations('Servers.ips');
   const { error, field } = useErrorText();
   const client = useQueryClient();
@@ -892,7 +895,7 @@ function ServerIps({ server }: { server: Server }) {
   }
   const primary = addresses.find((a) => a.kind === 'primary');
   const extras = addresses.filter((a) => a.kind === 'extra');
-  const canChange = server.state === 'ready' && !server.locked;
+  const canChange = canBuy && server.state === 'ready' && !server.locked;
   const prefix = o?.prefix ?? 24;
   async function save(address: string, ptr: string) {
     setBusy(true); setFieldError(undefined);

@@ -1,4 +1,32 @@
 {
+  "Team": {
+    "button": "{n, plural, =0 {Ekip} other {Ekip (#)}}",
+    "help": "Projeyi başka hesaplarla paylaşın. Sunucular, faturaları ve değişiklikler sizde kalır.",
+    "roles": "İzleyici: sunucuları görür. Operatör: ayrıca açar, kapatır, yeniden başlatır ve konsola girer (konsol root olarak açılır). Sipariş, boyut, yeniden kurulum, silme, parola ve ödeme yalnız sizde.",
+    "roleLabel": "Yetki",
+    "role": {
+      "viewer": "İzleyici",
+      "operator": "Operatör"
+    },
+    "email": "Üyenin e-posta adresi",
+    "add": "Üye ekle",
+    "added": "{email} eklendi.",
+    "remove": "Çıkar",
+    "removeTitle": "{email} projeden çıkarılsın mı?",
+    "removeBody": "Bu hesap projenin sunucularını artık göremez.",
+    "removed": "{email} çıkarıldı.",
+    "cancel": "Vazgeç",
+    "sharedTitle": "Benimle paylaşılan projeler",
+    "sharedHelp": "Başka hesapların size açtığı projeler.",
+    "sharedBy": "{email} · {n, plural, =0 {sunucu yok} other {# sunucu}}",
+    "show": "Sunucular",
+    "leave": "Ayrıl",
+    "leaveTitle": "“{name}” projesinden ayrılınsın mı?",
+    "leaveBody": "Projenin sunucularını artık göremezsiniz; yeniden eklenmek için sahibine başvurun.",
+    "left": "Projeden ayrıldınız.",
+    "sharedChip": "Paylaşılan",
+    "serverNotice": "Bu sunucu sizinle paylaşılan bir projede. Yetkiniz: {role}."
+  },
   "HostLimits": {
     "title": "Host sınırları",
     "help": "Bir host CPU veya RAM sınırını seçilen süre boyunca, bir datastore disk sınırını aşarsa personele bildirilir ve konumda başka yer yoksa yeni sipariş alınmaz. Çalışan sunuculara dokunulmaz; yük düşünce satış kendiliğinden açılır.",
@@ -483,7 +511,11 @@
     "E_SERVICE_NOT_HEALTHY": "Servis yeniden başlatıldı ama iki dakika içinde sağlıklı olmadı; nedenini günlüğü söyler.",
     "EXTRA_IPV4_NOT_SOLD": "Bu konumda ek IPv4 satılmıyor.",
     "IP_LIMIT": "Sunucu bu konumdaki en fazla ek IPv4 sayısına ulaştı.",
-    "NETWORK_APPLY_NOT_SUPPORTED": "Panel bu sunucunun ağ ayarını değiştiremiyor; adresleri sunucunun içinde ekleyin."
+    "NETWORK_APPLY_NOT_SUPPORTED": "Panel bu sunucunun ağ ayarını değiştiremiyor; adresleri sunucunun içinde ekleyin.",
+    "MEMBER_NOT_FOUND": "Bu adresle eklenebilecek bir hesap yok.",
+    "MEMBER_LIMIT": "Proje en fazla üye sayısına ulaştı.",
+    "ALREADY_MEMBER": "Bu hesap zaten üye.",
+    "TEAM_ROLE": "Bunu yalnız projenin sahibi yapabilir."
   },
   "Auth": {
     "required": "zorunlu",

@@ -778,6 +778,7 @@ export class CatalogController {
   async projects(@Req() req: AuthedRequest) {
     const { rows } = await pool.query(`SELECT p.id, p.name, p.created_at AS "createdAt",
       (SELECT count(*)::int FROM servers s WHERE s.project_id = p.id AND s.state <> 'deleted') AS servers,
+      (SELECT count(*)::int FROM project_members m WHERE m.project_id = p.id) AS members,
       (SELECT row_to_json(q) FROM (SELECT max_servers, max_vcpu, max_memory_mb, max_disk_gb FROM quotas WHERE scope = 'project' AND subject_id = p.id) q) AS quota
       FROM projects p WHERE p.owner_id = $1 ORDER BY p.name`, [req.user.id]);
     return { projects: await Promise.all(rows.map(async (p) => ({ ...p, quota: p.quota ? { ...camelLimits(p.quota), usage: await usageOf(req.user.id, p.id) } : null }))) };

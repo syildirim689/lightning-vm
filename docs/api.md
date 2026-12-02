@@ -109,6 +109,11 @@ Requests that start an operation need an `Idempotency-Key` header (8–100 chara
 | `POST /servers/:id/ips` | — | An extra IPv4 on a running server (same IP pool; the rest of the period is invoiced) |
 | `DELETE /servers/:id/ips/:address` | — | Gives an extra IPv4 back (quarantine, PTR removed, price drops from now) |
 | `POST /servers/:id/network/apply` | — | VMware, Linux: writes the panel's addresses into the server by a restart |
+| `GET /projects/:id/members` | — | A project's members (owner only) |
+| `POST /projects/:id/members` | `email`, `role` | Shares the project with an existing account: `viewer` sees its servers, `operator` also powers them and opens the console |
+| `PUT /projects/:id/members/:userId` | `role` | Changes a member's role |
+| `DELETE /projects/:id/members/:userId` | — | Removes a member (a member leaves with their own id) |
+| `GET /shared-projects` | — | Projects other accounts share with you |
 | `POST /servers/:id/reinstall` | `imageId`, `confirm` (the server's name), optional `sshKeyIds[]`, `rootPassword` | Fresh install; the disk is erased |
 | `GET/POST /servers/:id/snapshots`, `POST …/:snap/revert`, `DELETE …/:snap` | `name`, `description` | Snapshots |
 | `DELETE /servers/:id` | `confirm` (the server's name) | Delete |

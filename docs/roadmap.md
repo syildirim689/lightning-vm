@@ -25,7 +25,7 @@ yalnızca **olmayanlar** ve **denenmemiş olanlar** durur. Tarih ya da söz veri
   oVirt, KVM ve Incus'ta sunucu başına işlemci ölçümü. Hyper-V, KVM ve Incus'ta Windows misafir özelleştirmesi.
 - **Ödeme:** listedeki 46 sağlayıcıdan 41'iyle tahsilat. Param dönüşünün Param'a sorularak doğrulanması (o zamana kadar Param ödemeleri personelce elle onaylanır). PayTR ve Param'da kayıtlı
   kartla otomatik yenileme.
-- **Kimlik:** bir projeyi birden çok kullanıcının paylaştığı ekip yapısı.
+- **Kimlik:** ekip üyelerine izleyici ve operatör dışında ince yetki (ör. yalnız anlık görüntü) ve davetle hesap açma.
 - **Ağ:** Proxmox ve diğer platformlarda sonradan eklenen IP'nin sunucunun içine panelce yazılması (bugün yalnız
   VMware'de; diğerlerinde müşteri elle ekler). Ayrı IPv6 havuzları ve sunucu başına birden çok IPv6 adresi
   (bugün: IPv4 havuzuna eklenen önekten tek adres). Yük dengeleyici.

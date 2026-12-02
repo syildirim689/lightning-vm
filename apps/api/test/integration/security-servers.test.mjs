@@ -528,3 +528,64 @@ test('after a restore of an older backup nothing is started until staff release 
     await settle(id);
   } finally { await pool.query("DELETE FROM maintenance_state WHERE key = 'restore_hold'"); forgetRestoreHold(); }
 });
+
+test('an extra IPv4 added later is priced once, limited, given back into quarantine, and only by its owner', async () => {
+  await pool.query('UPDATE resource_pools SET extra_ipv4_max = 1, extra_ipv4_price = 5 WHERE id = $1', [poolId]);
+  const ipPool = (await one(`INSERT INTO ip_pools (name, pool_id, cidr, gateway, range_start, range_end) VALUES ('Extra fixture', $1, '192.0.2.0/24', '192.0.2.1', '192.0.2.10', '192.0.2.12') RETURNING id`, [poolId])).id;
+  const id = await server(aId, 'ip-1');
+  await pool.query("INSERT INTO ip_allocations (ip_pool_id, address, server_id, kind) VALUES ($1, '192.0.2.10', $2, 'primary')", [ipPool, id]);
+  assert.equal((await post(`/servers/${id}/ips`, {}, b)).statusCode, 404, 'another account');
+  const added = await post(`/servers/${id}/ips`, {}, a);
+  assert.equal(added.statusCode, 201, added.body);
+  assert.equal(added.json().address, '192.0.2.11');
+  let row = await serverRow(id);
+  assert.deepEqual([row.price_monthly, row.extra_ipv4], ['35.00', 1]);
+  assert.equal((await one("SELECT price_monthly::text AS p FROM ip_allocations WHERE address = '192.0.2.11'")).p, '5.00');
+  assert.equal((await post(`/servers/${id}/ips`, {}, a)).json().code, 'IP_LIMIT');
+  assert.equal((await get(`/servers/${id}/ips/offer`, a)).json().used, 1);
+  assert.equal((await call('DELETE', `/servers/${id}/ips/192.0.2.10`, a)).statusCode, 404, 'the primary address stays');
+  assert.equal((await call('DELETE', `/servers/${id}/ips/192.0.2.11`, b)).statusCode, 404);
+  assert.equal((await call('DELETE', `/servers/${id}/ips/192.0.2.11`, a)).statusCode, 200);
+  row = await serverRow(id);
+  assert.deepEqual([row.price_monthly, row.extra_ipv4], ['30.00', 0]);
+  assert.ok(await one("SELECT 1 FROM ip_quarantine WHERE address = '192.0.2.11' AND available_at > now()"), 'quarantined');
+  assert.equal((await call('DELETE', `/servers/${id}/ips/192.0.2.11`, a)).statusCode, 404, 'credited once');
+  assert.equal((await post(`/servers/${id}/ips`, {}, a)).json().address, '192.0.2.12', 'the quarantined one is skipped');
+  const applied = await post(`/servers/${id}/network/apply`, {}, a, key());
+  assert.equal(applied.statusCode, 202, applied.body);
+  assert.equal(applied.json().operation.kind, 'network_apply');
+  await settle(id);
+});
+
+test('a shared project: a viewer sees, an operator also powers; neither changes, pays for or reads secrets of the owner\'s server', async () => {
+  const project = (await post('/projects', { name: 'Team fixture' }, a)).json().id;
+  const id = await server(aId, 'team-1', { project_id: project, root_password_enc: encryptSecret('pw', 'server-root-password') });
+  const outside = await server(aId, 'team-2');
+  assert.equal((await get(`/servers/${id}`, b)).statusCode, 404, 'not shared yet');
+  assert.equal((await post(`/projects/${project}/members`, { email: 'nobody@example.test' }, a)).json().code, 'MEMBER_NOT_FOUND');
+  assert.equal((await post(`/projects/${project}/members`, { email: 'b@example.test' }, b)).statusCode, 404, 'only the owner shares');
+  assert.equal((await post(`/projects/${project}/members`, { email: 'B@example.test', role: 'viewer' }, a)).statusCode, 201);
+  assert.equal((await post(`/projects/${project}/members`, { email: 'b@example.test' }, a)).json().code, 'ALREADY_MEMBER');
+  const page = (await get(`/servers/${id}`, b)).json();
+  assert.equal(page.teamRole, 'viewer');
+  assert.equal(page.allowed.power, false);
+  const listed = (await get('/servers', b)).json().servers;
+  assert.deepEqual(listed.map((s) => [s.id, s.teamRole]), [[id, 'viewer']], 'the shared server only');
+  assert.equal((await get(`/servers/${outside}`, b)).statusCode, 404);
+  assert.equal((await post(`/servers/${id}/actions`, { action: 'power_on' }, b, key())).statusCode, 404, 'a viewer does not power');
+  assert.equal((await put(`/projects/${project}/members/${bId}`, { role: 'operator' }, a)).statusCode, 200);
+  const on = await post(`/servers/${id}/actions`, { action: 'power_on' }, b, key());
+  assert.equal(on.statusCode, 202, on.body);
+  await settle(id);
+  assert.equal((await get(`/servers/${id}`, b)).json().allowed.power, true);
+  for (const r of [await get(`/servers/${id}/root-password`, b), await post(`/servers/${id}/resize`, { type: 'package', packageId: large }, b, key()),
+    await post(`/servers/${id}/ips`, {}, b), await post(`/servers/${id}/disks`, { sizeGb: 10 }, b), await call('DELETE', `/servers/${id}`, b, { confirm: 'team-1', now: true }, key()),
+    await post(`/servers/${id}/reinstall`, { imageId, confirm: 'team-1' }, b, key())]) {
+    assert.equal(r.statusCode, 404, r.body);
+  }
+  assert.equal((await get(`/projects/${project}/members`, b)).statusCode, 404, 'a member does not manage the team');
+  assert.deepEqual((await get('/shared-projects', b)).json().projects.map((p) => [p.id, p.role]), [[project, 'operator']]);
+  assert.equal((await call('DELETE', `/projects/${project}/members/${bId}`, b)).statusCode, 204, 'a member leaves');
+  assert.equal((await get(`/servers/${id}`, b)).statusCode, 404);
+  assert.equal((await serverRow(id)).owner_id, aId);
+});

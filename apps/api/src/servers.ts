@@ -70,6 +70,8 @@ const actionPermission: Record<keyof ServerSettings['customer'], Permission> = {
 const forBilling = (req: AuthedRequest) => (req as { externalBilling?: boolean }).externalBilling === true;
 export async function customerMay(req: AuthedRequest, action: keyof ServerSettings['customer']) {
   if (can(req.user.permissions, 'servers.manage_all') || forBilling(req)) return;
+  // A team member (team.ts) acts on another account's server: power and the console only, whatever else the route allows.
+  if ((req as { teamMember?: boolean }).teamMember && !teamActions.includes(action)) throw apiError(403, 'TEAM_ROLE', 'Only the project owner can do this');
   if (!can(req.user.permissions, actionPermission[action])) throw apiError(403, 'ACTION_NOT_PERMITTED', 'Your role does not allow this');
   if (!(await getSettings('servers')).customer[action]) throw apiError(403, 'ACTION_DISABLED', 'The administrator turned this off');
 }
@@ -97,12 +99,21 @@ export const allowedFor = async (req: AuthedRequest) => {
     : Object.fromEntries(Object.entries(c).map(([k, on]) => [k, on && can(req.user.permissions, actionPermission[k as keyof typeof c])]));
 };
 
-export async function findServer(req: AuthedRequest, id: string, manage = false) {
+// Team members (team.ts, project_members) see the servers of a project shared with them. A route that changes a server
+// lets them in only when it says so (`team`: power and the console, for an operator); every other write stays the
+// owner's, so a new route is closed to members until it opts in.
+const teamActions: (keyof ServerSettings['customer'])[] = ['power', 'console'];
+export async function findServer(req: AuthedRequest, id: string, manage = false, team = false) {
   const staff = manage ? can(req.user.permissions, 'servers.manage_all') : can(req.user.permissions, 'servers.view_all') || can(req.user.permissions, 'servers.manage_all');
   // A reseller sees and manages their customers' servers too (reseller.ts).
   const { rows: [s] } = await pool.query(`SELECT * FROM servers WHERE id = $1 AND state <> 'deleted' AND (owner_id = $2 OR $3
-    OR owner_id IN (SELECT u.id FROM users u JOIN resellers r ON r.user_id = u.reseller_id AND r.active WHERE u.reseller_id = $2))`, [id, req.user.id, staff]);
+    OR owner_id IN (SELECT u.id FROM users u JOIN resellers r ON r.user_id = u.reseller_id AND r.active WHERE u.reseller_id = $2)
+    OR ($4 AND project_id IN (SELECT m.project_id FROM project_members m WHERE m.user_id = $2 AND (NOT $5 OR m.role = 'operator'))))`, [id, req.user.id, staff, !manage || team, manage]);
   if (!s) throw apiError(404, 'NOT_FOUND', 'Unknown server');
+  if (s.owner_id !== req.user.id && !staff && (!manage || team)) {
+    const { rowCount } = await pool.query('SELECT 1 FROM users u JOIN resellers r ON r.user_id = u.reseller_id AND r.active WHERE u.id = $1 AND u.reseller_id = $2', [s.owner_id, req.user.id]);
+    if (!rowCount) (req as { teamMember?: boolean }).teamMember = true;
+  }
   // Reached as the owner's reseller: what this request audits about the server is also in the owner's activity (auth.ts).
   if (s.owner_id !== req.user.id && !staff) actedOn(req, s.id, s.owner_id);
   return s;
@@ -446,9 +457,12 @@ export class ServersController {
 
   @Get('servers')
   async list(@Req() req: AuthedRequest) {
-    const { rows } = await pool.query(`SELECT ${serverColumns}, EXISTS (SELECT 1 FROM server_favorites f WHERE f.user_id = $1 AND f.server_id = s.id) AS favorite
-      ${serverJoins} WHERE s.state <> 'deleted' AND s.owner_id = $1 ORDER BY s.created_at DESC`, [req.user.id]);
-    return { servers: rows.map(withCapabilities) };
+    const { rows } = await pool.query(`SELECT ${serverColumns}, EXISTS (SELECT 1 FROM server_favorites f WHERE f.user_id = $1 AND f.server_id = s.id) AS favorite, s.owner_id <> $1 AS shared
+      ${serverJoins} WHERE s.state <> 'deleted' AND (s.owner_id = $1 OR s.project_id IN (SELECT m.project_id FROM project_members m WHERE m.user_id = $1)) ORDER BY s.created_at DESC`, [req.user.id]);
+    // A server of a project shared with this account says so, with this account's role in it (team.ts).
+    const { rows: roles } = await pool.query('SELECT project_id, role FROM project_members WHERE user_id = $1', [req.user.id]);
+    const roleOf = new Map(roles.map((r) => [r.project_id as string, r.role as string]));
+    return { servers: rows.map(withCapabilities).map((x) => x.shared ? { ...x, teamRole: roleOf.get(x.projectId) ?? 'viewer' } : x) };
   }
 
   // Background work for the task manager: what is running now and what finished in the last 15 minutes.
@@ -459,7 +473,8 @@ export class ServersController {
     const { rows } = await pool.query(`SELECT o.id, o.kind, o.status, o.step, o.attempts, o.error_code AS "errorCode", o.created_at AS "createdAt",
         o.started_at AS "startedAt", o.finished_at AS "finishedAt", s.id AS "serverId", s.name AS "serverName", COALESCE((o.params->>'diskGb')::int, s.disk_gb) AS "diskGb", ${operationProgress}
       FROM operations o JOIN servers s ON s.id = o.server_id
-      WHERE (o.status IN ('pending', 'running') OR o.finished_at > now() - interval '15 minutes') AND ($2 OR o.owner_id = $1)
+      WHERE (o.status IN ('pending', 'running') OR o.finished_at > now() - interval '15 minutes') AND ($2 OR o.owner_id = $1
+        OR s.project_id IN (SELECT m.project_id FROM project_members m WHERE m.user_id = $1))
       ORDER BY (o.status IN ('pending', 'running')) DESC, o.created_at DESC LIMIT 20`, [req.user.id, all]);
     return { operations: rows };
   }
@@ -551,7 +566,13 @@ export class ServersController {
     // Billed by an outside system: its size changes there (refuseBilledElsewhere), so the page does not offer it.
     const allowed = await allowedFor(req);
     if (found.external_source && !can(req.user.permissions, 'servers.manage_all')) allowed.resize = false;
-    return { server: { ...withCapabilities(server), sshKeys: keys.map((k) => k.name as string) }, operations, own, allowed, deleteGraceHours: (await getSettings('servers')).deleteGraceHours };
+    // A team member's page offers what the role allows (team.ts): an operator power and the console, a viewer nothing.
+    let teamRole: string | null = null;
+    if ((req as { teamMember?: boolean }).teamMember) {
+      teamRole = (await pool.query('SELECT role FROM project_members WHERE project_id = $1 AND user_id = $2', [found.project_id, req.user.id])).rows[0]?.role ?? 'viewer';
+      for (const k of Object.keys(allowed) as (keyof typeof allowed)[]) if (!(teamRole === 'operator' && teamActions.includes(k as keyof ServerSettings['customer']))) (allowed as Record<string, boolean>)[k] = false;
+    }
+    return { server: { ...withCapabilities(server), sshKeys: keys.map((k) => k.name as string) }, operations, own, teamRole, allowed, deleteGraceHours: (await getSettings('servers')).deleteGraceHours };
   }
 
   @Post('servers') @HttpCode(202) @Can('servers.create')
@@ -845,7 +866,7 @@ export class ServersController {
     if (earlier) return earlier;
     const kind = body.action as Kind;
     if (!['power_on', 'shutdown', 'power_off', 'reset'].includes(kind)) throw apiError(400, 'VALIDATION_FAILED', 'Invalid input', { action: 'INVALID_VALUE' });
-    const server = await findServer(req, id, true);
+    const server = await findServer(req, id, true, true);
     await customerMay(req, 'power');
     // A failed create may have left no VM to act on.
     if ((server.state !== 'ready' && server.state !== 'error') || !server.vm_moref) throw apiError(409, 'INVALID_SERVER_STATE', 'Not possible in this state');
@@ -1081,7 +1102,7 @@ export class ServersController {
   async console(@Req() req: AuthedRequest, @Res({ passthrough: true }) reply: FastifyReply, @Param('id', ParseUUIDPipe) id: string) {
     // Taken before ownership is read: a hand-over (or sign-out, ban...) from this moment on revokes the ticket (console.ts).
     const asked = Date.now();
-    const s = await findServer(req, id, true);
+    const s = await findServer(req, id, true, true);
     await customerMay(req, 'console');
     if (!s.vm_moref || s.state !== 'ready') throw apiError(409, 'INVALID_SERVER_STATE', 'The server is not ready');
     if (s.billing_hold && s.owner_id === req.user.id) throw apiError(409, 'BILLING_HOLD', 'The server is held until the unpaid invoice is paid');

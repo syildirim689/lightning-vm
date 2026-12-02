@@ -3,6 +3,7 @@ import { Button, toast } from '@heroui/react';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { useQueryClient } from '@tanstack/react-query';
 import NextLink from 'next/link';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFormatter, useTranslations } from 'next-intl';
 import { I } from '../../../components/icon';
@@ -14,10 +15,11 @@ import { useApiQuery } from '../../../lib/query';
 import { uniqueName } from '../../../lib/proposals';
 import { useProposal } from '../../../lib/use-proposal';
 import { useUndoableRemove } from '../../../components/undo';
+import { ProjectMembers, SharedProjects } from './team';
 
 // quota: the project's own quota when staff gave it one (null limit: unlimited), with what its servers use of it.
 type ProjectQuota = { maxServers: number | null; maxVcpu: number | null; maxMemoryMb: number | null; maxDiskGb: number | null; usage: { servers: number; vcpu: number; memoryMb: number; diskGb: number } };
-type Project = { id: string; name: string; servers: number; quota?: ProjectQuota | null };
+type Project = { id: string; name: string; servers: number; members?: number; quota?: ProjectQuota | null };
 // GET /reseller/summary, managedBy: the reseller this account belongs to (null for everybody else).
 // afterLeave: the servers whose monthly price changes once the account leaves (the reseller's discount ends), with
 // what each costs now; empty or absent (an older API): nothing changes.
@@ -103,22 +105,25 @@ export function Projects() {
   const tu = useTranslations('Undo');
   const { hidden, remove } = useUndoableRemove();
   const shown = projects?.filter((p) => !hidden.has(`project:${p.id}`));
-  return <Section title={t('projects.title')}>
+  const tt = useTranslations('Team');
+  const [team, setTeam] = useState<string | null>(null);
+  return <><Section title={t('projects.title')}>
     <div className="flex flex-col gap-4">
       {shown?.length === 0 && <p className="text-sm text-muted">{t('projects.empty')}</p>}
       {projects?.some((p) => p.quota) && <p className="text-sm text-muted">{t('projects.quotaHelp')}</p>}
       {!!shown?.length && <ul ref={listRef} className="flex flex-col divide-y divide-separator rounded-lg border border-border">
-        {shown.map((p) => <li key={p.id} className="flex items-center gap-3 px-3 py-2.5">
+        {shown.map((p) => <li key={p.id} className="flex flex-col gap-2 px-3 py-2.5"><div className="flex items-center gap-3">
           <I name="folder" size={16} className="text-muted"/>
           <span className="min-w-0 flex-1"><span className="block truncate font-medium">{p.name}</span><span className="block text-xs text-muted">{t('projects.servers', { n: p.servers })}</span>
             {p.quota && <span className="block text-xs text-muted [overflow-wrap:anywhere]"><span className="font-medium text-foreground">{t('projects.quota')}</span>{' '}{quotaLine(p.quota)}</span>}</span>
+          <Button size="sm" variant="ghost" aria-expanded={team === p.id} onPress={() => setTeam(team === p.id ? null : p.id)}><I name="users" size={15}/><span className="sr-only sm:not-sr-only">{tt('button', { n: p.members ?? 0 })}</span></Button>
           {p.servers > 0 && <ButtonLink size="sm" variant="ghost" href={`/?project=${p.id}`}><I name="server" size={15}/><span className="sr-only sm:not-sr-only">{t('projects.show')}</span></ButtonLink>}
           <Button size="sm" variant="ghost" className="min-h-11 min-w-11 sm:min-h-9" aria-label={tu('removeNamed', { name: p.name })}
             onPress={() => remove({ id: `project:${p.id}`, text: `${tu('project', { name: p.name })} ${t('projects.removeBody', { n: p.servers })}`,
               commit: ({ keepalive }) => apiFetch(`/projects/${p.id}`, { method: 'DELETE', keepalive }),
               done: () => { void client.invalidateQueries({ queryKey: ['projects'] }); void client.invalidateQueries({ queryKey: ['servers'] }); } })}>
             <I name="trash-2" size={15}/><span className="sr-only sm:not-sr-only">{t('projects.remove')}</span></Button>
-        </li>)}
+        </div>{team === p.id && <ProjectMembers projectId={p.id}/>}</li>)}
       </ul>}
       <form className="flex flex-wrap items-start gap-3" noValidate
         onSubmit={async (e) => { e.preventDefault(); if (await f.submit('POST', '/projects')) { f.reset(); again(); client.invalidateQueries({ queryKey: ['projects'] }); toast.success(t('projects.created')); } }}>
@@ -126,5 +131,5 @@ export function Projects() {
         <Button type="submit" variant="secondary" className="mt-6" isPending={f.busy}><I name="plus" size={16}/>{t('projects.create')}</Button>
       </form>
     </div>
-  </Section>;
+  </Section><SharedProjects/></>;
 }

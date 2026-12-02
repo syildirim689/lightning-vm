@@ -1,4 +1,32 @@
 {
+  "Team": {
+    "button": "{n, plural, =0 {Team} other {Team (#)}}",
+    "help": "Share the project with other accounts. The servers, their bills and changes stay yours.",
+    "roles": "Viewer: sees the servers. Operator: also starts, stops, restarts them and opens the console (it opens as root). Orders, resizing, reinstalls, deletion, passwords and billing stay yours.",
+    "roleLabel": "Role",
+    "role": {
+      "viewer": "Viewer",
+      "operator": "Operator"
+    },
+    "email": "Member’s e-mail address",
+    "add": "Add member",
+    "added": "{email} added.",
+    "remove": "Remove",
+    "removeTitle": "Remove {email} from the project?",
+    "removeBody": "This account will no longer see the project’s servers.",
+    "removed": "{email} removed.",
+    "cancel": "Cancel",
+    "sharedTitle": "Projects shared with me",
+    "sharedHelp": "Projects other accounts opened to you.",
+    "sharedBy": "{email} · {n, plural, =0 {no servers} one {# server} other {# servers}}",
+    "show": "Servers",
+    "leave": "Leave",
+    "leaveTitle": "Leave “{name}”?",
+    "leaveBody": "You will no longer see its servers; ask its owner to add you again.",
+    "left": "You left the project.",
+    "sharedChip": "Shared",
+    "serverNotice": "This server is in a project shared with you. Your role: {role}."
+  },
   "HostLimits": {
     "title": "Host limits",
     "help": "When a host is over its CPU or memory limit for the chosen time, or a datastore over the disk limit, staff are told, and without other room the location takes no new orders. Running servers are not touched; sales open again by themselves when the load falls.",
@@ -483,7 +511,11 @@
     "E_SERVICE_NOT_HEALTHY": "The service was restarted but did not become healthy within two minutes; its log says why.",
     "EXTRA_IPV4_NOT_SOLD": "This location does not sell extra IPv4.",
     "IP_LIMIT": "The server has the most extra IPv4 this location allows.",
-    "NETWORK_APPLY_NOT_SUPPORTED": "The panel cannot change this server’s network; add the addresses inside the server."
+    "NETWORK_APPLY_NOT_SUPPORTED": "The panel cannot change this server’s network; add the addresses inside the server.",
+    "MEMBER_NOT_FOUND": "No account can be added with this address.",
+    "MEMBER_LIMIT": "The project has the most members it can have.",
+    "ALREADY_MEMBER": "This account is already a member.",
+    "TEAM_ROLE": "Only the project owner can do this."
   },
   "Auth": {
     "required": "required",

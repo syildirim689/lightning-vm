@@ -18,6 +18,12 @@ davranışı değiştirmeyen işler burada yoktur. Tahsilat çalıştırması AP
     sunucuyu yeniden başlatır (yeni işlem türü `network_apply`; parola, host anahtarları ve hostname değişmez).
     Diğer platformlarda ve Windows'ta ekran, adresleri elle eklemek için komutları gösterir. Sonraki yeniden kurulum
     adreslerin hepsini kendiliğinden yazar.
+- **Ekipler (migration 098).** Proje sahibi projesini var olan başka hesaplarla paylaşabilir (Hesap → Projeler →
+  Ekip). **İzleyici** projenin sunucularını, işlemlerini ve grafiklerini görür; **operatör** ayrıca açar, kapatır,
+  yeniden başlatır ve konsola girer. Konsol root olarak açıldığından (otomatik oturum) operatör sunucunun içinde tam
+  yetkilidir; bunu ekip eklerken bilin. Sipariş, boyut, ek disk ve IP, yeniden kurulum, silme, parola, yedek ve ödeme
+  yalnız sahiptedir; faturalar ve kota sahibinin hesabına yazılır. Üyenin yaptığı işlem sahibin etkinlik kaydında da
+  görünür. Üyeden çıkarılan biri yeni konsol açamaz; açık konsolu kendi süresi dolunca kapanır.
 
 ## 0.12.0 (beta): disk yönetimi, yük dengeleme, IP geçmişi, ad kalıbı (2026-12-02)
 
