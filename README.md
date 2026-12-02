@@ -765,8 +765,8 @@ Ayrıntılar: [docs/operations.md](docs/operations.md), [docs/updates.md](docs/u
   [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasında.
 - **0.x sürümleri betadır**: GitHub'da "pre-release" olarak işaretlenir. Etiketleri yine düz `vX.Y.Z` biçimindedir;
   bu yüzden tek komutla kurulum en yeni 0.x sürümünü kurar ve `stable` kanalı onu izler.
-- Belirli bir sürüm: `curl -fsSL https://lightningvm.app/install.sh | sudo sh -s -- --version v0.13.0`; kurulu
-  panelde `sudo sh scripts/install.sh update --to v0.13.0`.
+- Belirli bir sürüm: `curl -fsSL https://lightningvm.app/install.sh | sudo sh -s -- --version v0.13.1`; kurulu
+  panelde `sudo sh scripts/install.sh update --to v0.13.1`.
 - Kanallar: `stable` yalnızca `vX.Y.Z` etiketlerini, `beta` ekli ön sürümleri de (`vX.Y.Z-rc.1`), `edge` bir daldaki
   her değişikliği izler. Kurulum ve güncelleme GitHub'ın sürüm listesine değil depodaki git etiketlerine bakar ve
   kendiliğinden yalnızca ileri gider ([docs/updates.md](docs/updates.md#sürümler)).
