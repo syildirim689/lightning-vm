@@ -28,8 +28,12 @@ openssl x509 -in /etc/pve/local/pve-ssl.pem -noout -fingerprint -sha256
 
 Önerilen: panel için ayrı bir kullanıcı ve **yetki ayrımı kapalı** bir API anahtarı. Gereken yetkiler
 (`/` yolunda): `VM.Allocate`, `VM.Clone`, `VM.Config.CPU`, `VM.Config.Memory`, `VM.Config.Disk`,
-`VM.Config.Network`, `VM.Config.Cloudinit`, `VM.PowerMgmt`, `VM.Snapshot`, `VM.Audit`, `Datastore.AllocateSpace`,
-`Datastore.Audit`, `Sys.Audit`.
+`VM.Config.Network`, `VM.Config.Cloudinit`, `VM.PowerMgmt`, `VM.Snapshot`, `VM.Audit`, `VM.Console`,
+`Datastore.AllocateSpace`, `Datastore.Audit`, `Sys.Audit`.
+
+Yetki ayrımı **açık** bir anahtar, kullanıcının yetkilerini almaz: ona ayrıca yetki verilmezse hiçbir VM'i görmez ve
+panel her işlemde "VM bulunamadı" der. Bu durumda Datacenter → Permissions → Add → API Token Permission ile anahtara
+`/` yolunda bir rol verin ya da anahtarı yetki ayrımı kapalı olarak yeniden oluşturun.
 
 Konuk aracına (guest agent) sormak için ayrıca: **Proxmox VE 8 ve öncesinde** `VM.Monitor`; **Proxmox VE 9'da** bu
 yetki kaldırıldı, yerine `VM.GuestAgent.*` yetkileri gelir (panel `VM.GuestAgent.Unrestricted` yetkisine bakar). Bu
@@ -101,7 +105,6 @@ trafik sayımı · tutarlılık denetimi.
 
 Bu işlemler Proxmox bağlantılarında "henüz desteklenmiyor" yanıtı verir:
 
-- Tarayıcı konsolu (noVNC geçidi gerekiyor)
 - Firewall kuralları ve hız sınırlama
 - Yedekleme ve geri yükleme, kişisel imaj oluşturma
 - ISO kitaplığı ve CD takma, özel ağlar, canlı taşıma

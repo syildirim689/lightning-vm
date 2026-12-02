@@ -1,4 +1,10 @@
-# Tarayıcı konsolu (VMware WebMKS, noVNC ile)
+# Tarayıcı konsolu (VMware WebMKS ve Proxmox VNC, noVNC ile)
+
+**Proxmox:** adaptör VM için `vncproxy` açar (`websocket=1`, tek kullanımlık VNC parolası). Geçit, Proxmox'un
+`vncwebsocket` adresine panel sunucusundan, bağlantının API anahtarıyla (`Authorization` başlığı; geçit yalnızca
+`Authorization` ve `Cookie` başlıklarını iletir) ve adaptörün o istekte güvendiği sertifikaya sabitlenerek bağlanır.
+VNC parolası yalnızca konsolu açan tarayıcıya döner. Anahtarın `VM.Console` yetkisi olmalı. Aşağıdaki akış VMware
+içindir; Proxmox'ta bilet yerine bu VNC proxy'si kullanılır.
 
 ## Akış
 ```

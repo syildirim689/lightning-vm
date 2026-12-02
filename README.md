@@ -75,7 +75,7 @@ girmeniz gerekmez. Özelliklerin tamamı yalnızca VMware'de vardır; diğer alt
   (disk yalnızca büyür, fark gün hesabıyla, çok aylı dönemlerde kalan ayların tamamı için faturalanır); bir sunucunun
   diskiyle birlikte kopyası. Yeniden kurulum penceresi imajın neye dönüşeceğini, neyin kalacağını ve neyin
   silineceğini önceden özetler
-- **Tarayıcı konsolu** ve **ISO bağlama** (ikisi de yalnız VMware'de), root parolası, uygulama kurulumu (cPanel, Plesk…)
+- **Tarayıcı konsolu** (VMware ve Proxmox) ve **ISO bağlama** (yalnız VMware), root parolası, uygulama kurulumu (cPanel, Plesk…)
 - **Anlık görüntüler** (snapshot), **ek diskler**, **güç zamanlaması**, etiketler ve notlar; **yedekler** ve geri
   yükleme ile **kişisel imajlar** (sunucuyu imaj olarak kaydedip ondan sipariş verme) yalnız VMware'de
 - **Silmede bekleme süresi:** silinen sunucu önce kapatılır ve ayarlanan süre (varsayılan 24 saat) sonunda silinir;
@@ -879,7 +879,7 @@ kaynağında en son ne zaman doğrulandığını, `087` bir işlemin hesap payı
 - **Yapay zekâ ile yazıldı:** yukarıdaki uyarıya bakın. Hatalar olabilir; üretim öncesi inceleyin.
 - **VMware:** testlerin çoğu govmomi simülatörüyle yapıldı. Gerçek vCenter/ESXi'de farklı davranışlar
   görülebilir. Sunucu oluşturma vCenter ister (standalone ESXi'de yalnızca okuma ve güç işlemleri).
-- **Konsol:** tarayıcı konsolu **yalnız VMware'de** vardır. Ekranı panelle gelen noVNC çizer; ek dosya gerekmez. Geçit
+- **Konsol:** tarayıcı konsolu **VMware ve Proxmox'ta** vardır (Proxmox: VNC proxy'si, gerçek bir Proxmox VE 9.3'de denendi). Ekranı panelle gelen noVNC çizer; ek dosya gerekmez. Geçit
   ve bilet akışı sınandı ve gerçek bir ESXi 8.0.3'ün konsol ucu standart RFB konuşuyor; ancak tarayıcıda ekranın
   görünmesi, klavye ve fare **gerçek bir hostta uçtan uca denenmedi** ([docs/console.md](docs/console.md)).
 - **Ödeme:** kartla tahsilat yalnız iyzico, PayTR, Craftgate, Param ve Stripe ile; diğer 41 sağlayıcı yalnızca bilgi
@@ -1034,7 +1034,7 @@ kaynağında en son ne zaman doğrulandığını, `087` bir işlemin hesap payı
   gelen imaj adres alamaz (bağlantıda uyarı olarak görünür) ([docs/ovirt.md](docs/ovirt.md)).
 - **XCP-ng / XenServer:** ilk sürüm; gerçek bir havuzda henüz denenmedi. Konsol, firewall, hız sınırlama, yedek,
   kişisel imaj, ISO, özel ağ, taşıma, grafikler, trafik sayımı ve işlemci ölçümü yok ([docs/xcpng.md](docs/xcpng.md)).
-- **Proxmox VE:** ilk sürüm; gerçek bir Proxmox sunucusunda henüz denenmedi. Konsol, firewall, hız sınırlama, yedek,
+- **Proxmox VE:** ilk sürüm; gerçek bir Proxmox VE 9.3'de yalnızca bağlantı ve konsol denendi. Firewall, hız sınırlama, yedek,
   kişisel imaj, ISO, özel ağ ve taşıma yok; root parolası, sunucu adı ve uygulama kurulumu için şablonda guest agent
   gerekir. **Ek adresler:** sunucunun içinde yalnızca ilk IPv4 ve ilk IPv6 adresi yapılandırılır; fazlası için işlem
   uyarı taşır, adresleri elle eklemek gerekir ([docs/proxmox.md](docs/proxmox.md)).

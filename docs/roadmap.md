@@ -8,7 +8,7 @@ yalnızca **olmayanlar** ve **denenmemiş olanlar** durur. Tarih ya da söz veri
 - **VMware:** tek bir bağımsız ESXi hostunda (vCenter'sız) gerçek kurulum, yeniden kurulum, silme, otomatik root
   parolası, parola sıfırlama ve tarayıcı konsolu (root olarak otomatik oturum) denendi. vCenter'daki kabul testleri
   ([provisioning.md](provisioning.md), [console.md](console.md)) yapılmadı.
-- **Tarayıcı konsolu:** noVNC ile çalışır; yalnızca bağımsız ESXi'de uçtan uca denendi, diğer hipervizörlerde denenmedi.
+- **Tarayıcı konsolu:** noVNC ile çalışır; bağımsız ESXi'de ve Proxmox VE 9.3'de uçtan uca denendi; Proxmox dışındaki diğer hipervizörlerde yok.
 - **Proxmox VE, XCP-ng, oVirt, Hyper-V, KVM (libvirt):** gerçek bir sunucuda çalıştırılmadı. Incus yalnızca
   konteynerlerle, tek bir Incus 6.0 sunucusunda denendi (sanal makine, LXD ve küme denenmedi).
 - **Ödeme:** beş tahsilat entegrasyonundan (iyzico, PayTR, Craftgate, Param, Stripe) hiçbiri gerçek bir üye işyeri

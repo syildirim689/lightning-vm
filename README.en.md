@@ -82,7 +82,7 @@ are in [`docs/screenshots/walls`](docs/screenshots/walls).
 
 What is not the same everywhere (the table under "Platform kapsamı" above has every platform):
 
-- **Only on VMware:** browser console, firewalls, private networks, backups and restore, personal images, ISO
+- **Browser console:** VMware and Proxmox. **Only on VMware:** firewalls, private networks, backups and restore, personal images, ISO
   library, live migration and host evacuation, throttling a server that used up its traffic allowance. The six newer
   adapters answer these with "not supported on this platform".
 - **Usage graphs and traffic counting:** VMware and Proxmox VE only. **CPU usage per server** is not measured on

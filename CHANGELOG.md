@@ -14,6 +14,14 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
 
 ## [Unreleased]
 
+### Added
+
+- Browser console for Proxmox VMs, through the same gateway as VMware (Proxmox's VNC proxy, the connection's API token).
+
+### Fixed
+
+- ESXi: starting a server from an ISO failed ("bootOrder"); the boot order now names the disk by its device key.
+
 ## [0.13.0] - 2026-12-02
 
 Twelfth public release, still **beta**. Customers add an extra IPv4 to a running server and give it back, and on VMware
