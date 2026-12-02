@@ -5,6 +5,20 @@ madde neyin değiştiğini ve işletmecinin yapması gereken bir şey varsa onu 
 davranışı değiştirmeyen işler burada yoktur. Tahsilat çalıştırması API içinde beş dakikada bir çalışır; yani "ilk
 çalıştırma" yükseltmeden birkaç dakika sonradır.
 
+## Yayımlanmamış
+
+- **Çalışan sunucuya ek IPv4 (migration 097).** Sunucu sayfasındaki "IP adresleri" bölümünden müşteri, konumun
+  "sunucu başına ek IPv4" sınırına kadar, birincil adresin IP havuzundan yeni bir adres ekleyebilir ve ek adresleri
+  geri verebilir. Ek IPv4 satmayan konumlarda (sınır 0) bölümde düğme çıkmaz; bir şey yapmanız gerekmez.
+  - **Fiyat:** aylık fiyat konumun ek IPv4 fiyatı kadar (bayide indirimli) artar ve dönemin kalanı ek diskteki gibi
+    faturalanır. Geri verilen adres fiyatı hemen düşürür; ödenmiş dönem iade edilmez. Dış faturalama sisteminin
+    (WISECP / WHMCS) ve sanal veri merkezinin sunucularında reddedilir.
+  - **Geri verme:** adres havuzun karantinasına girer, PTR kaydı silinir, IP geçmişine yazılır.
+  - **Sunucunun içinde:** VMware'de cloud-init'li Linux sunucularda "Ağ ayarını uygula" adresleri sunucuya yazar ve
+    sunucuyu yeniden başlatır (yeni işlem türü `network_apply`; parola, host anahtarları ve hostname değişmez).
+    Diğer platformlarda ve Windows'ta ekran, adresleri elle eklemek için komutları gösterir. Sonraki yeniden kurulum
+    adreslerin hepsini kendiliğinden yazar.
+
 ## 0.12.0 (beta): disk yönetimi, yük dengeleme, IP geçmişi, ad kalıbı (2026-12-02)
 
 İki migration vardır (`095_storage_balance_ip_history`, `096_root_password_reset`). Yeni ayar zorunlu değildir; dengeleme ve ad kalıbı kapalı gelir.

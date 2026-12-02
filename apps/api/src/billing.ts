@@ -1658,7 +1658,7 @@ export async function repriceOpenRenewal(serverId: string, db?: PoolClient, afte
 }
 
 // The invoice for a resize's increase; the balance pays it at once when it covers it, otherwise it waits like any invoice.
-export async function billResize(server: { id: string; owner_id: string; name: string }, amount: string, currency: string, shape: { vcpu: number; memoryMb: number; diskGb: number }) {
+export async function billResize(server: { id: string; owner_id: string; name: string }, amount: string, currency: string, shape: { vcpu: number; memoryMb: number; diskGb: number }, what?: string) {
   const client = await pool.connect();
   const after: After = { enqueue: [], powerOn: [], paid: [] };
   let id: string;
@@ -1667,7 +1667,7 @@ export async function billResize(server: { id: string; owner_id: string; name: s
     // Tied to the server's subscription (without a period of its own): left unpaid, it is collected like the subscription's other invoices.
     const { rows: [sub] } = await client.query("SELECT id FROM subscriptions WHERE server_id = $1 AND status IN ('active', 'past_due') ORDER BY created_at DESC LIMIT 1", [server.id]);
     id = await createInvoice(client, { ownerId: server.owner_id, kind: 'manual', currency, dueAt: endOfDay(addDays(today(), 7)),
-      lines: [{ description: `Sunucu ${server.name}: ${shape.vcpu} vCPU, ${shape.memoryMb / 1024} GB bellek, ${shape.diskGb} GB disk (dönem sonuna kadar fark)`, unitCents: toCents(amount), subscriptionId: sub?.id }] });
+      lines: [{ description: `Sunucu ${server.name}: ${what ?? `${shape.vcpu} vCPU, ${shape.memoryMb / 1024} GB bellek, ${shape.diskGb} GB disk`} (dönem sonuna kadar fark)`, unitCents: toCents(amount), subscriptionId: sub?.id }] });
     // The server already has its new price: a renewal invoiced ahead for the next period takes it too.
     await repriceOpenRenewal(server.id, client, after);
     await client.query('COMMIT');

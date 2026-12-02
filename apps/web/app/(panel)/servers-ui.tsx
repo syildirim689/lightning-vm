@@ -868,8 +868,32 @@ function ServerIps({ server }: { server: Server }) {
   const [value, setValue] = useState('');
   const [fieldError, setFieldError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const offer = useApiQuery<{ sold: boolean; max: number; used: number; priceMonthly: string; currency: string; applyInGuest: boolean; family: string | null; prefix: number | null }>(
+    ['servers', server.id, 'ips', 'offer'], `/servers/${server.id}/ips/offer`);
+  const [changed, setChanged] = useState(false);
   if (!q.data || q.data.addresses.length === 0) return null;
   const { addresses, rdns } = q.data;
+  const o = offer.data;
+  const refresh = () => { for (const k of [['servers', server.id, 'ips'], ['servers', server.id], ['servers', server.id, 'ips', 'offer']]) client.invalidateQueries({ queryKey: k }); };
+  async function add() {
+    setBusy(true);
+    try { const r = await apiFetch<{ address: string }>(`/servers/${server.id}/ips`, { method: 'POST', body: {} }); toast.success(t('added', { address: r.address })); setChanged(true); refresh(); }
+    catch (e) { toast.danger(error(e)); } finally { setBusy(false); }
+  }
+  async function remove(address: string) {
+    setBusy(true);
+    try { await apiFetch(`/servers/${server.id}/ips/${encodeURIComponent(address)}`, { method: 'DELETE' }); toast.success(t('removed', { address })); setChanged(true); refresh(); }
+    catch (e) { toast.danger(error(e)); } finally { setBusy(false); }
+  }
+  async function apply() {
+    setBusy(true);
+    try { await apiFetch(`/servers/${server.id}/network/apply`, { method: 'POST', body: {}, headers: { 'idempotency-key': crypto.randomUUID() } }); toast.success(t('applyStarted')); setChanged(false); refresh(); }
+    catch (e) { toast.danger(error(e)); } finally { setBusy(false); }
+  }
+  const primary = addresses.find((a) => a.kind === 'primary');
+  const extras = addresses.filter((a) => a.kind === 'extra');
+  const canChange = server.state === 'ready' && !server.locked;
+  const prefix = o?.prefix ?? 24;
   async function save(address: string, ptr: string) {
     setBusy(true); setFieldError(undefined);
     try {
@@ -896,11 +920,30 @@ function ServerIps({ server }: { server: Server }) {
               <Button className="mt-6" size="sm" variant="ghost" isDisabled={busy} onPress={() => save(a.address, '')}>{t('reset')}</Button>
               <Button className="mt-6" size="sm" variant="tertiary" onPress={() => setEditing(null)}>{t('cancel')}</Button>
             </form>
-          : canEdit && <Button size="sm" variant="ghost" onPress={() => { setEditing(a.address); setValue(a.ptr?.replace(/\.$/, '') ?? ''); setFieldError(undefined); }}><I name="pencil" size={14}/>{t('edit')}</Button>}
+          : <span className="flex gap-1">
+              {canEdit && <Button size="sm" variant="ghost" onPress={() => { setEditing(a.address); setValue(a.ptr?.replace(/\.$/, '') ?? ''); setFieldError(undefined); }}><I name="pencil" size={14}/>{t('edit')}</Button>}
+              {a.kind === 'extra' && canChange && o?.sold && <ConfirmButton size="sm" variant="ghost" icon={<I name="trash-2" size={14}/>} label={t('remove')} title={t('removeTitle', { address: a.address })}
+                body={t('removeBody')} confirmLabel={t('remove')} cancelLabel={t('cancel')} onConfirm={() => remove(a.address)} isDisabled={busy}/>}
+            </span>}
       </li>)}
     </ul>
+    {o?.sold && <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-separator pt-3">
+      <span className="text-sm text-muted">{t('extraCount', { used: o.used, max: o.max })}</span>
+      {canChange && o.used < o.max && <ConfirmButton size="sm" variant="secondary" icon={<I name="plus" size={14}/>} label={t('add')} title={t('addTitle')}
+        body={t('addBody', { price: o.priceMonthly, currency: o.currency })} confirmLabel={t('add')} cancelLabel={t('cancel')} onConfirm={add} isDisabled={busy}/>}
+      {canChange && o.applyInGuest && <ConfirmButton size="sm" variant={changed ? 'primary' : 'ghost'} icon={<I name="rotate-ccw" size={14}/>} label={t('apply')} title={t('applyTitle')}
+        body={t('applyBody')} confirmLabel={t('apply')} cancelLabel={t('cancel')} onConfirm={apply} isDisabled={busy}/>}
+    </div>}
+    {o?.sold && extras.length > 0 && <div className="mt-3 flex flex-col gap-2 text-sm text-muted">
+      <p>{o.applyInGuest ? t('guideAuto') : t('guideManual')}</p>
+      {!o.applyInGuest && o.family !== 'windows' && <pre className="overflow-x-auto rounded-md bg-surface-secondary p-2 text-xs">{extras.map((e) => `ip addr add ${e.address}/${prefix} dev ${'$'}(ip route show default | awk '{print $5; exit}')`).join('\n')}</pre>}
+      {!o.applyInGuest && o.family === 'windows' && <pre className="overflow-x-auto rounded-md bg-surface-secondary p-2 text-xs">{extras.map((e) => `netsh interface ipv4 add address "Ethernet0" ${e.address} ${maskOf(prefix)}`).join('\n')}</pre>}
+      {!o.applyInGuest && <p>{t('guidePersist', { primary: primary?.address ?? '' })}</p>}
+    </div>}
   </Section>;
 }
+
+const maskOf = (prefix: number) => [0, 1, 2, 3].map((i) => (0xffffffff << (32 - prefix) >>> (24 - i * 8)) & 255).join('.');
 
 function ServerFirewalls({ server }: { server: Server }) {
   const t = useTranslations('Firewalls');

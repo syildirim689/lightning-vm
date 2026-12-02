@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { attempt, connection, fail, fakeAdapter, fakeDb, ids } from './harness.mjs';
-import { adapterBase, addedDisk, cloudInit, forgetRestoreHold, passwordResetInit, processOperation, reconcile, warningCodes } from '../operations.mjs';
+import { adapterBase, addedDisk, cloudInit, forgetRestoreHold, networkApplyInit, passwordResetInit, processOperation, reconcile, warningCodes } from '../operations.mjs';
 
 const vmOf = (powerState, moref = 'vm-1') => ({ vm: { moref, powerState, toolsRunning: powerState === 'poweredOn', ips: ['203.0.113.20'] } });
 const resizeParams = { vcpu: 4, memoryMb: 8192, diskGb: 80, powerOn: true, from: { vcpu: 2, memoryMb: 4096, diskGb: 40, priceMonthly: '10.00', packageId: 'pkg-old' } };
@@ -398,6 +398,19 @@ test('an emergency password reaches cloud-init as a new instance with only the p
   assert.equal(u.preserve_hostname, true);
   assert.equal(u.ssh_pwauth, false);
   assert.ok(!u.runcmd && !u.write_files, 'nothing runs again');
+});
+
+test('an extra address added later reaches cloud-init as a new instance with only the network', () => {
+  const s = { id: ids.server, name: 'web1', address: '203.0.113.20', extra: ['203.0.113.21'], prefix: 24, gateway: '203.0.113.1', dns: ['1.1.1.1'], ssh_public_keys: [], image_family: 'linux', root_password_hash: '$6$x$y' };
+  const { metadata, userdata } = networkApplyInit(s, '0a1b2c3d-0000-4000-8000-000000000000');
+  const meta = JSON.parse(metadata);
+  assert.equal(meta['instance-id'], `${ids.server}-net-0a1b2c3d`);
+  assert.deepEqual(meta.network.ethernets.nic0.addresses, ['203.0.113.20/24', '203.0.113.21/24']);
+  const u = JSON.parse(userdata.replace('#cloud-config\n', ''));
+  assert.ok(!u.chpasswd, 'the password is left as it is');
+  assert.equal(u.ssh_deletekeys, false);
+  assert.equal(u.preserve_hostname, true);
+  assert.ok(!u.runcmd && !u.write_files);
 });
 
 test('each platform has its adapter; an unknown or absent kind is VMware\'s', () => {

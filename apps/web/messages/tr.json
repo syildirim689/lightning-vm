@@ -480,7 +480,10 @@
     "E_SERVICE_PROTECTED": "Sunucu ajanı reddetti: veritabanı ve Redis panelden yeniden başlatılmaz.",
     "E_SERVICE_ONE_SHOT": "Sunucu ajanı reddetti: tek seferlik bir iş yeniden başlatılmaz; yalnızca migrate yeniden çalıştırılır.",
     "E_SERVICE_FAILED": "Servis yeniden başlatılamadı ya da hatayla bitti; nedenini günlüğü söyler.",
-    "E_SERVICE_NOT_HEALTHY": "Servis yeniden başlatıldı ama iki dakika içinde sağlıklı olmadı; nedenini günlüğü söyler."
+    "E_SERVICE_NOT_HEALTHY": "Servis yeniden başlatıldı ama iki dakika içinde sağlıklı olmadı; nedenini günlüğü söyler.",
+    "EXTRA_IPV4_NOT_SOLD": "Bu konumda ek IPv4 satılmıyor.",
+    "IP_LIMIT": "Sunucu bu konumdaki en fazla ek IPv4 sayısına ulaştı.",
+    "NETWORK_APPLY_NOT_SUPPORTED": "Panel bu sunucunun ağ ayarını değiştiremiyor; adresleri sunucunun içinde ekleyin."
   },
   "Auth": {
     "required": "zorunlu",
@@ -2307,7 +2310,8 @@
       "nic_add": "Ağa katılma",
       "nic_remove": "Ağdan ayrılma",
       "image_create": "İmaj olarak kaydetme",
-      "password_reset": "Root parolası sıfırlama"
+      "password_reset": "Root parolası sıfırlama",
+      "network_apply": "Ağ ayarını uygulama"
     },
     "opStatus": {
       "pending": "Sırada",
@@ -2600,7 +2604,23 @@
       "reset": "Varsayılan",
       "cancel": "Vazgeç",
       "edit": "PTR düzenle",
-      "saved": "Ters DNS güncellendi."
+      "saved": "Ters DNS güncellendi.",
+      "add": "IP ekle",
+      "addTitle": "Ek IPv4 adresi eklensin mi?",
+      "addBody": "Sunucuya aynı ağdan bir IPv4 adresi eklenir. Aylık fiyat {price} {currency} artar; dönemin kalanı için fark faturası kesilir.",
+      "added": "{address} eklendi.",
+      "remove": "Geri ver",
+      "removeTitle": "{address} geri verilsin mi?",
+      "removeBody": "Adres sunucudan alınır ve bir süre karantinada bekler. Aylık fiyat şimdiden düşer; ödenmiş dönem için iade yapılmaz. Sunucunun içindeki ayardan da kaldırın.",
+      "removed": "{address} geri verildi.",
+      "extraCount": "Ek IPv4: {used} / {max}",
+      "apply": "Ağ ayarını uygula",
+      "applyTitle": "Ağ ayarı sunucuya yazılsın mı?",
+      "applyBody": "Paneldeki adresler sunucuya yazılır ve sunucu yeniden başlatılır (birkaç dakika erişilemez). Elle yaptığınız ağ ayarı panelinkiyle değişir.",
+      "applyStarted": "Ağ ayarı uygulanıyor; sunucu yeniden başlayacak.",
+      "guideAuto": "Eklenen ya da geri verilen adresler sunucunun içinde \"Ağ ayarını uygula\" ile (yeniden başlatarak) ya da bir sonraki yeniden kurulumda geçerli olur.",
+      "guideManual": "Panel bu sunucunun içine yazamaz: ek adresleri sunucuda kendiniz ekleyin. Hemen çalışması için:",
+      "guidePersist": "Kalıcı olması için aynı adresleri ağ yapılandırmasına (netplan, NetworkManager ya da Windows ağ bağdaştırıcısı) {primary} adresinin yanına, aynı ağ geçidiyle ekleyin. Bir sonraki yeniden kurulumda panel bunları kendisi yazar."
     },
     "password": {
       "title": "Erişim bilgileri",

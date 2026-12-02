@@ -480,7 +480,10 @@
     "E_SERVICE_PROTECTED": "The server's agent refused: the database and Redis are not restarted from the panel.",
     "E_SERVICE_ONE_SHOT": "The server's agent refused: a one-shot job is not restarted, and only migrate is run again.",
     "E_SERVICE_FAILED": "The service could not be restarted or ended with an error; its log says why.",
-    "E_SERVICE_NOT_HEALTHY": "The service was restarted but did not become healthy within two minutes; its log says why."
+    "E_SERVICE_NOT_HEALTHY": "The service was restarted but did not become healthy within two minutes; its log says why.",
+    "EXTRA_IPV4_NOT_SOLD": "This location does not sell extra IPv4.",
+    "IP_LIMIT": "The server has the most extra IPv4 this location allows.",
+    "NETWORK_APPLY_NOT_SUPPORTED": "The panel cannot change this server’s network; add the addresses inside the server."
   },
   "Auth": {
     "required": "required",
@@ -2307,7 +2310,8 @@
       "nic_add": "Join a network",
       "nic_remove": "Leave a network",
       "image_create": "Save as an image",
-      "password_reset": "Root password reset"
+      "password_reset": "Root password reset",
+      "network_apply": "Apply network settings"
     },
     "opStatus": {
       "pending": "Queued",
@@ -2600,7 +2604,23 @@
       "reset": "Default",
       "cancel": "Cancel",
       "edit": "Edit PTR",
-      "saved": "Reverse DNS updated."
+      "saved": "Reverse DNS updated.",
+      "add": "Add IP",
+      "addTitle": "Add an extra IPv4 address?",
+      "addBody": "An IPv4 address from the same network is added to the server. The monthly price rises by {price} {currency}; the rest of the period is invoiced.",
+      "added": "{address} added.",
+      "remove": "Give back",
+      "removeTitle": "Give {address} back?",
+      "removeBody": "The address is taken from the server and waits in quarantine for a while. The monthly price drops from now; the paid period is not refunded. Remove it from the server’s own settings too.",
+      "removed": "{address} given back.",
+      "extraCount": "Extra IPv4: {used} / {max}",
+      "apply": "Apply network settings",
+      "applyTitle": "Write the network settings into the server?",
+      "applyBody": "The addresses in the panel are written into the server and it restarts (unreachable for a few minutes). Network settings you made by hand are replaced by the panel’s.",
+      "applyStarted": "Applying the network settings; the server will restart.",
+      "guideAuto": "Added or given-back addresses take effect inside the server with \"Apply network settings\" (a restart) or on the next reinstall.",
+      "guideManual": "The panel cannot write into this server: add the extra addresses inside it yourself. To make them work now:",
+      "guidePersist": "To keep them, add the same addresses to the network configuration (netplan, NetworkManager or the Windows adapter) beside {primary}, with the same gateway. The next reinstall writes them by itself."
     },
     "password": {
       "title": "Access details",

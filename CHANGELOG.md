@@ -14,6 +14,12 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
 
 ## [Unreleased]
 
+### Added
+- **Extra IPv4 on a running server.** The server page adds an address from the same IP pool (up to the location's
+  extra IPv4 per server, at its price; the rest of the period is invoiced) and gives one back (quarantine, PTR removed,
+  the price drops from now). On VMware with a Linux image, "Apply network settings" writes the addresses into the
+  server by a restart (cloud-init); elsewhere the page shows the commands to add them by hand.
+
 ## [0.12.0] - 2026-12-02
 
 Eleventh public release, still **beta**. Disks are chosen by free space, busy hosts stop new sales, IP addresses keep a

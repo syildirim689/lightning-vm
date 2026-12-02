@@ -321,6 +321,38 @@ export function passwordResetInit(s, hash, opId) {
   return { metadata: JSON.stringify(meta), userdata };
 }
 
+// The server's network as the panel holds it now (an extra address added or given back), for cloud-init's VMware
+// datasource on the next boot. Nothing else is applied: no password, files or commands; host keys and the host name stay.
+export function networkApplyInit(s, opId) {
+  const meta = JSON.parse(cloudInit(s).metadata);
+  meta['instance-id'] = `${s.id}-net-${String(opId).slice(0, 8)}`;
+  const userdata = '#cloud-config\n' + JSON.stringify({ disable_root: false, ssh_pwauth: false, ssh_deletekeys: false, preserve_hostname: true,
+    apt: { preserve_sources_list: true } });
+  return { metadata: JSON.stringify(meta), userdata };
+}
+
+// New cloud-init data in the guestinfo of a VMware guest, then a restart (clean if the guest takes it, else a hard one)
+// so the guest applies it on the way up. Step "on" or "readiness": the data is in and the guest was stopped; a retry
+// starts it and waits.
+async function reinitGuest(db, ctx, init) {
+  if (!['on', 'readiness'].includes(ctx.op.step)) {
+    await setStep(db, ctx.op, 'guest_setup');
+    await adapter('/v1/vm/guestinfo', { ...ctx.target, vm: ctx.s.vm_moref, expectName: ctx.vmName, ...init });
+    if ((await find(ctx))?.powerState === 'poweredOn') {
+      let off = false;
+      try {
+        await power(db, ctx, 'shutdown');
+        for (let i = 0; i < 60 && !off; i++) { await guard(db, ctx.op); off = (await find(ctx))?.powerState === 'poweredOff'; if (!off) await sleep(shutdownPollMs); }
+      } catch (e) { if (e.code !== 'TOOLS_NOT_RUNNING') throw e; }
+      if (!off) { await saveTask(db, ctx.op, null); ctx.op.provider_task_id = null; await power(db, ctx, 'off'); }
+    }
+    await saveTask(db, ctx.op, null); ctx.op.provider_task_id = null;
+  }
+  if (ctx.op.step !== 'readiness') await power(db, ctx, 'on');
+  await waitReady(db, ctx);
+  await refreshPower(db, ctx);
+}
+
 async function ensureVM(db, ctx) {
   const { op, s } = ctx;
   if (s.vm_moref) return s.vm_moref;
@@ -720,27 +752,15 @@ const kinds = {
       await setStep(db, ctx.op, 'guest_setup');
       const out = await adapter('/v1/vm/guest-setup', { ...ctx.target, vm: ctx.s.vm_moref, expectName: ctx.vmName, userdata: '#cloud-config\n' + JSON.stringify({ chpasswd: { expire: false, list: `root:${hash}` } }) });
       if (!out?.applied) throw new OperationError('PASSWORD_RESET_NOT_SUPPORTED', `the guest agent cannot set it (${out?.reason ?? 'unknown'})`, true);
-    } else if (ctx.kind === 'vcenter' || ctx.kind === 'esxi') {
-      if (!['on', 'readiness'].includes(ctx.op.step)) {
-        await setStep(db, ctx.op, 'guest_setup');
-        await adapter('/v1/vm/guestinfo', { ...ctx.target, vm: ctx.s.vm_moref, expectName: ctx.vmName, ...passwordResetInit(ctx.s, hash, ctx.op.id) });
-        // A clean restart if the guest takes it, else a hard one: cloud-init reads the new data on the way up.
-        if ((await find(ctx))?.powerState === 'poweredOn') {
-          let off = false;
-          try {
-            await power(db, ctx, 'shutdown');
-            for (let i = 0; i < 60 && !off; i++) { await guard(db, ctx.op); off = (await find(ctx))?.powerState === 'poweredOff'; if (!off) await sleep(shutdownPollMs); }
-          } catch (e) { if (e.code !== 'TOOLS_NOT_RUNNING') throw e; }
-          if (!off) { await saveTask(db, ctx.op, null); ctx.op.provider_task_id = null; await power(db, ctx, 'off'); }
-        }
-        await saveTask(db, ctx.op, null); ctx.op.provider_task_id = null;
-      }
-      if (ctx.op.step !== 'readiness') await power(db, ctx, 'on');
-      await waitReady(db, ctx);
-      await refreshPower(db, ctx);
-    } else throw new OperationError('PASSWORD_RESET_NOT_SUPPORTED', 'this platform cannot set a password inside the server', true);
+    } else if (ctx.kind === 'vcenter' || ctx.kind === 'esxi') await reinitGuest(db, ctx, passwordResetInit(ctx.s, hash, ctx.op.id));
+    else throw new OperationError('PASSWORD_RESET_NOT_SUPPORTED', 'this platform cannot set a password inside the server', true);
     await db.query('UPDATE servers SET root_password_hash = $2, root_password_enc = $3, updated_at = now() WHERE id = $1', [ctx.s.id, hash, enc]);
     await db.query("UPDATE operations SET params = params - 'hash' - 'enc' WHERE id = $1", [ctx.op.id]);
+  },
+  // The addresses the panel holds now, written into the running server (api: extra-ips.ts): VMware only, by a restart.
+  async network_apply(db, ctx) {
+    if (ctx.kind !== 'vcenter' && ctx.kind !== 'esxi') throw new OperationError('NETWORK_APPLY_NOT_SUPPORTED', 'this platform cannot change the network inside the server', true);
+    await reinitGuest(db, ctx, networkApplyInit(ctx.s, ctx.op.id));
   },
   async shutdown(db, ctx) {
     await power(db, ctx, 'shutdown');
