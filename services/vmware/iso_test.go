@@ -57,6 +57,11 @@ func TestISOUploadMountEjectDelete(t *testing.T) {
 		if v.Config.BootOptions == nil {
 			return 0
 		}
+		for _, d := range v.Config.BootOptions.BootOrder {
+			if disk, ok := d.(*types.VirtualMachineBootOptionsBootableDiskDevice); ok && disk.DeviceKey == 0 {
+				t.Fatal("the disk in the boot order must name its device key (ESXi refuses 0)")
+			}
+		}
 		return len(v.Config.BootOptions.BootOrder)
 	}
 	if _, err := setCdrom(ctx, e.c, CdromRequest{VM: vm, Datastore: e.store, Name: "ubuntu-24.04.iso", Boot: true}); err != nil {

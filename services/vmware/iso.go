@@ -164,7 +164,11 @@ func setCdrom(ctx context.Context, c *vim25.Client, r CdromRequest) (any, error)
 	// Boot order: CD-ROM, then disk while booting from the ISO; empty (VMware's default) otherwise.
 	order := []types.BaseVirtualMachineBootOptionsBootableDevice{}
 	if file != "" && r.Boot {
-		order = append(order, &types.VirtualMachineBootOptionsBootableCdromDevice{}, &types.VirtualMachineBootOptionsBootableDiskDevice{})
+		order = append(order, &types.VirtualMachineBootOptionsBootableCdromDevice{})
+		// A disk in the boot order names its device: ESXi refuses one without the key (the simulator does not).
+		if disks := devices.SelectByType((*types.VirtualDisk)(nil)); len(disks) > 0 {
+			order = append(order, &types.VirtualMachineBootOptionsBootableDiskDevice{DeviceKey: disks[0].GetVirtualDevice().Key})
+		}
 	}
 	if err := vm.SetBootOptions(ctx, &types.VirtualMachineBootOptions{BootOrder: order}); err != nil {
 		return nil, err
