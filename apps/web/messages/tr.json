@@ -2609,7 +2609,6 @@
       "address": "IP adresi",
       "passwordLabel": "Parola",
       "noPassword": "Panel bu sunucunun parolasını saklamıyor.",
-      "ssh": "SSH",
       "reset": "Parolayı sıfırla",
       "resetTitle": "Root parolası sıfırlansın mı?",
       "resetBody": "Sunucuya yeni, güçlü bir parola verilir ve burada gösterilir. VMware'de sunucu yeniden başlatılır (önce düzgün kapatılır); kaydedilmemiş işler kaybolabilir. İşlem bitene kadar eski parola geçerlidir.",

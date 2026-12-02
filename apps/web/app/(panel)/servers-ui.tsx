@@ -842,8 +842,7 @@ function RootPassword({ id, address, stored, canReset, resetting, busy }: { id: 
   return <Section title={t('title')} description={t('help')}>
     <dl className="mb-3 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
       <dt className="text-muted">{t('user')}</dt><dd><Mono>root</Mono></dd>
-      {address && <><dt className="text-muted">{t('address')}</dt><dd><Mono>{address}</Mono></dd>
-        <dt className="text-muted">{t('ssh')}</dt><dd><Mono>{`ssh root@${address}`}</Mono></dd></>}
+      {address && <><dt className="text-muted">{t('address')}</dt><dd><Mono>{address}</Mono></dd></>}
       <dt className="text-muted">{t('passwordLabel')}</dt><dd>{resetting ? <span className="text-muted">{t('resetBusy')}</span> : !stored ? <span className="text-muted">{t('noPassword')}</span> : <Mono>{shown ?? '••••••••'}</Mono>}</dd>
     </dl>
     <div className="flex flex-wrap items-center gap-2">

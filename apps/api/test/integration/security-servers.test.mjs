@@ -218,7 +218,7 @@ test('a handed-over server keeps nothing of its previous owner: keys, password, 
     // A reinstall without keys or a password: a new password, never the stored ones (there are none) and no key.
     const again = await post(`/servers/${id}/reinstall`, { imageId, confirm: name }, b, key());
     assert.equal(again.statusCode, 202, again.body);
-    assert.equal(again.json().passwordReplaced, true);
+    assert.equal(again.json().passwordReplaced, false, 'generated, not a weak one replaced');
     const fresh = await serverRow(id);
     assert.deepEqual(fresh.ssh_public_keys, []);
     assert.ok(fresh.root_password_hash && fresh.root_password_hash !== stored.root_password_hash);

@@ -2609,7 +2609,6 @@
       "address": "IP address",
       "passwordLabel": "Password",
       "noPassword": "The panel does not keep this server’s password.",
-      "ssh": "SSH",
       "reset": "Reset the password",
       "resetTitle": "Reset the root password?",
       "resetBody": "The server gets a new strong password, shown here. On VMware the server restarts (shut down cleanly first); unsaved work may be lost. The old password works until the operation ends.",
