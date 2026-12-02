@@ -34,7 +34,7 @@ function keysym(cp: number) {
 }
 
 // Each request issues a fresh one-time console session (HttpOnly cookie, 60 s) for this VM.
-const requestSession = (sessionPath: string) => apiFetch<{ vmName: string }>(sessionPath, { method: 'POST' });
+const requestSession = (sessionPath: string) => apiFetch<{ vmName: string; password?: string }>(sessionPath, { method: 'POST' });
 
 // sessionPath: the admin route for any inventory VM, or the customer route for an owned server.
 export default function ConsoleView({ sessionPath, title }: { sessionPath: string; title: string }) {
@@ -87,7 +87,7 @@ export default function ConsoleView({ sessionPath, title }: { sessionPath: strin
       let closed: { code: number; reason: string } | undefined;
       let connected = false;
       ws.addEventListener('close', (e) => { closed = { code: e.code, reason: e.reason }; });
-      const screen = new RFB(box.current, ws, {});
+      const screen = new RFB(box.current, ws, session.password ? { credentials: { password: session.password } } : {});
       rfb.current = screen;
       screen.focusOnClick = true;
       // Every key, pressed or typed for the person, goes through the Shift ESXi needs (lib/console-keys.ts).

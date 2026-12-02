@@ -36,6 +36,9 @@ type Session struct {
 	VMName       string   `json:"vmName"`
 	ConnectionID string   `json:"connectionId"`
 	IssuedAt     int64    `json:"issuedAt"`
+
+	// Headers the upstream WebSocket needs (Proxmox: the connection's API token or login cookie); only these two names.
+	Headers map[string]string `json:"headers,omitempty"`
 }
 
 type Revocation struct {
@@ -376,6 +379,14 @@ func (g *Gateway) dialUpstream(ctx context.Context, s *Session, subprotocol stri
 	dialCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	opts := &websocket.DialOptions{HTTPClient: &http.Client{Transport: tr}}
+	if len(s.Headers) > 0 {
+		opts.HTTPHeader = http.Header{}
+		for k, v := range s.Headers {
+			if k == "Authorization" || k == "Cookie" {
+				opts.HTTPHeader.Set(k, v)
+			}
+		}
+	}
 	if subprotocol != "" {
 		opts.Subprotocols = []string{subprotocol}
 	}

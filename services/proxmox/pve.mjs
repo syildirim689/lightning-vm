@@ -123,10 +123,13 @@ export async function connect(target, { timeoutMs = 25_000, transport } = {}) {
     });
     req.on('socket', (s) => {
       // A kept-alive socket was checked when it was opened.
-      if (!pin || !s.connecting) return;
+      if (!s.connecting) return;
       s.once('secureConnect', () => {
         const der = s.getPeerCertificate(true)?.raw;
-        if (!der || createHash('sha256').update(der).digest('hex') !== pin) req.destroy(new Failure('TLS_PIN_MISMATCH', 'the endpoint presents another certificate than the pinned one'));
+        const sum = der && createHash('sha256').update(der).digest('hex');
+        // The certificate this connection trusted (by its CA, or the pin): the console gateway accepts only that one.
+        if (sum) api.leaf = sum;
+        if (pin && (!der || sum !== pin)) req.destroy(new Failure('TLS_PIN_MISMATCH', 'the endpoint presents another certificate than the pinned one'));
       });
     });
     req.on('timeout', () => req.destroy(Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' })));
@@ -142,6 +145,9 @@ export async function connect(target, { timeoutMs = 25_000, transport } = {}) {
     }
   };
   api.close = () => agent.destroy();
+  api.port = port;
+  // The login, for the console's own WebSocket to Proxmox (the gateway sends it and nothing else; console-ticket).
+  api.login = () => ({ ...(headers.authorization && { Authorization: headers.authorization }), ...(headers.cookie && { Cookie: headers.cookie }) });
   try {
     if (target.username.includes('!')) headers.authorization = `PVEAPIToken=${target.username}=${target.password ?? ''}`;
     else {

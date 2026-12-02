@@ -423,3 +423,22 @@ test('VM_MISMATCH is answered as a conflict with its code', async () => {
     assert.deepEqual([res.status, (await res.json()).code], [409, 'VM_MISMATCH']);
   } finally { server.close(); }
 });
+
+test('a console ticket is Proxmox\'s VNC proxy over its WebSocket, with the login and the trusted certificate', async () => {
+  const calls = [];
+  const api = async (method, path, params) => {
+    calls.push([method, path, params]);
+    if (path === '/cluster/resources') return [{ type: 'qemu', vmid: 120, name: 'lvm-abc', node: 'pve1', status: 'running' }, { type: 'qemu', vmid: 121, name: 'lvm-off', node: 'pve1', status: 'stopped' }];
+    if (path === '/nodes/pve1/qemu/120/vncproxy') return { port: '5901', ticket: 'PVEVNC:abc+/=', password: 'p1' };
+    throw new Error(`fake: ${method} ${path}`);
+  };
+  Object.assign(api, { port: 8006, leaf: 'ab'.repeat(32), login: () => ({ Authorization: 'PVEAPIToken=svc@pve!lvm=s' }) });
+  const t = await h.consoleTicket(api, { host: '192.0.2.5', vm: '120', expectName: 'lvm-abc' });
+  assert.equal(t.url, 'wss://192.0.2.5:8006/api2/json/nodes/pve1/qemu/120/vncwebsocket?port=5901&vncticket=PVEVNC%3Aabc%2B%2F%3D');
+  assert.deepEqual(t.sha256, ['ab'.repeat(32)]);
+  assert.deepEqual(t.headers, { Authorization: 'PVEAPIToken=svc@pve!lvm=s' });
+  assert.equal(t.password, 'p1');
+  assert.deepEqual(calls.find((c) => c[1].endsWith('/vncproxy'))[2], { websocket: 1, 'generate-password': 1 });
+  await assert.rejects(h.consoleTicket(api, { host: '192.0.2.5', vm: '120', expectName: 'lvm-other' }));
+  await assert.rejects(h.consoleTicket(api, { host: '192.0.2.5', vm: '121', expectName: 'lvm-off' }), { code: 'INVALID_STATE' });
+});

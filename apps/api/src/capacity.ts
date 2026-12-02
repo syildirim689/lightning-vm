@@ -131,6 +131,6 @@ const creatingKinds = ['vcenter', 'esxi', 'proxmox', 'xcpng', 'ovirt', 'hyperv',
 export function capabilitiesOf(kind: string, operations: Record<string, boolean> | null | undefined): Capabilities {
   const vmware = kind === 'vcenter' || kind === 'esxi';
   const create = creatingKinds.includes(kind) && !!operations?.cloneFromImage;
-  return { create, copy: create && kind !== 'esxi', console: vmware && !!operations?.console, firewall: vmware && !!operations?.firewall, migrate: kind === 'vcenter', image: kind === 'vcenter', backup: vmware, iso: vmware,
+  return { create, copy: create && kind !== 'esxi', console: (vmware && !!operations?.console) || kind === 'proxmox', firewall: vmware && !!operations?.firewall, migrate: kind === 'vcenter', image: kind === 'vcenter', backup: vmware, iso: vmware,
     metrics: vmware || kind === 'proxmox' };
 }

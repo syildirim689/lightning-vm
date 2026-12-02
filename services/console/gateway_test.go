@@ -526,3 +526,31 @@ func TestHeardRevocationsAreForgotten(t *testing.T) {
 		t.Fatalf("remembered %v", g.heard)
 	}
 }
+
+// Proxmox: the upstream WebSocket carries the connection's login; no other header from the session is sent.
+func TestSessionHeadersReachUpstream(t *testing.T) {
+	_, store, front := setup(t)
+	up := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{"binary"}})
+		if err != nil {
+			return
+		}
+		defer c.CloseNow()
+		_ = c.Write(r.Context(), websocket.MessageText, []byte(r.Header.Get("Authorization")+"|"+r.Header.Get("X-Other")))
+		_, _, _ = c.Read(r.Context())
+	}))
+	t.Cleanup(up.Close)
+	sum := sha256.Sum256(up.Certificate().Raw)
+	addSession(store, token, Session{URL: strings.Replace(up.URL, "https", "wss", 1) + "/vnc", SHA256: []string{hex.EncodeToString(sum[:])}, UserID: "u1",
+		Headers: map[string]string{"Authorization": "PVEAPIToken=svc@pve!lvm=x", "X-Other": "no"}})
+	c, _, err := dial(t, front, front.URL, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, msg, err := c.Read(ctx); err != nil || string(msg) != "PVEAPIToken=svc@pve!lvm=x|" {
+		t.Fatalf("headers: %q %v", msg, err)
+	}
+	c.Close(websocket.StatusNormalClosure, "")
+}

@@ -566,3 +566,16 @@ export async function guestSetup(api, b) {
   await api('POST', `${base(v)}/agent/exec`, { command: ['sh', '/root/.lightning-guest-setup.sh'] });
   return { applied: true, password: !!hash, files: files.length, commands: commands.length };
 }
+
+// A console for the browser (console gateway): Proxmox's VNC proxy for the VM, reached over its own WebSocket with the
+// connection's login, on the certificate this request trusted. The VNC password is a one-time one for this proxy.
+export async function consoleTicket(api, b) {
+  const v = await locate(api, b.vm, b.expectName);
+  if (v.status !== 'running') throw new Failure('INVALID_STATE', 'the VM is not running');
+  const r = await api('POST', `${base(v)}/vncproxy`, { websocket: 1, 'generate-password': 1 });
+  if (!r?.port || !r?.ticket) throw new Failure('PROVIDER_ERROR', 'Proxmox did not open a VNC proxy');
+  const host = String(b.host).includes(':') ? `[${b.host}]` : String(b.host);
+  const q = new URLSearchParams({ port: String(r.port), vncticket: r.ticket });
+  return { url: `wss://${host}:${api.port}/api2/json${base(v)}/vncwebsocket?${q}`, sha256: api.leaf ? [api.leaf] : [], headers: api.login(),
+    password: r.password ?? r.ticket, vmName: v.name ?? '' };
+}

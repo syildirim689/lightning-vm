@@ -12,7 +12,7 @@ import { revokeConsoles, sessionSeconds } from './console-revoke';
 // The browser gets only this one-time cookie, scoped to the gateway path. The VMware ticket goes
 // to Redis for the console gateway and never appears in a response, URL or log.
 const consoleCookie = 'lvm_console';
-type Ticket = { url: string; sha1?: string; sha256?: string[]; certPem?: string; vmName: string };
+type Ticket = { url: string; sha1?: string; sha256?: string[]; certPem?: string; headers?: Record<string, string>; password?: string; vmName: string };
 
 const authHash = (req: AuthedRequest) => sha256(req.sessionToken).toString('hex');
 
@@ -30,8 +30,8 @@ export async function openConsole(req: AuthedRequest, reply: FastifyReply, conne
   const { rows: [c] } = await pool.query('SELECT * FROM vmware_connections WHERE id = $1', [connectionId]);
   if (!c) throw apiError(404, 'NOT_FOUND', 'Unknown connection');
   // A platform without a console in the panel is said so; on VMware it is a matter of the service account's privilege.
-  if (!['vcenter', 'esxi'].includes(c.kind)) throw apiError(409, 'PLATFORM_NOT_SUPPORTED', 'This platform has no console in the panel yet');
-  if (!c.operations?.console) throw apiError(409, 'CONSOLE_NOT_PERMITTED', 'The service account lacks the console privilege');
+  if (!['vcenter', 'esxi', 'proxmox'].includes(c.kind)) throw apiError(409, 'PLATFORM_NOT_SUPPORTED', 'This platform has no console in the panel yet');
+  if (c.kind !== 'proxmox' && !c.operations?.console) throw apiError(409, 'CONSOLE_NOT_PERMITTED', 'The service account lacks the console privilege');
   // Admin route: any VM of a connection. Customer route (ownedServer): the caller already proved ownership.
   if (!ownedServer && !can(req.user.permissions, 'consoles.any')) throw apiError(403, 'FORBIDDEN', 'Permission required');
   let ticket: Ticket;
@@ -44,12 +44,13 @@ export async function openConsole(req: AuthedRequest, reply: FastifyReply, conne
   const token = newToken();
   const key = sha256(token).toString('hex');
   await redis.set(`console:session:${key}`, JSON.stringify({
-    url: ticket.url, sha1: ticket.sha1 ?? '', sha256: ticket.sha256 ?? [], certPem: ticket.certPem ?? '',
+    url: ticket.url, sha1: ticket.sha1 ?? '', sha256: ticket.sha256 ?? [], certPem: ticket.certPem ?? '', ...(ticket.headers && { headers: ticket.headers }),
     userId: req.user.id, authHash: authHash(req), vm, vmName: ticket.vmName, connectionId, issuedAt,
   }), 'EX', sessionSeconds, 'NX');
   reply.setCookie(consoleCookie, token, { path: '/console/ws', httpOnly: true, sameSite: 'strict', secure: req.protocol === 'https', maxAge: sessionSeconds });
   await audit(req, 'console.session_issued', 'success', req.user.id, { connectionId, vm, vmName: ticket.vmName });
-  return { vmName: ticket.vmName, expiresInSeconds: sessionSeconds, path: '/console/ws' };
+  // Proxmox's VNC proxy asks for a one-time password; it opens only this proxy, for this session.
+  return { vmName: ticket.vmName, expiresInSeconds: sessionSeconds, path: '/console/ws', ...(ticket.password && { password: ticket.password }) };
 }
 
 @Controller('admin') @UseGuards(PermissionGuard)
