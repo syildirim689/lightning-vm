@@ -60,7 +60,7 @@ test('what a platform can do: from the connection kind and the operations its se
   // The other adapters answer PLATFORM_NOT_SUPPORTED for all of these, whatever was stored.
   for (const kind of ['proxmox', 'xcpng', 'ovirt', 'hyperv', 'libvirt', 'incus']) {
     // Performance samples: only Proxmox VE among them returns any.
-    assert.deepEqual(capabilitiesOf(kind, all), { create: true, copy: true, console: false, firewall: false, migrate: false, image: false, backup: false, iso: false, metrics: kind === 'proxmox' });
+    assert.deepEqual(capabilitiesOf(kind, all), { create: true, copy: true, console: kind === 'proxmox', firewall: false, migrate: false, image: false, backup: false, iso: false, metrics: kind === 'proxmox' });
   }
   assert.deepEqual(capabilitiesOf('vcenter', null), { create: false, copy: false, console: false, firewall: false, migrate: true, image: true, backup: true, iso: true, metrics: true });
 });
