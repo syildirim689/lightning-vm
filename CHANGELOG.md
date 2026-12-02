@@ -14,6 +14,18 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-02
+
+Eleventh public release, still **beta**. Disks are chosen by free space, busy hosts stop new sales, IP addresses keep a
+history of who used them, new servers are named from a pattern you set, every server has a root password that the
+customer can see and reset in an emergency, and the console opens signed in as root.
+
+### Upgrading from 0.11.0
+
+Update from Admin → System → Updates or with `sudo sh scripts/install.sh update`. Two migrations. Host limits are on by
+default (CPU/RAM 90 %, disk 80 %) and new VMs carry the server's name in vSphere. Details:
+[docs/upgrade-notes.md](docs/upgrade-notes.md).
+
 ### Added
 
 - Every server has a root password: one is generated when the customer chooses none, and the server page shows the
@@ -704,7 +716,8 @@ First tagged version.
 - Settings: branding, SMTP, CAPTCHA, SMS providers, payment methods and notification rules.
 - Updates and backups from the panel, monitoring and alerts.
 
-[Unreleased]: https://github.com/syildirim689/lightning-vm/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/syildirim689/lightning-vm/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/syildirim689/lightning-vm/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/syildirim689/lightning-vm/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/syildirim689/lightning-vm/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/syildirim689/lightning-vm/compare/v0.8.0...v0.9.0
