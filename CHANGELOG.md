@@ -14,6 +14,17 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-02
+
+Twelfth public release, still **beta**. Customers add an extra IPv4 to a running server and give it back, and on VMware
+the panel writes it into the server; a project can be shared with other accounts as a team.
+
+### Upgrading from 0.12.0
+
+Update from Admin → System → Updates or with `sudo sh scripts/install.sh update`. Two migrations; nothing to do. A
+location sells extra IPv4 later only if it already sells it with orders (Catalog → Pools → "Extra IPv4"). Details:
+[docs/upgrade-notes.md](docs/upgrade-notes.md).
+
 ### Added
 - **Extra IPv4 on a running server.** The server page adds an address from the same IP pool (up to the location's
   extra IPv4 per server, at its price; the rest of the period is invoiced) and gives one back (quarantine, PTR removed,
@@ -725,7 +736,8 @@ First tagged version.
 - Settings: branding, SMTP, CAPTCHA, SMS providers, payment methods and notification rules.
 - Updates and backups from the panel, monitoring and alerts.
 
-[Unreleased]: https://github.com/syildirim689/lightning-vm/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/syildirim689/lightning-vm/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/syildirim689/lightning-vm/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/syildirim689/lightning-vm/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/syildirim689/lightning-vm/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/syildirim689/lightning-vm/compare/v0.9.0...v0.10.0
