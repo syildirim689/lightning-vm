@@ -41,3 +41,40 @@ export function sellable(available: { vcpu?: number; memoryMb?: number; storageG
   const [limit, n] = by.reduce((a, b) => (b[1] < a[1] ? b : a));
   return { count: Math.max(0, Math.floor(n)), limit };
 }
+
+// What one server of a shape takes from a pool: a dedicated one counts at its overcommit ratios (it is not shared).
+export function costIn(pool: { cpuOvercommit: number; memoryOvercommit: number }, s: Shape, dedicated = false): Shape {
+  return dedicated ? { vcpu: Math.ceil(s.vcpu * pool.cpuOvercommit), memoryMb: Math.ceil(s.memoryMb * pool.memoryOvercommit), diskGb: s.diskGb } : s;
+}
+
+export type Units = { vcpu: number; memoryGb: number; diskGb: number };
+// A monthly price from per-unit prices (as a pool's custom rule sells them), rounded to cents.
+export const unitPrice = (s: Shape, u: Units) => Math.round((s.vcpu * u.vcpu + (s.memoryMb / 1024) * u.memoryGb + s.diskGb * u.diskGb) * 100) / 100;
+
+// The memory and disk per vCPU at which a pool's free capacity runs out evenly: sizes cut at this ratio leave no
+// resource stranded (no RAM left over when the CPU is gone, and the other way round). null when nothing is free.
+export function balance(available: { vcpu?: number; memoryMb?: number; storageGb?: number }): { memoryMbPerVcpu: number; diskGbPerVcpu: number } | null {
+  const v = available.vcpu ?? 0;
+  if (v <= 0 || (available.memoryMb ?? 0) <= 0 || (available.storageGb ?? 0) <= 0) return null;
+  return { memoryMbPerVcpu: (available.memoryMb ?? 0) / v, diskGbPerVcpu: (available.storageGb ?? 0) / v };
+}
+
+// A shape for this many vCPUs at a ratio: memory in steps of 512 MB (at least 512), disk in steps of 5 GB (at least minDiskGb).
+export function shapeAt(vcpu: number, ratio: { memoryMbPerVcpu: number; diskGbPerVcpu: number }, minDiskGb = 10): Shape {
+  return { vcpu, memoryMb: Math.max(512, Math.round((vcpu * ratio.memoryMbPerVcpu) / 512) * 512), diskGb: Math.max(minDiskGb, Math.round((vcpu * ratio.diskGbPerVcpu) / 5) * 5) };
+}
+
+// The package wizard: a ladder of sizes (1, 2, 4, 8 … vCPU, up to maxVcpu) at a ratio, each with how many fit when it is
+// sold alone and when the free capacity is shared evenly between all the rungs.
+export function ladder(available: { vcpu?: number; memoryMb?: number; storageGb?: number }, ratio: { memoryMbPerVcpu: number; diskGbPerVcpu: number }, o: { maxVcpu: number; minDiskGb?: number }) {
+  const sizes: number[] = [];
+  for (let v = 1; v <= Math.max(1, o.maxVcpu); v *= 2) sizes.push(v);
+  return mix(available, sizes.map((v) => shapeAt(v, ratio, o.minDiskGb)));
+}
+
+// For a set of shapes: how many fit alone, and how many of each when the free capacity is split evenly between them.
+export function mix<S extends Shape>(available: { vcpu?: number; memoryMb?: number; storageGb?: number }, shapes: S[]) {
+  const k = Math.max(1, shapes.length);
+  const share = { vcpu: (available.vcpu ?? 0) / k, memoryMb: (available.memoryMb ?? 0) / k, storageGb: (available.storageGb ?? 0) / k };
+  return shapes.map((s) => ({ shape: s, alone: sellable(available, s), shared: sellable(share, s) }));
+}

@@ -75,6 +75,26 @@ vCPU'lar paylaşılan fiziksel çekirdeklerde çalışır ve sipariş ekranı bu
 - **İmaj:** bağlantının envanterindeki bir VM **şablonudur** (template). Şablon VMware tarafında
   hazırlanır.
 
+### Paket boyutlandırma: kapasite, dengeli boyut, otomatik fiyat, sihirbaz
+
+- **Paket formunda kapasite:** seçili her havuz için bu boyuttan kaç sunucu daha sığdığı ve ilk biten kaynak
+  (CPU, RAM, disk) canlı görünür. Ayrılmış türde sayı, sunucunun aşırı tahsis oranı kadar fazla yer tutmasıyla
+  hesaplanır.
+- **Dengeli boyut:** havuzun boş CPU, RAM ve diskinin birlikte biteceği oran (vCPU başına RAM ve disk). Form, girilen
+  vCPU için bu orana göre RAM ve disk önerir; tek tıkla uygulanır. Bu boyutta satılan paketler kaynak artığı
+  bırakmaz.
+- **Otomatik fiyat:** seçili havuzun [özel boyut kuralında](#özel-kaynaklı-sunucu-kuralları) birim fiyatlar varsa
+  (vCPU, GB RAM, GB disk) aylık fiyat bunlardan hesaplanabilir ve boyut değiştikçe güncellenir. Fiyat elle
+  yazılınca otomatik hesap kapanır.
+- **Paket sihirbazı** (Katalog → Paketler → Paket sihirbazı): bir havuz seçilir. Sihirbaz 1 vCPU'dan başlayıp
+  ikiye katlanarak seçilen en büyük boyuta kadar bir paket dizisi önerir.
+  - Oran **otomatik** (dengeli) ya da **elle** (vCPU başına RAM ve disk) seçilir.
+  - Fiyat birim fiyatlardan gelir: havuzun kuralındaki ya da sihirbaza girilen. Her satır elle düzenlenebilir.
+  - Her satırda iki sayı görünür. **Tek başına:** boş kapasitenin tamamı o pakete verilirse kaç adet sığar.
+    **Karışık:** kapasite seçili paketler arasında eşit bölünürse her birinden kaç adet sığar.
+  - Seçilen paketler tek seferde oluşturulur.
+  - Sayılar o anki boş kapasiteye göredir ve sunucu açıldıkça azalır.
+
 ## Sunucu türleri
 Tür (VPS, VDS ya da sizin tanımladığınız), bir paketin ve özel kaynak kuralının hangi adla ve hangi **garanti
 sınıfıyla** satıldığını söyleyen bir katalog kaydıdır. Yönetim: Ayarlar → Sunucular → Türler

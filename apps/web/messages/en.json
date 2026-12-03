@@ -10514,5 +10514,71 @@
       "close": "Close",
       "steps": "Time per step"
     }
+  },
+  "Sizing": {
+    "limit": {
+      "cpu": "CPU",
+      "ram": "RAM",
+      "disk": "disk"
+    },
+    "fit": {
+      "title": "Capacity",
+      "help": "How many more servers of this size fit in the chosen pools. The balanced size is the ratio at which a pool's free CPU, RAM and disk run out together, so no resource is left stranded.",
+      "pickPool": "Enter a size and pick at least one pool to see the capacity.",
+      "blocked": "this pool cannot sell this package",
+      "limit": "limited by {limit}",
+      "balance": "Balanced size: {memory} GB RAM · {disk} GB disk ({count} fit)",
+      "balanced": "The size is balanced with this pool's capacity"
+    },
+    "price": {
+      "auto": "Price automatically from the per-unit prices ({price})",
+      "autoOn": "Follows the size, from the pool's custom-size unit prices.",
+      "manual": "A price you typed. Turn on the switch above to compute it."
+    },
+    "wizard": {
+      "open": "Package wizard",
+      "title": "Package wizard",
+      "intro": "Proposes a ladder of packages from a pool's free capacity, starting at 1 vCPU and doubling, and shows how many of each fit. Edit the rows and create the ones you pick in one go.",
+      "where": "Pool",
+      "pool": "Resource pool",
+      "type": "Server type",
+      "free": "Free: {vcpu} vCPU · {memory} GB RAM · {disk} GB disk",
+      "full": "This pool has no free capacity, so no automatic ratio can be computed. You can set a ratio by hand.",
+      "dedicated": "A dedicated server takes its overcommit ratio more room from the pool; the counts include that.",
+      "shape": "Sizes",
+      "shapeHelp": "Automatic: RAM and disk per vCPU come from the ratio at which the pool's free resources run out together. Manual: you set the ratio.",
+      "mode": "Ratio",
+      "auto": "Automatic (balanced with the capacity)",
+      "autoHelp": "{memory} GB RAM and {disk} GB disk per vCPU",
+      "manual": "Manual",
+      "manualHelp": "Enter RAM and disk per vCPU",
+      "maxVcpu": "Largest package (vCPU)",
+      "memPerVcpu": "RAM per vCPU (GB)",
+      "diskPerVcpu": "Disk per vCPU (GB)",
+      "minDisk": "Smallest disk (GB)",
+      "minDiskHelp": "The least disk the images need.",
+      "pricing": "Price",
+      "pricingHelp": "The monthly price comes from the per-unit prices; a price typed on a row wins. The hourly price is monthly / 730.",
+      "fromRule": "The pool's custom-size unit prices: vCPU {vcpu}, GB RAM {memory}, GB disk {disk}",
+      "noRule": "The pool has no custom-size rule with unit prices; enter unit prices below.",
+      "unitVcpu": "Monthly per vCPU",
+      "unitMemory": "Monthly per GB RAM",
+      "unitDisk": "Monthly per GB disk",
+      "currency": "Currency",
+      "include": "Include",
+      "includeRow": "Include the {vcpu} vCPU package",
+      "disk": "Disk (GB)",
+      "price": "Monthly price",
+      "alone": "Alone",
+      "aloneHelp": "How many fit if the pool's whole free capacity went to this package",
+      "shared": "Mixed",
+      "sharedHelp": "How many of each fit if the free capacity is shared evenly between the chosen packages",
+      "tableHelp": "Alone: all of the capacity for this package. Mixed: the capacity split evenly between the chosen packages. The counts are for the free capacity now; they drop as servers are made.",
+      "needPrice": "Every chosen package needs a price: enter unit prices or type a price on the row.",
+      "cancel": "Cancel",
+      "create": "{count, plural, =0 {Pick packages} one {Create # package} other {Create # packages}}",
+      "created": "{count} packages created.",
+      "createdSome": "{count} packages were created, then one failed:"
+    }
   }
 }

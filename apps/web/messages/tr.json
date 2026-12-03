@@ -10514,5 +10514,71 @@
       "close": "Kapat",
       "steps": "Adım süreleri"
     }
+  },
+  "Sizing": {
+    "limit": {
+      "cpu": "CPU",
+      "ram": "RAM",
+      "disk": "disk"
+    },
+    "fit": {
+      "title": "Kapasite",
+      "help": "Seçili havuzlarda bu boyuttan kaç sunucu daha sığar. Dengeli boyut, havuzun boş CPU, RAM ve diskinin birlikte biteceği orandır; hiçbir kaynak boşta kalmaz.",
+      "pickPool": "Kapasiteyi görmek için boyutu girin ve en az bir havuz seçin.",
+      "blocked": "bu havuz bu paketi satamaz",
+      "limit": "{limit} ile sınırlı",
+      "balance": "Dengeli boyut: {memory} GB RAM · {disk} GB disk ({count} adet)",
+      "balanced": "Boyut bu havuzun kapasitesiyle dengeli"
+    },
+    "price": {
+      "auto": "Fiyatı birim fiyatlardan otomatik hesapla ({price})",
+      "autoOn": "Boyut değiştikçe havuzun özel boyut birim fiyatlarından hesaplanır.",
+      "manual": "Elle girilen fiyat. Otomatik hesap için yukarıdaki anahtarı açın."
+    },
+    "wizard": {
+      "open": "Paket sihirbazı",
+      "title": "Paket sihirbazı",
+      "intro": "Bir havuzun boş kapasitesinden 1 vCPU'dan başlayıp ikiye katlanan bir paket dizisi önerir; her satırda o paketten kaç adet sığdığını gösterir. Satırları düzenleyip seçtiklerinizi tek seferde oluşturabilirsiniz.",
+      "where": "Havuz",
+      "pool": "Kaynak havuzu",
+      "type": "Sunucu türü",
+      "free": "Boş: {vcpu} vCPU · {memory} GB RAM · {disk} GB disk",
+      "full": "Bu havuzda boş kapasite yok; otomatik oran hesaplanamıyor. Elle oran girebilirsiniz.",
+      "dedicated": "Ayrılmış (dedicated) türde her sunucu havuzdan aşırı tahsis oranı kadar fazla yer tutar; sayılar buna göre hesaplanır.",
+      "shape": "Boyutlar",
+      "shapeHelp": "Otomatik: vCPU başına RAM ve disk, havuzun boş kaynaklarının birlikte biteceği orandan gelir. Elle: oranı siz belirlersiniz.",
+      "mode": "Oran",
+      "auto": "Otomatik (kapasiteye göre dengeli)",
+      "autoHelp": "vCPU başına {memory} GB RAM, {disk} GB disk",
+      "manual": "Elle",
+      "manualHelp": "vCPU başına RAM ve diski siz girin",
+      "maxVcpu": "En büyük paket (vCPU)",
+      "memPerVcpu": "vCPU başına RAM (GB)",
+      "diskPerVcpu": "vCPU başına disk (GB)",
+      "minDisk": "En küçük disk (GB)",
+      "minDiskHelp": "İmajların gerektirdiği en az disk.",
+      "pricing": "Fiyat",
+      "pricingHelp": "Aylık fiyat birim fiyatlardan hesaplanır; satırda elle yazılan fiyat önceliklidir. Saatlik fiyat aylık / 730.",
+      "fromRule": "Havuzun özel boyut birim fiyatları: vCPU {vcpu}, GB RAM {memory}, GB disk {disk}",
+      "noRule": "Havuzda birim fiyatlı özel boyut kuralı yok; birim fiyatları aşağıya girin.",
+      "unitVcpu": "vCPU başına aylık",
+      "unitMemory": "GB RAM başına aylık",
+      "unitDisk": "GB disk başına aylık",
+      "currency": "Para birimi",
+      "include": "Dahil",
+      "includeRow": "{vcpu} vCPU paketini dahil et",
+      "disk": "Disk (GB)",
+      "price": "Aylık fiyat",
+      "alone": "Tek başına",
+      "aloneHelp": "Havuzun tüm boş kapasitesi yalnız bu pakete verilirse kaç adet sığar",
+      "shared": "Karışık",
+      "sharedHelp": "Boş kapasite seçili paketler arasında eşit paylaşılırsa her birinden kaç adet sığar",
+      "tableHelp": "Tek başına: kapasitenin tamamı bu pakete. Karışık: kapasite seçili paketler arasında eşit bölünürse. Sayılar şu anki boş kapasiteye göredir; sunucu açıldıkça azalır.",
+      "needPrice": "Her seçili paketin bir fiyatı olmalı: birim fiyat girin ya da satıra fiyat yazın.",
+      "cancel": "Vazgeç",
+      "create": "{count, plural, =0 {Paket seçin} one {# paket oluştur} other {# paket oluştur}}",
+      "created": "{count} paket oluşturuldu.",
+      "createdSome": "{count} paket oluşturuldu, sonraki başarısız oldu:"
+    }
   }
 }

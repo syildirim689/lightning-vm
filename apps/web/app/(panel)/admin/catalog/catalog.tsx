@@ -5,15 +5,16 @@ import { fold } from '../../../../lib/note-line';
 import { useQueryClient } from '@tanstack/react-query';
 import { useFormatter, useTranslations } from 'next-intl';
 import { parseAsString, useQueryState } from 'nuqs';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { I } from '../../../../components/icon';
-import { ButtonLink, CheckboxList, ConfirmButton, DataTable, undoToast, Empty, FieldGroup, Mono, Notice, NumberInput, PageHeader, SelectInput, StatusChip, TextInput } from '../../../../components/ui';
+import { ButtonLink, CheckboxList, ConfirmButton, DataTable, undoToast, Empty, FieldGroup, Mono, Notice, NumberInput, PageHeader, SelectInput, StatusChip, SwitchInput, TextInput } from '../../../../components/ui';
 import { apiFetch, useErrorText } from '../../../../lib/api';
 import { useApiForm } from '../../../../lib/form';
 import { downloadCsv } from '../../../../lib/csv';
 import { useApiAction, useApiQuery } from '../../../../lib/query';
-import { sellable } from '../../../../lib/sizing';
+import { sellable, unitPrice } from '../../../../lib/sizing';
 import { Applications } from './apps-ui';
+import { FitPanel, PackageWizard, ruleUnits } from './sizing-ui';
 import { ImageImports } from './image-imports';
 import { IsoLibrary } from './iso-ui';
 import { flag, Locations, PoolLocation, useLocations } from './locations-ui';
@@ -134,6 +135,7 @@ export default function Catalog() {
           <span className="flex-1"/>{packages.length > 0 && <Button variant="secondary" onPress={() => downloadCsv('packages', ['name', 'vcpu', 'memory_gb', 'disk_gb', 'price_monthly', 'currency', 'traffic_gb', 'locations', 'type'],
           packages.map((p) => [p.name, p.vcpu, p.memoryMb / 1024, p.diskGb, p.priceMonthly, p.currency, p.trafficGb ?? '', p.poolIds.map((id) => pools.find((x) => x.id === id)?.name ?? id).join(' / '), p.typeKey ?? '']))}>
           <I name="download" size={15}/>{t('export')}</Button>}
+          {pools.length > 0 && <PackageWizard pools={pools} taken={packages.map((x) => x.name)} currencies={currencies}/>}
           {pools.length > 0 && <FormModal title={t('packages.new')} label={t('packages.new')}>{(close) => <PackageForm pools={pools} images={images} taken={packages.map((x) => x.name)} onSaved={close}/>}</FormModal>}</div>
         {!pools.length && <Notice tone="warning"><span className="flex flex-wrap items-center gap-3">{t('packages.needPool')}
           <Button size="sm" variant="secondary" onPress={() => setTab('pools')}>{t('packages.toPools')}<I name="arrow-right" size={14}/></Button></span></Notice>}
@@ -474,6 +476,20 @@ function PackageForm({ pools, images, pkg, taken = [], onSaved }: { pools: Pool[
   const cannot = (p: Pool) => dedicated && p.guarantee === null;
   const blocked = pools.filter((p) => cannot(p) && poolIds.includes(p.id));
   const tooSmall = images.filter((i) => imageIds.includes(i.id) && i.minDiskGb > Number(f.values.diskGb));
+  const ts = useTranslations('Sizing');
+  const chosen = pools.filter((p) => poolIds.includes(p.id));
+  const shape = { vcpu: Number(f.values.vcpu), memoryMb: Number(f.values.memoryMb), diskGb: Number(f.values.diskGb) };
+  // Automatic price: from the per-unit prices of the first chosen pool that sells by the unit (its custom rule); it
+  // follows the size while on. Off, the price is the admin's own.
+  const units = chosen.map(ruleUnits).find(Boolean) ?? null;
+  const [autoPrice, setAutoPrice] = useState(false);
+  const unitTotal = units && shape.vcpu > 0 && shape.memoryMb > 0 && shape.diskGb > 0 ? unitPrice(shape, units).toFixed(2) : '';
+  useEffect(() => {
+    if (!autoPrice || !units || !unitTotal) return;
+    if (f.values.priceMonthly !== unitTotal) f.set('priceMonthly')(unitTotal);
+    if (f.values.currency !== units.currency) f.set('currency')(units.currency);
+    if (f.values.priceHourly) f.set('priceHourly')('');
+  }, [autoPrice, unitTotal]); // eslint-disable-line react-hooks/exhaustive-deps
   return <form className="flex flex-col gap-4" noValidate
     onSubmit={async (e) => { e.preventDefault();
       const body = { ...f.values, priceMonthly: f.values.priceMonthly.replace(',', '.'), priceHourly: (f.values.priceHourly || hourly).replace(',', '.'), poolIds, imageIds, typeKey: f.values.typeKey || undefined };
@@ -490,8 +506,14 @@ function PackageForm({ pools, images, pkg, taken = [], onSaved }: { pools: Pool[
       <NumberInput label={`${t('col.disk')} (GB)`} value={num(f.values.diskGb)} onChange={(v) => f.set('diskGb')(str(v))} minValue={1} maxValue={65536} step={10} error={f.fieldError('diskGb')}/>
       <NumberInput label={t('packages.traffic')} value={num(f.values.trafficGb)} onChange={(v) => f.set('trafficGb')(str(v))} minValue={1} step={100} error={f.fieldError('trafficGb')} help={t('packages.trafficHelp')}/>
     </FieldGroup>
+    <FieldGroup title={ts('fit.title')} description={ts('fit.help')} cols={1}>
+      <FitPanel pools={chosen} shape={shape} dedicated={!!dedicated} onBalance={(s) => { f.set('memoryMb')(String(s.memoryMb)); f.set('diskGb')(String(s.diskGb)); }}/>
+    </FieldGroup>
     <FieldGroup title={t('form.pricing')} cols={3}>
-      <TextInput format="money" label={t('packages.priceMonthly')} value={f.values.priceMonthly} onChange={f.set('priceMonthly')} error={f.fieldError('priceMonthly')} placeholder="9.90"/>
+      {units && <div className="sm:col-span-3"><SwitchInput isSelected={autoPrice} onChange={setAutoPrice}
+        label={ts('price.auto', { price: unitTotal ? format.number(Number(unitTotal), { style: 'currency', currency: units.currency }) : '–' })}/></div>}
+      <TextInput format="money" label={t('packages.priceMonthly')} value={f.values.priceMonthly} onChange={(v) => { setAutoPrice(false); f.set('priceMonthly')(v); }} error={f.fieldError('priceMonthly')} placeholder={unitTotal || '9.90'}
+        help={autoPrice ? ts('price.autoOn') : units ? ts('price.manual') : undefined}/>
       <TextInput format="money" label={t('packages.priceHourly')} value={f.values.priceHourly} onChange={f.set('priceHourly')} error={f.fieldError('priceHourly')} placeholder={hourly || '0.0136'} help={t('form.hourlyHelp')}/>
       <SelectInput label={t('packages.currency')} value={f.values.currency} onChange={f.set('currency')} options={currencies.map((c) => ({ id: c, label: c }))} error={f.fieldError('currency')}/>
     </FieldGroup>
