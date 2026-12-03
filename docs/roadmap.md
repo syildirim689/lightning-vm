@@ -9,8 +9,8 @@ yalnızca **olmayanlar** ve **denenmemiş olanlar** durur. Tarih ya da söz veri
   parolası, parola sıfırlama ve tarayıcı konsolu (root olarak otomatik oturum) denendi. vCenter'daki kabul testleri
   ([provisioning.md](provisioning.md), [console.md](console.md)) yapılmadı.
 - **Tarayıcı konsolu:** noVNC ile çalışır; bağımsız ESXi'de ve Proxmox VE 9.3'de uçtan uca denendi; Proxmox dışındaki diğer hipervizörlerde yok.
-- **Proxmox VE, XCP-ng, oVirt, Hyper-V, KVM (libvirt):** gerçek bir sunucuda çalıştırılmadı. Incus yalnızca
-  konteynerlerle, tek bir Incus 6.0 sunucusunda denendi (sanal makine, LXD ve küme denenmedi).
+- **XCP-ng, oVirt, Hyper-V:** gerçek bir sunucuda çalıştırılmadı. Proxmox VE 9.3'te, Incus 6.0'da (konteyner ve sanal
+  makine; LXD ve küme denenmedi) ve KVM'de (libvirt 10.0; oluşturma, güç, silme) gerçek hostta denendi.
 - **Ödeme:** beş tahsilat entegrasyonundan (iyzico, PayTR, Craftgate, Param, Stripe) hiçbiri gerçek bir üye işyeri
   hesabıyla denenmedi.
 - **e-Fatura:** İzibiz ve Uyumsoft dışındaki entegratörler denenmedi; mükellef alıcıya e-Fatura gönderimi hiçbirinde

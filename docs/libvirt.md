@@ -8,8 +8,10 @@ VMware adaptörüyle aynı sözleşmeyi konuşur: [adapter-contract.md](adapter-
 > [!WARNING]
 > KVM desteği **ilk sürümdür**. Kabuk betikleri gerçek Linux'ta, libvirt araçlarını taklit eden sahte bir `virsh`
 > ile uçtan uca; SSH tarafı (host anahtarı sabitleme, parola ve anahtarla giriş) adaptörün gerçek imajıyla gerçek
-> bir OpenSSH sunucusuna karşı sınandı. **Gerçek bir libvirt/KVM hostunda henüz hiç çalıştırılmadı.** Üretimde
-> kullanmadan önce bir test hostunda deneyin.
+> bir OpenSSH sunucusuna karşı sınandı. Sonra **gerçek bir hostta (Ubuntu 24.04, libvirt 10.0, QEMU 8.2, iç içe
+> KVM)** anahtarla giriş, keşif, şablondan sunucu oluşturma (ağ, sunucu adı, SSH anahtarı, disk boyutu), güç işlemleri
+> ve silme denendi; bulunan hata 0.13.2'de düzeltildi. Snapshot, ek disk, boyut değiştirme ve ISO o hostta
+> denenmedi. Üretimde kullanmadan önce bir test hostunda deneyin.
 
 ## Hostu hazırlamak
 

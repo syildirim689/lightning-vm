@@ -172,8 +172,9 @@ What is not the same everywhere (the table under "Platform kapsamı" above has e
   computed inside the panel from its own data and nothing acts without a click; no migration
   ([docs/ux-review.md](docs/ux-review.md), Turkish; [docs/smart-features.md](docs/smart-features.md#günlük-işi-kolaylaştıranlar);
   [CHANGELOG.md](CHANGELOG.md)).
-- **Real hardware:** only the Incus adapter (containers, Incus 6.0) ran against a real server. VMware was tested
-  mostly against the govmomi simulator; Proxmox VE, XCP-ng, oVirt, Hyper-V and libvirt against imitations only.
+- **Real hardware:** Proxmox VE 9.3, Incus 6.0 (containers and virtual machines), libvirt 10.0 (create, power,
+  delete) and a standalone ESXi 8.0.3 ran against real servers. VMware was otherwise tested mostly against the govmomi
+  simulator; XCP-ng, oVirt and Hyper-V against imitations only.
 - **Upgrading:** the last rounds changed behaviour an operator can notice: a full audit of the API, worker,
   web UI, adapters and installer (49 changes, most of them in billing), then round one of the security audit below
   (Param payments confirmed by hand, signed backups, closed sign-in routes) and round two (the panel is on hold
