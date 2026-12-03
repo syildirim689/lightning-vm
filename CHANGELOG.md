@@ -14,6 +14,19 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-03
+
+Fifteenth public release, still **beta**. No migrations; the API is unchanged.
+
+### Added
+
+- Package form: how many more servers of the size fit in each chosen pool and which resource runs out first, live;
+  the balanced size (RAM and disk per vCPU at which the pool's free resources run out together), applied with one
+  click; the monthly price computed from the pool's custom-size unit prices, following the size.
+- Package wizard (Catalog → Packages): a ladder of packages (1, 2, 4, 8 … vCPU) cut from a pool's free capacity at
+  the balanced or a manual ratio, priced from unit prices, with how many fit alone and when the capacity is shared;
+  the chosen ones are created in one go.
+
 ## [0.13.2] - 2026-12-03
 
 Fourteenth public release, still **beta**. No migrations.
@@ -762,7 +775,8 @@ First tagged version.
 - Settings: branding, SMTP, CAPTCHA, SMS providers, payment methods and notification rules.
 - Updates and backups from the panel, monitoring and alerts.
 
-[Unreleased]: https://github.com/syildirim689/lightning-vm/compare/v0.13.2...HEAD
+[Unreleased]: https://github.com/syildirim689/lightning-vm/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/syildirim689/lightning-vm/compare/v0.13.2...v0.14.0
 [0.13.2]: https://github.com/syildirim689/lightning-vm/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/syildirim689/lightning-vm/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/syildirim689/lightning-vm/compare/v0.12.0...v0.13.0
