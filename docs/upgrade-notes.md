@@ -5,6 +5,13 @@ madde neyin değiştiğini ve işletmecinin yapması gereken bir şey varsa onu 
 davranışı değiştirmeyen işler burada yoktur. Tahsilat çalıştırması API içinde beş dakikada bir çalışır; yani "ilk
 çalıştırma" yükseltmeden birkaç dakika sonradır.
 
+## 0.13.2 (beta): KVM (libvirt) Ubuntu 24.04 hostlarında sunucu oluşturma (2026-12-03)
+
+- **KVM (libvirt):** Ubuntu 24.04'teki libvirt 10.0 ile sunucu oluşturma "VM_HAS_NO_DISK" hatasıyla başarısız
+  oluyordu; düzeltildi. Yapılacak bir şey yok. Migration yok.
+- **Incus:** `images:` deposunun cloud imajlarında SSH sunucusu yoktur; SSH'lı imaj hazırlama adımları
+  [incus.md](incus.md)'de.
+
 ## 0.13.1 (beta): Proxmox konsolu, ESXi'de ISO'dan açılış (2026-12-02)
 
 - **Proxmox konsolu:** Proxmox VM'lerinin tarayıcı konsolu panelde açılır. API anahtarının `VM.Console` yetkisi
@@ -262,7 +269,7 @@ otomasyonundan çağıran ya da çıktısını okuyan işletmeci şunlara bakmal
 | `get.sh` seçtiği dili `install.sh`'e her zaman `--lang` ile geçirir; iletileri iki dillidir (uçbirim olmayan İngilizce çıktıda `OK    source at vX.Y.Z` satırı aynı kaldı); `install.sh`'in standart girdisi `/dev/null`'dır | `get.sh` çıktısını okuyanlar | — |
 | Paneldeki sürüm etiketi "Erken sürüm / Early build" yerine "Beta" yazar; paketlerin `package.json` sürümü `0.4.0` | — | — |
 
-**Sürüm numarası.** Yayımlanan sürümler `v0.1.0`, `v0.4.0`, `v0.5.0`, `v0.5.1`, `v0.6.0`, `v0.7.0`, `v0.8.0`, `v0.9.0`, `v0.10.0`, `v0.11.0`, `v0.12.0`, `v0.13.0` ve `v0.13.1`'dır. `0.1.1`-`0.3.0` numaraları yalnızca iç test
+**Sürüm numarası.** Yayımlanan sürümler `v0.1.0`, `v0.4.0`, `v0.5.0`, `v0.5.1`, `v0.6.0`, `v0.7.0`, `v0.8.0`, `v0.9.0`, `v0.10.0`, `v0.11.0`, `v0.12.0`, `v0.13.0`, `v0.13.1` ve `v0.13.2`'dır. `0.1.1`-`0.3.0` numaraları yalnızca iç test
 kurulumlarında kullanıldı ve yayımlanmadı; depoyu GitHub'dan alan bir kurulumda bu etiketler yoktur. `v0.1.0`'dan
 yükseltenler bu sayfanın **tamamını** okumalıdır: aşağıdaki bütün turlar bu sürümün içindedir.
 

@@ -12,8 +12,9 @@ olacağını seçtiğiniz **imajın türü** belirler.
 > Incus desteği **ilk sürümdür**. Adaptör **gerçek bir Incus 6.0 sunucusunda (Ubuntu 24.04, ARM64) konteynerlerle
 > uçtan uca çalıştırıldı**: giriş ve parmak izi, keşif, Debian 12 imajından sunucu oluşturma (cloud-init'in tamamı),
 > güç işlemleri, snapshot, ek disk, boyut değiştirme, devralma, silme. O denemede bulunan hatalar düzeltildi.
-> **Denenmeyenler:** sanal makineler (deneme sunucusunda KVM yoktu), LXD, kümeler, `dir` dışındaki depolama
-> sürücüleri. Üretimde kullanmadan önce kendi sunucunuzda deneyin.
+> Sonra **Incus 6.0 (Ubuntu 24.04, x86-64, iç içe KVM)** üzerinde **sanal makine** ve konteyner oluşturma (ağ,
+> sunucu adı, SSH anahtarı, disk boyutu), güç işlemleri ve silme denendi.
+> **Denenmeyenler:** LXD, kümeler, `dir` dışındaki depolama sürücüleri. Üretimde kullanmadan önce kendi sunucunuzda deneyin.
 
 ## Sunucuyu hazırlamak
 
@@ -106,6 +107,19 @@ incus image copy images:debian/12/cloud local: --alias debian-12-konteyner
 
 `--vm` ile indirilen imajdan **sanal makine**, onsuz indirilenden **konteyner** oluşur. Sonra panelde bağlantıyı
 yenileyip imajı Yönetim → İmajlar'da eşleyin.
+
+`images:` deposundaki cloud imajlarında **SSH sunucusu yoktur**: sunucu açılır, ağı ve anahtarı gelir ama 22. port
+kapalıdır. Müşterinin SSH ile girebilmesi için imajı bir kez hazırlayıp yeni imaj olarak yayımlayın (sanal makine
+için komutlara `--vm` ekleyin):
+
+```bash
+incus launch images:ubuntu/24.04/cloud hazirlik
+incus exec hazirlik -- cloud-init status --wait
+incus exec hazirlik -- sh -c "apt-get update && apt-get install -y openssh-server && cloud-init clean --logs --machine-id"
+incus stop hazirlik
+incus publish hazirlik --alias ubuntu-24-ssh
+incus delete hazirlik
+```
 
 Panel her yeni sunucuya ağ ayarlarını, sunucu adını, SSH anahtarlarını, root parolasını, uygulama kurulumunu ve
 güncelleme bildiricisini Incus'un cloud-init ayarlarıyla (`cloud-init.user-data`, `cloud-init.network-config`)
