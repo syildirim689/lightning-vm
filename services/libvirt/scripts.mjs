@@ -31,7 +31,7 @@ is_template() { case "$1" in template-*|tpl-*|template_*|tpl_*) return 0 ;; esac
 blk() { $V domblklist "$1" --details 2>/dev/null | awk -v want="$2" '$2 == want { t = $3; sub(/^ *[^ ]+ +[^ ]+ +[^ ]+ +/, ""); print t "\t" $0 }'; }
 # Hard disks of a domain: target, source file and size in bytes, in device order.
 disks() { blk "$1" disk | while IFS="$(printf '\t')" read -r t src; do [ "$src" = - ] && continue
-  size=$($V domblkinfo "$1" "$t" --bytes 2>/dev/null | awk '/^Capacity:/ { print $2 }'); printf '%s\t%s\t%s\n' "$t" "$src" "$size"; done; }
+  size=$($V domblkinfo "$1" "$t" 2>/dev/null | awk '/^Capacity:/ { print $2 }'); printf '%s\t%s\t%s\n' "$t" "$src" "$size"; done; }
 # The copy job writes the panel's note last: a domain that carries it is complete.
 finished() { $V desc "$1" 2>/dev/null | grep -q 'Managed by Lightning VM'; }
 # Whether a job still has its process (a status file not a minute old counts: the job may only just have been started).
