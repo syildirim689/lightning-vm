@@ -386,7 +386,7 @@ bakın.
 | Kullanım grafikleri (geçmiş) | ✓ | ✓ (dakikada bir) | yok (boş) | yok (boş) | yok (boş) | yok (boş) | yok (boş) |
 | Trafik sayımı ve kota uyarısı | ✓ | ✓ | yok | yok | yok | yok | yok |
 | Sunucu başına işlemci ölçümü ⁴ | ✓ | ✓ | yok | yok | ✓ | yok | yok |
-| Tarayıcı konsolu | ✓ ⁵ | yok | yok | yok | yok | yok | yok |
+| Tarayıcı konsolu | ✓ ⁵ | ✓ (VNC proxy) | yok | yok | yok | yok | yok |
 | Firewall | ✓ ⁶ | yok | yok | yok | yok | yok | yok |
 | Kota dolunca hız sınırlama | ✓ ⁶ | yok | yok | yok | yok | yok | yok |
 | Özel ağlar | ✓ ⁶ | yok | yok | yok | yok | yok | yok |

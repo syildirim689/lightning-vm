@@ -6,7 +6,8 @@ adaptörüyle aynı sözleşmeyi konuşur: [adapter-contract.md](adapter-contrac
 
 > [!WARNING]
 > Proxmox desteği **ilk sürümdür**. Adaptör, Proxmox API'sinin davranışını taklit eden testlerle sınandı;
-> **gerçek bir Proxmox VE sunucusunda henüz denenmedi.** Üretimde kullanmadan önce bir test düğümünde deneyin.
+> gerçek bir Proxmox VE 9.3 sunucusunda **yalnızca bağlantı, keşif ve tarayıcı konsolu** denendi; diğer işlemler
+> gerçek bir düğümde denenmedi. Üretimde kullanmadan önce bir test düğümünde deneyin.
 
 ## Bağlantı eklemek
 
