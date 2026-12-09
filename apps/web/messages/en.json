@@ -129,6 +129,9 @@
     "workerStale": "May be stuck (last signal {time})"
   },
   "errors": {
+    "RECORDING_MISSING": "The recording file is not there (deleted after its retention, or never written).",
+    "RECORDING_DAMAGED": "The recording file could not be read.",
+    "CONSOLE_RECORDING_FAILED": "The session recording could not be started.",
     "LOCATION_BUSY": "This location is too busy to take new servers right now. Choose another one or try again later.",
     "VM_NAME_NOT_SET": "The VM was made but could not be given its name in ESXi/vCenter; it kept its lvm-id name.",
     "DATASTORE_FULL": "No datastore in this location has room for a disk of this size.",
@@ -1387,6 +1390,9 @@
     "fixHelp": "If the password was changed, type the new one. If the certificate was renewed, test the connection: the certificate it presents now is shown so you can verify and pin it. Then save."
   },
   "Console": {
+    "recordedTitle": "This session is recorded",
+    "recordedScreen": "The screen is recorded for administrators to review.",
+    "recordedInput": "The screen and keyboard and mouse input (what you type included) are recorded for administrators to review.",
     "title": "Console: {name}",
     "osLogin": "The console connects to the virtual machine's screen; it does not bypass the operating system's login. A user name and password are still needed.",
     "cad": "Send Ctrl+Alt+Del",
@@ -1421,6 +1427,7 @@
       "failed": "Failed (code {code})."
     },
     "reason": {
+      "CONSOLE_RECORDING_FAILED": "The console was not opened because its recording could not be started (the recording storage cannot be written). Tell your administrator.",
       "CONSOLE_SESSION_INVALID": "The console session is invalid, expired or already used. Open the console again.",
       "CONSOLE_REVOKED": "The console was closed: the session ended or access was withdrawn.",
       "CONSOLE_EXPIRED": "The console reached its maximum duration and was closed. You can open it again.",
@@ -4257,11 +4264,51 @@
     }
   },
   "Settings": {
+    "logging": {
+      "saved": "Logging settings saved.",
+      "save": "Save",
+      "requests": "Activity log",
+      "requestsHelp": "Everything people do in the panel and the API, kept readable: who, what, when, from where and how it went.",
+      "levels": {
+        "off": "Off",
+        "writes": "Changes",
+        "all": "Everything"
+      },
+      "levelHelp": {
+        "off": "No request log; the audit log still works.",
+        "writes": "Every request that changes something (create, edit, delete, sign-in attempts). Recommended.",
+        "all": "Also every read and every page opened. The most detailed; the database grows faster."
+      },
+      "bodies": "Keep the data sent too (request body)",
+      "masked": "Passwords, keys, tokens, codes, card and IBAN numbers and private keys are never written: they show as *** in the log.",
+      "retention": "Retention",
+      "retentionHelp": "Entries past their time are deleted once a day. 0 keeps forever.",
+      "days": {
+        "requestDays": "Activity log (days)",
+        "auditDays": "Audit log (days)",
+        "recordingDays": "Console recordings (days)"
+      },
+      "forever": "Kept forever.",
+      "daysHelp": "Older than {n} days is deleted.",
+      "console": "Console (VNC) recording",
+      "consoleHelp": "Console sessions are recorded with their screen, compressed, and can be watched in the panel. Applies to sessions opened from now on.",
+      "recordConsole": "Record console sessions",
+      "recordInput": "Record the keyboard and mouse too",
+      "inputWarning": "Keyboard recording keeps everything typed in the console, operating system passwords included. Turn it on only when really needed and limit who can see recordings.",
+      "notifyUser": "Tell the person opening the console that it is recorded",
+      "notifyWarning": "People will not see that they are recorded. Make sure you inform them another way, as GDPR/KVKK requires.",
+      "privacy": "Recordings are kept on the panel server in their own volume (console_recordings); every viewing and deletion is audited.",
+      "view": "See the logs",
+      "viewHelp": "In the tabs of the audit page.",
+      "openActivity": "Activity log",
+      "openRecordings": "Console recordings"
+    },
     "eyebrow": "People and settings",
     "title": "Settings",
     "intro": "Branding, e-mail, bot protection, SMS and notification rules. Every integration can be tested before you save it.",
     "readOnly": "You can see the settings but not change them.",
     "tabs": {
+      "logging": "Logging",
       "general": "General",
       "branding": "Branding",
       "mail": "E-mail",
@@ -6117,6 +6164,11 @@
   },
   "Activity": {
     "actions": {
+      "auth_logout": "Signed out",
+      "console_recording_viewed": "Console recording watched",
+      "console_recording_deleted": "Console recording deleted",
+      "settings_logging": "Logging settings changed",
+      "audit_request_log_exported": "Activity log downloaded",
       "auth_address_proven": "Address proven by its owner; earlier sign-in methods removed",
       "auth_login": "Signed in",
       "auth_password_step": "Password accepted, second step pending",
@@ -10580,5 +10632,76 @@
       "created": "{count} packages created.",
       "createdSome": "{count} packages were created, then one failed:"
     }
+  },
+  "Logs": {
+    "tabs": {
+      "events": "Audit",
+      "activity": "Activity",
+      "recordings": "Console recordings"
+    },
+    "search": "Search",
+    "searchPlaceholder": "Path, e-mail, IP or details",
+    "kind": "Kind",
+    "result": "Result",
+    "all": "All",
+    "ok": "Successful",
+    "okShort": "OK",
+    "failed": "Failed",
+    "methods": {
+      "WRITE": "Changes",
+      "VIEW": "Page views",
+      "GET": "Reads (GET)",
+      "POST": "Creates (POST)",
+      "PUT": "Saves (PUT)",
+      "PATCH": "Edits (PATCH)",
+      "DELETE": "Deletes (DELETE)"
+    },
+    "from": "From",
+    "to": "To",
+    "export": "Download CSV",
+    "userFilter": "Only {who}",
+    "clear": "Clear",
+    "onlyUser": "Only this person's actions",
+    "filterBy": "Filter by {v}",
+    "empty": "Nothing matches. Reads are not shown while logging is off or keeps only changes.",
+    "anonymous": "Someone not signed in",
+    "opened": "opened “{title}”",
+    "did": "sent a {method} request",
+    "viaToken": "API token",
+    "impersonated": "Signed in as",
+    "ms": "{n} ms",
+    "details": "Details",
+    "requestId": "Request id",
+    "shown": "{n} entries shown",
+    "more": "More",
+    "recordingOff": "Console recording is off; new sessions are not recorded.",
+    "openSettings": "Logging settings",
+    "recSearch": "E-mail, VM or server name",
+    "noRecordings": "No console recordings yet.",
+    "recStatus": {
+      "issued": "Waiting",
+      "recording": "Recording",
+      "done": "Done",
+      "failed": "Failed"
+    },
+    "withInput": "With keyboard",
+    "play": "Play",
+    "pause": "Pause",
+    "again": "Again",
+    "restart": "To the start",
+    "position": "Position",
+    "speed": "Speed",
+    "skipIdle": "Skip idle time",
+    "delete": "Delete",
+    "deleteTitle": "Delete this console recording?",
+    "deleteBody": "The recording file is deleted for good and cannot be brought back. The deletion is audited.",
+    "cancel": "Cancel",
+    "deleted": "Recording deleted.",
+    "truncated": "Recording cut short",
+    "closePlayer": "Close",
+    "loadingRecording": "Downloading and unpacking the recording…",
+    "typed": "Typed and clicked",
+    "nothingTyped": "No input up to here.",
+    "typedCount": "{n} inputs in all"
   }
 }

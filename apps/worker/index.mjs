@@ -9,6 +9,7 @@ import { Redis } from 'ioredis';
 import { writeFile } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { withLock } from './lock.mjs';
+import { pruneLogs, recordingEvent } from './logs.mjs';
 // Names this copy in the heartbeat table (the container's host name in Docker).
 const instance = process.env.WORKER_NAME || hostname();
 // Operations mostly wait (on an adapter task, on a guest): many can be open at once, and a long one (a clone, a backup
@@ -102,6 +103,10 @@ const anomaliesOnce = () => withLock(redis, 'lock:anomalies', 900, async () => {
   await runAnomalies(pool, notify, log).catch((e) => log('error', 'anomalies_failed', { code: e.code, error: String(e.message).slice(0, 200) }));
 }, { log });
 const anomalyStart = setTimeout(anomaliesOnce, 120_000);
+// The logs' retention (logs.mjs): once a day, the first run ten minutes after the start.
+const pruneOnce = () => withLock(redis, 'lock:logs', 3600, () => pruneLogs(pool, log).catch((e) => log('error', 'logs_prune_failed', { code: e.code, error: String(e.message).slice(0, 200) })), { log });
+const pruneStart = setTimeout(pruneOnce, 600_000);
+const pruneTimer = setInterval(pruneOnce, 24 * 3600_000);
 const anomalyTimer = setInterval(anomaliesOnce, (Number(process.env.ANOMALY_MINUTES) || 60) * 60000);
 // "Measure now" from the energy page.
 const powerWorker = new Worker('power', () => powerOnce(true), { connection: redis.duplicate(), concurrency: 1 });
@@ -154,6 +159,7 @@ async function copyConsoleEvents() {
         const [kind, name] = String(event).startsWith('terminal_') ? ['terminal', event.slice(9)] : ['console', event];
         await pool.query('INSERT INTO audit_events (actor_id, action, outcome, resource_id, metadata, created_at) VALUES ($1, $2, $3, $4, $5, $6)',
           [uuid.test(userId ?? '') ? userId : null, `${kind}.${name}`, outcomes[name] ?? 'failure', vm || null, metadata, at ?? new Date().toISOString()]);
+        if (kind === 'console') await recordingEvent(pool, f);
         await events.xack('console:events', 'audit', id);
       }
     } catch (e) {
@@ -166,7 +172,7 @@ async function copyConsoleEvents() {
 }
 copyConsoleEvents();
 
-async function close() { if (closing) return; closing = true; clearInterval(timer); clearInterval(recoveryTimer); clearInterval(reconcileTimer); clearInterval(powerTimer); clearInterval(scanTimer); clearInterval(anomalyTimer); clearTimeout(anomalyStart); await worker.close(); await firewallWorker.close(); await isoWorker.close(); await powerWorker.close(); await abuseWorker.close(); await firewalls.close(); await rdnsQueue.close(); await isos.close(); await maintenance.close(); await operations.close(); events.disconnect(); redis.disconnect(); await pool.end();
+async function close() { if (closing) return; closing = true; clearInterval(timer); clearInterval(recoveryTimer); clearInterval(reconcileTimer); clearInterval(powerTimer); clearInterval(scanTimer); clearInterval(anomalyTimer); clearTimeout(anomalyStart); clearInterval(pruneTimer); clearTimeout(pruneStart); await worker.close(); await firewallWorker.close(); await isoWorker.close(); await powerWorker.close(); await abuseWorker.close(); await firewalls.close(); await rdnsQueue.close(); await isos.close(); await maintenance.close(); await operations.close(); events.disconnect(); redis.disconnect(); await pool.end();
   // BullMQ leaves a connection it was handed open (the workers' redis.duplicate()), and that kept the process alive
   // until Docker killed it: two minutes in every update. Everything that had to finish has finished above.
   process.exit(0);

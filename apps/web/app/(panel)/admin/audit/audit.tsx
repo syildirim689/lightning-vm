@@ -1,7 +1,8 @@
 "use client";
-// The audit log for staff with audit.view: search (action, e-mail, IP, details), outcome and category filters
-// kept in the URL, 50 events a page, each event's details on demand.
-import { Button, Card, SearchField, toast } from '@heroui/react';
+// The logs for staff with audit.view, in three tabs: the audit log (search by action, e-mail, IP, details; outcome
+// and category filters kept in the URL, 50 events a page, each event's details on demand), the activity log (every
+// request and page, activity-log.tsx) and the recorded console sessions (recordings.tsx).
+import { Button, Card, SearchField, Tabs, toast } from '@heroui/react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { parseAsString, useQueryState } from 'nuqs';
 import React, { useState } from 'react';
@@ -13,12 +14,21 @@ import { Mono, PageHeader, SelectInput, StatusChip } from '../../../../component
 import { apiFetch, useErrorText } from '../../../../lib/api';
 import { downloadCsv } from '../../../../lib/csv';
 import { useApiQuery } from '../../../../lib/query';
+import ActivityLog from './activity-log';
+import Recordings from './recordings';
 
 const viewKeys = VIEW_LISTS['admin-audit'];
 type Page = { events: AuditEvent[]; nextBefore: string | null; categories: string[] };
 
+const tabs = ['events', 'activity', 'recordings'] as const;
+type Tab = (typeof tabs)[number];
+const tabIcon = { events: <I name="shield-check" size={15}/>, activity: <I name="scroll-text" size={15}/>, recordings: <I name="monitor-play" size={15}/> };
+
 export default function Audit() {
   const t = useTranslations('Activity');
+  const tl = useTranslations('Logs');
+  const [tabQ, setTab] = useQueryState('tab', parseAsString.withDefault('events'));
+  const tab: Tab = tabs.includes(tabQ as Tab) ? tabQ as Tab : 'events';
   const format = useFormatter();
   const label = useActionLabel();
   const [q, setQ] = useQueryState('q', parseAsString.withDefault(''));
@@ -41,10 +51,17 @@ export default function Audit() {
   const pick = (v: string) => <button type="button" className="hover:text-accent hover:underline" title={t('filterBy', { v })} onClick={() => setQ(v)}>{v}</button>;
 
   return <>
-    <PageHeader eyebrow={t('eyebrow')} title={t('title')} description={t('intro')} actions={events.length > 0 && <Button variant="secondary"
+    <PageHeader eyebrow={t('eyebrow')} title={t('title')} description={t('intro')} actions={tab === 'events' && events.length > 0 && <Button variant="secondary"
       onPress={() => downloadCsv('audit', ['time', 'action', 'outcome', 'actor', 'ip', 'details'], events.map((e) => [e.at, e.action, e.outcome, e.actorEmail ?? e.actorId ?? '', e.ip ?? '', JSON.stringify(e.metadata ?? {})]))}>
       <I name="download" size={16}/>{t('export')}</Button>}/>
-    <Card><Card.Content className="flex flex-col gap-4">
+    <Tabs selectedKey={tab} onSelectionChange={(k) => void setTab(k === 'events' ? null : String(k))} className="mb-4">
+      <Tabs.ListContainer><Tabs.List aria-label={t('title')}>
+        {tabs.map((k) => <Tabs.Tab key={k} id={k}>{tabIcon[k]}<span className="ml-1.5">{tl(`tabs.${k}`)}</span><Tabs.Indicator/></Tabs.Tab>)}
+      </Tabs.List></Tabs.ListContainer>
+    </Tabs>
+    {tab === 'activity' && <ActivityLog/>}
+    {tab === 'recordings' && <Recordings/>}
+    {tab === 'events' && <Card><Card.Content className="flex flex-col gap-4">
       <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end">
         <SearchField aria-label={t('search')} value={q} onChange={(v) => setQ(v || null)} className="w-full md:w-80">
           <SearchField.Group><SearchField.SearchIcon/><SearchField.Input placeholder={t('searchPlaceholder')}/><SearchField.ClearButton/></SearchField.Group>
@@ -87,6 +104,6 @@ export default function Audit() {
         catch (e) { toast.danger(error(e)); }
         finally { setBusy(false); }
       }}><I name="chevrons-down" size={15}/>{t('more')}</Button></div>}
-    </Card.Content></Card>
+    </Card.Content></Card>}
   </>;
 }

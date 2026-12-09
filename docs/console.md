@@ -86,6 +86,11 @@ arayüz bunları çevirerek gösterir.
 Bilinen sınır: kullanıcı başına sınır ve iptal, tek bir geçit örneği için tasarlandı. Birden fazla
 geçit örneği çalıştırmak için ortak bir sayaç gerekir.
 
+## Oturum kaydı
+
+Konsol oturumları panelden açılan bir ayarla sıkıştırılmış olarak kaydedilip panelde oynatılabilir;
+ayrıntılar [logging.md](logging.md) içindedir.
+
 ## Tarayıcı istemcisi (noVNC)
 Ekranı [noVNC](https://github.com/novnc/noVNC) (MPL-2.0, `@novnc/novnc` 1.7.0) çizer. Web uygulamasıyla birlikte
 derlenir ve yalnızca konsol sayfası açılınca tarayıcıda yüklenir; kurulacak, indirilecek veya klasöre konacak hiçbir

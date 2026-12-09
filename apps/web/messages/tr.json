@@ -129,6 +129,9 @@
     "workerStale": "Yanıt vermiyor olabilir (son sinyal {time})"
   },
   "errors": {
+    "RECORDING_MISSING": "Kayıt dosyası yok (saklama süresi dolup silinmiş ya da hiç yazılmamış).",
+    "RECORDING_DAMAGED": "Kayıt dosyası okunamadı.",
+    "CONSOLE_RECORDING_FAILED": "Oturum kaydı başlatılamadı.",
     "LOCATION_BUSY": "Bu konum yoğunluk nedeniyle şu an yeni sunucu almıyor. Başka bir konum seçin ya da daha sonra deneyin.",
     "VM_NAME_NOT_SET": "VM oluştu ama ESXi/vCenter’da istenen ad verilemedi; lvm-kimlik adıyla kaldı.",
     "DATASTORE_FULL": "Bu konumdaki hiçbir datastore’da bu boyutta bir diske yer yok.",
@@ -1387,6 +1390,9 @@
     "fixHelp": "Parola değiştiyse yenisini yazın. Sertifika yenilendiyse bağlantıyı test edin: şu an sunduğu sertifika gösterilir, doğrulayıp sabitleyebilirsiniz. Sonra kaydedin."
   },
   "Console": {
+    "recordedTitle": "Bu oturum kaydediliyor",
+    "recordedScreen": "Ekran görüntüsü yöneticiler tarafından izlenmek üzere kaydedilir.",
+    "recordedInput": "Ekran görüntüsü ile klavye ve fare girişleri (yazdıklarınız dahil) yöneticiler tarafından izlenmek üzere kaydedilir.",
     "title": "Konsol: {name}",
     "osLogin": "Konsol, sanal makinenin ekranına bağlanır; işletim sistemi girişini atlamaz. Kullanıcı adı ve parola yine gerekir.",
     "cad": "Ctrl+Alt+Del gönder",
@@ -1421,6 +1427,7 @@
       "failed": "Başarısız (kod {code})."
     },
     "reason": {
+      "CONSOLE_RECORDING_FAILED": "Oturum kaydı başlatılamadığı için konsol açılmadı (kayıt alanı yazılamıyor). Yöneticinize bildirin.",
       "CONSOLE_SESSION_INVALID": "Konsol oturumu geçersiz, süresi dolmuş veya zaten kullanılmış. Konsolu yeniden açın.",
       "CONSOLE_REVOKED": "Konsol kapatıldı: oturum sonlandırıldı veya yetki geri alındı.",
       "CONSOLE_EXPIRED": "Konsol en uzun süreye ulaştı ve kapatıldı. Yeniden açabilirsiniz.",
@@ -4257,11 +4264,51 @@
     }
   },
   "Settings": {
+    "logging": {
+      "saved": "Kayıt ayarları kaydedildi.",
+      "save": "Kaydet",
+      "requests": "Etkinlik kaydı",
+      "requestsHelp": "Kullanıcıların panelde ve API'de yaptığı her işlem, kim, ne, ne zaman, nereden ve nasıl sonuçlandığıyla okunur biçimde tutulur.",
+      "levels": {
+        "off": "Kapalı",
+        "writes": "Değişiklikler",
+        "all": "Her şey"
+      },
+      "levelHelp": {
+        "off": "İstek kaydı tutulmaz; denetim kaydı yine çalışır.",
+        "writes": "Bir şeyi değiştiren her istek (oluşturma, düzenleme, silme, giriş denemeleri). Önerilen.",
+        "all": "Ayrıca her okuma ve açılan her sayfa. En ayrıntılısı; veritabanı daha hızlı büyür."
+      },
+      "bodies": "Gönderilen veriyi (istek gövdesi) de kaydet",
+      "masked": "Parolalar, anahtarlar, jetonlar, kodlar, kart ve IBAN numaraları, özel anahtarlar hiçbir zaman yazılmaz: kayıtta *** olarak görünür.",
+      "retention": "Saklama süresi",
+      "retentionHelp": "Süresi dolan kayıtlar günde bir kez silinir. 0 süresiz saklar.",
+      "days": {
+        "requestDays": "Etkinlik kaydı (gün)",
+        "auditDays": "Denetim kaydı (gün)",
+        "recordingDays": "Konsol kayıtları (gün)"
+      },
+      "forever": "Süresiz saklanır.",
+      "daysHelp": "{n} günden eskiler silinir.",
+      "console": "Konsol (VNC) kaydı",
+      "consoleHelp": "Konsol oturumları ekran görüntüsüyle birlikte sıkıştırılmış olarak kaydedilir ve panelden izlenebilir. Yeni açılan oturumlara uygulanır.",
+      "recordConsole": "Konsol oturumlarını kaydet",
+      "recordInput": "Klavye ve fareyi de kaydet",
+      "inputWarning": "Klavye kaydı, konsolda yazılan her şeyi (işletim sistemi parolaları dahil) saklar. Yalnız gerçekten gerekiyorsa açın ve kayıtlara erişimi sınırlayın.",
+      "notifyUser": "Konsolu açan kişiye oturumun kaydedildiğini göster",
+      "notifyWarning": "Kişiler kaydedildiklerini görmeyecek. KVKK/GDPR açısından aydınlatma yükümlülüğünüzü başka yolla yerine getirdiğinizden emin olun.",
+      "privacy": "Kayıtlar panel sunucusunda ayrı bir birimde (console_recordings) tutulur; izleme ve silme işlemleri denetim kaydına yazılır.",
+      "view": "Kayıtları görüntüle",
+      "viewHelp": "Denetim sayfasındaki sekmelerden.",
+      "openActivity": "Etkinlik kaydı",
+      "openRecordings": "Konsol kayıtları"
+    },
     "eyebrow": "Kişiler ve ayarlar",
     "title": "Ayarlar",
     "intro": "Marka, e-posta, bot koruması, SMS ve bildirim kuralları. Her entegrasyonu kaydetmeden önce test edebilirsiniz.",
     "readOnly": "Ayarları görebilirsiniz ama değiştiremezsiniz.",
     "tabs": {
+      "logging": "Kayıt ve izleme",
       "general": "Genel",
       "branding": "Marka",
       "mail": "E-posta",
@@ -6117,6 +6164,11 @@
   },
   "Activity": {
     "actions": {
+      "auth_logout": "Çıkış yapıldı",
+      "console_recording_viewed": "Konsol kaydı izlendi",
+      "console_recording_deleted": "Konsol kaydı silindi",
+      "settings_logging": "Kayıt ayarları değişti",
+      "audit_request_log_exported": "Etkinlik kaydı indirildi",
       "auth_address_proven": "Adres sahibi tarafından doğrulandı; önceki giriş yöntemleri kaldırıldı",
       "auth_login": "Giriş yapıldı",
       "auth_password_step": "Parola kabul edildi, ikinci adım bekleniyor",
@@ -10580,5 +10632,76 @@
       "created": "{count} paket oluşturuldu.",
       "createdSome": "{count} paket oluşturuldu, sonraki başarısız oldu:"
     }
+  },
+  "Logs": {
+    "tabs": {
+      "events": "Denetim",
+      "activity": "Etkinlik",
+      "recordings": "Konsol kayıtları"
+    },
+    "search": "Ara",
+    "searchPlaceholder": "Adres, e-posta, IP veya ayrıntı",
+    "kind": "Tür",
+    "result": "Sonuç",
+    "all": "Tümü",
+    "ok": "Başarılı",
+    "okShort": "Tamam",
+    "failed": "Hatalı",
+    "methods": {
+      "WRITE": "Değişiklikler",
+      "VIEW": "Sayfa görüntüleme",
+      "GET": "Okuma (GET)",
+      "POST": "Oluşturma (POST)",
+      "PUT": "Kaydetme (PUT)",
+      "PATCH": "Düzenleme (PATCH)",
+      "DELETE": "Silme (DELETE)"
+    },
+    "from": "Başlangıç",
+    "to": "Bitiş",
+    "export": "CSV indir",
+    "userFilter": "Yalnız {who}",
+    "clear": "Kaldır",
+    "onlyUser": "Yalnız bu kişinin işlemleri",
+    "filterBy": "{v} ile süz",
+    "empty": "Bu süzgece uyan kayıt yok. Kayıt ayarı kapalıysa ya da yalnız değişiklikleri tutuyorsa okumalar görünmez.",
+    "anonymous": "Giriş yapmamış biri",
+    "opened": "“{title}” sayfasını açtı",
+    "did": "{method} isteği gönderdi",
+    "viaToken": "API anahtarı",
+    "impersonated": "Kullanıcı adına",
+    "ms": "{n} ms",
+    "details": "Ayrıntılar",
+    "requestId": "İstek kimliği",
+    "shown": "{n} kayıt gösteriliyor",
+    "more": "Daha fazla",
+    "recordingOff": "Konsol kaydı kapalı; yeni oturumlar kaydedilmiyor.",
+    "openSettings": "Kayıt ayarları",
+    "recSearch": "E-posta, VM veya sunucu adı",
+    "noRecordings": "Henüz konsol kaydı yok.",
+    "recStatus": {
+      "issued": "Bekliyor",
+      "recording": "Kaydediliyor",
+      "done": "Tamam",
+      "failed": "Başarısız"
+    },
+    "withInput": "Klavye dahil",
+    "play": "Oynat",
+    "pause": "Duraklat",
+    "again": "Yeniden",
+    "restart": "Başa dön",
+    "position": "Konum",
+    "speed": "Hız",
+    "skipIdle": "Boşlukları atla",
+    "delete": "Sil",
+    "deleteTitle": "Konsol kaydı silinsin mi?",
+    "deleteBody": "Kayıt dosyası kalıcı olarak silinir, geri alınamaz. Silme denetim kaydına yazılır.",
+    "cancel": "Vazgeç",
+    "deleted": "Kayıt silindi.",
+    "truncated": "Kayıt yarıda kesilmiş",
+    "closePlayer": "Kapat",
+    "loadingRecording": "Kayıt indiriliyor ve açılıyor…",
+    "typed": "Yazılanlar ve tıklamalar",
+    "nothingTyped": "Bu ana kadar giriş yok.",
+    "typedCount": "Toplam {n} giriş"
   }
 }

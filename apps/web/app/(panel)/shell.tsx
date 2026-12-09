@@ -5,7 +5,7 @@ import { motion } from 'motion/react';
 import NextLink from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useFormatter, useTranslations } from 'next-intl';
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { Brand } from '../../components/brand';
 import { AccessibilityButton } from '../../components/accessibility';
 import { LanguageMenu, ThemeToggle } from '../../components/chrome';
@@ -18,6 +18,7 @@ import SessionExpired from '../../components/session-expired';
 import SessionClock from '../../components/session-clock';
 import LeaveGuard from '../../components/leave-guard';
 import TimeZoneSync from '../../components/time-zone-sync';
+import PageViews from '../../components/page-views';
 import NotificationBell from '../../components/notification-bell';
 import TaskManager from '../../components/task-manager';
 import { authClient, signOut } from '../../lib/auth-client';
@@ -227,6 +228,7 @@ export default function Shell({ user, branding, version, children }: { user: Use
     <SessionClock/>
     <LeaveGuard/>
     <TimeZoneSync/>
+    <Suspense fallback={null}><PageViews/></Suspense>
     <ImpersonationBanner user={user}/>
     <AnnouncementBar/>
     <RestoreHoldBar user={user}/>

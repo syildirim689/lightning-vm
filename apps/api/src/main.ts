@@ -10,7 +10,7 @@ import { closeConnections, pool, redis } from './db';
 import { apiError, ErrorCodeFilter } from './errors';
 import { logEvent, maskSecrets } from './log';
 import { claimRequest, csrfRejected, duplicateKey, releaseRequest } from './security';
-import { AuthController } from './auth';
+import { audit, AuthController } from './auth';
 import { EmailVerificationController } from './email-verification';
 import { PublicController, SettingsController, SettingsOverviewController, SmsSettingsController } from './settings';
 import { RolesController } from './rbac';
@@ -52,6 +52,8 @@ import { SchedulesController, startScheduler } from './schedules';
 import { BillingAdminController, BillingCallbackController, BillingController, BillingSettingsController, startBilling } from './billing';
 import { EinvoiceDocumentController, EinvoiceSettingsController, startEinvoice } from './einvoice';
 import { ActivityController, AuditController } from './audit-log';
+import { logRequest, PageViewController, RequestLogController } from './request-log';
+import { ConsoleRecordingsController } from './console-recordings';
 import { AnnouncementAdminController, AnnouncementController } from './announcement';
 import { SnapshotsController } from './snapshots';
 import { AlertsController } from './alerts';
@@ -110,7 +112,7 @@ class HealthController {
 // Every controller; the API reference (api-reference.ts) reads its routes from this list.
 export const controllers = [HealthController, SavedViewsController, ApiAdminController, ApiDocsController, AuthController, PublicController, SetupController, AdminController, VmwareController, VmwareScanController, ConsoleController, CatalogAdminController, CatalogController, ServerTypesController, ServersController, ServersAdminController, FirewallsController, PaymentsController, RdnsSettingsController, ServerIpsController,
   SettingsController, SettingsOverviewController, SmsSettingsController, RolesController, NotificationsController, NotificationPolicyController,
-  InsightsController, StaffInsightsController, AttentionController, ApplicationsController, ApplicationCallbackController, UserSecurityController, ServerUpdatesController, GuestUpdatesController, AdminServerUpdatesController, IsoAdminController, ServerIsoController, DomainController, LocationsController, TopologyAdminController, TopologyController, PowerController, AbuseController, VdcAdminController, VdcController, SmartController, OnboardingController, DigestController, AccountExportController, TimeZoneController, MySessionsController, EmailVerificationController, SchedulesController, AuditController, ActivityController, AnnouncementController, AnnouncementAdminController, SnapshotsController, AlertsController, TerminalController, ChatController, ChatSettingsController, LiveController, DirectorySettingsController, StatusController, StatusPageSettingsController, UserSummaryController, IncidentsController, SupportController, SupportAdminController, StatsController, SignInMethodsController,
+  InsightsController, StaffInsightsController, AttentionController, ApplicationsController, ApplicationCallbackController, UserSecurityController, ServerUpdatesController, GuestUpdatesController, AdminServerUpdatesController, IsoAdminController, ServerIsoController, DomainController, LocationsController, TopologyAdminController, TopologyController, PowerController, AbuseController, VdcAdminController, VdcController, SmartController, OnboardingController, DigestController, AccountExportController, TimeZoneController, MySessionsController, EmailVerificationController, SchedulesController, AuditController, ActivityController, RequestLogController, PageViewController, ConsoleRecordingsController, AnnouncementController, AnnouncementAdminController, SnapshotsController, AlertsController, TerminalController, ChatController, ChatSettingsController, LiveController, DirectorySettingsController, StatusController, StatusPageSettingsController, UserSummaryController, IncidentsController, SupportController, SupportAdminController, StatsController, SignInMethodsController,
   // Rule-based helpers (docs/smart-features.md), on their own line so that the long one above is not touched for them.
   AnomaliesController, AnomaliesAdminController, ServerHintsController, ScheduleSuggestionController, MaintenanceHoursController, PeriodicDigestController, PaymentRiskController, SupportSimilarController, SupportSuggestController,
   BillingController, BillingCallbackController, BillingAdminController, BillingSettingsController, EinvoiceSettingsController, EinvoiceDocumentController, DeveloperController, ImportController, DisputesController, DisputesAdminController, ExternalController, BackupsController, BackupsAdminController, ResellerController, ResellersAdminController, PlacementController, StorageController, HostLimitsController, DisksController, DiskPriceController, ExtraIpsController, TeamController, PrivateNetworksController, PrivateNetworkSettingsController, ImagesController, ImageImportsController, CouponsAdminController, TransfersController, TransfersAdminController];
@@ -189,6 +191,7 @@ export async function createApp() {
     const key = (req as { dedupeKey?: string }).dedupeKey;
     if (key) await releaseRequest(key);
     httpDuration.observe({ method: req.method, route: req.routeOptions.url ?? 'unmatched', status: `${Math.floor(reply.statusCode / 100)}xx` }, reply.elapsedTime / 1000);
+    await logRequest(req, reply).catch(() => undefined);
   });
   // better-auth's routes (sign-in, sign-up, sign-out, sessions, password reset, passkeys). Caddy strips /api,
   // so the prefix is put back to match better-auth's basePath and the URLs it builds. The CSRF hook above
@@ -202,6 +205,14 @@ export async function createApp() {
     async handler(req, reply) {
       const headers = fromNodeHeaders(req.headers);
       headers.set('x-lvm-client-ip', req.ip);
+      // Signing out is the one thing here whose person is gone once it is done: they are read first, for the logs.
+      if (req.method === 'POST' && /^\/auth\/sign-out(\?|$)/.test(req.url)) {
+        const s = await getAuth().api.getSession({ headers }).catch(() => null);
+        if (s?.user?.id) {
+          (req as { user?: unknown }).user = s.user;
+          await audit(req, 'auth.logout', 'success', s.user.id).catch(() => undefined);
+        }
+      }
       const res = await getAuth().handler(new Request(new URL(`/api${req.url}`, `${req.protocol}://${req.host}`), {
         method: req.method, headers, body: req.method === 'GET' || req.body === undefined ? undefined : JSON.stringify(req.body),
       }));

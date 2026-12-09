@@ -39,6 +39,8 @@ type Session struct {
 
 	// Headers the upstream WebSocket needs (Proxmox: the connection's API token or login cookie); only these two names.
 	Headers map[string]string `json:"headers,omitempty"`
+	// Record: the session is to be recorded (recorder.go); a session that cannot be recorded is not opened.
+	Record *RecordSpec `json:"record,omitempty"`
 }
 
 type Revocation struct {
@@ -80,6 +82,8 @@ type Gateway struct {
 	maxTotal       int
 	maxDuration    time.Duration
 	idle           time.Duration // terminal mode: closes after this long without input
+	recordDir      string        // where recorded sessions are written (CONSOLE_RECORDINGS_DIR)
+	recordMax      int64         // the most bytes one recording takes before it stops (0: no limit)
 
 	mu     sync.Mutex
 	active map[*conn]struct{}
@@ -270,7 +274,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		g.release(c)
 		logger.Warn("console_upstream_failed", "code", code, "vm", s.VM)
-		g.store.Event(ctx, map[string]any{"event": "failed", "reason": code, "userId": s.UserID, "vm": s.VM, "connectionId": s.ConnectionID})
+		g.store.Event(ctx, withRecording(s, map[string]any{"event": "failed", "reason": code, "userId": s.UserID, "vm": s.VM, "connectionId": s.ConnectionID}))
 		status := websocket.StatusCode(closeUpstream)
 		if code == "CONSOLE_TLS_MISMATCH" {
 			status = closeTLS
@@ -280,18 +284,34 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer upstream.CloseNow()
 
+	// A session the settings want recorded is recorded or not opened at all.
+	var rec *recorder
+	if s.Record != nil {
+		if rec, err = openRecorder(g.recordDir, s.Record, s, client.Subprotocol(), g.recordMax); err != nil {
+			g.release(c)
+			logger.Error("console_recording_failed", "error", err.Error(), "vm", s.VM)
+			g.store.Event(ctx, withRecording(s, map[string]any{"event": "failed", "reason": "CONSOLE_RECORDING_FAILED", "userId": s.UserID, "vm": s.VM, "connectionId": s.ConnectionID}))
+			client.Close(closeUpstream, "CONSOLE_RECORDING_FAILED")
+			return
+		}
+	}
+
 	runCtx, stop := context.WithTimeoutCause(runCtx, g.maxDuration, errors.New("CONSOLE_EXPIRED"))
 	defer stop()
 	started := time.Now()
 	_ = g.store.Active(ctx, s, started)
-	g.store.Event(ctx, map[string]any{"event": "opened", "userId": s.UserID, "vm": s.VM, "vmName": s.VMName, "connectionId": s.ConnectionID})
+	g.store.Event(ctx, withRecording(s, map[string]any{"event": "opened", "userId": s.UserID, "vm": s.VM, "vmName": s.VMName, "connectionId": s.ConnectionID}))
 	logger.Info("console_opened", "vm", s.VM)
 
 	errs := make(chan error, 2)
 	// Relays read with the request context: cancelling a read in coder/websocket drops the connection
 	// without a close frame, and the browser needs the close code to explain why the console ended.
-	go func() { errs <- relay(ctx, client, upstream) }()
-	go func() { errs <- relay(ctx, upstream, client) }()
+	go func() {
+		errs <- relay(ctx, client, upstream, func(t websocket.MessageType, b []byte) { rec.frame(false, t, b) })
+	}()
+	go func() {
+		errs <- relay(ctx, upstream, client, func(t websocket.MessageType, b []byte) { rec.frame(true, t, b) })
+	}()
 	select {
 	case <-errs:
 	case <-runCtx.Done():
@@ -311,16 +331,36 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	g.release(c)
 	_ = g.store.Inactive(context.WithoutCancel(ctx), s)
-	g.store.Event(context.WithoutCancel(ctx), map[string]any{"event": "closed", "reason": reason, "userId": s.UserID, "vm": s.VM,
-		"connectionId": s.ConnectionID, "durationMs": time.Since(started).Milliseconds()})
+	closed := map[string]any{"event": "closed", "reason": reason, "userId": s.UserID, "vm": s.VM,
+		"connectionId": s.ConnectionID, "durationMs": time.Since(started).Milliseconds()}
+	if rec != nil {
+		size, problem := rec.close()
+		closed["recordingBytes"] = size
+		if problem != "" {
+			closed["recordingProblem"] = problem
+		}
+	}
+	g.store.Event(context.WithoutCancel(ctx), withRecording(s, closed))
 	logger.Info("console_closed", "vm", s.VM, "reason", reason)
 }
 
-func relay(ctx context.Context, from, to *websocket.Conn) error {
+// withRecording names the session's recording in its event, for the worker that keeps the recording's row.
+func withRecording(s *Session, ev map[string]any) map[string]any {
+	if s.Record != nil {
+		ev["recordingId"] = s.Record.ID
+	}
+	return ev
+}
+
+// relay copies one direction; tap (the recorder) sees each message as it passes.
+func relay(ctx context.Context, from, to *websocket.Conn, tap func(websocket.MessageType, []byte)) error {
 	for {
 		typ, data, err := from.Read(ctx)
 		if err != nil {
 			return err
+		}
+		if tap != nil {
+			tap(typ, data)
 		}
 		if err := to.Write(ctx, typ, data); err != nil {
 			return err

@@ -5,5 +5,6 @@ RUN apk add --no-cache rclone
 COPY package*.json ./
 RUN npm ci --omit=dev
 COPY --chown=node:node *.mjs ./
+RUN mkdir -p /recordings && chown node:node /recordings && chmod 750 /recordings
 USER node
 CMD ["node", "index.mjs"]

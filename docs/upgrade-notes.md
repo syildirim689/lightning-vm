@@ -5,6 +5,19 @@ madde neyin değiştiğini ve işletmecinin yapması gereken bir şey varsa onu 
 davranışı değiştirmeyen işler burada yoktur. Tahsilat çalıştırması API içinde beş dakikada bir çalışır; yani "ilk
 çalıştırma" yükseltmeden birkaç dakika sonradır.
 
+## 0.15.0 (beta): etkinlik kaydı ve konsol kayıtları (2026-12-09)
+
+- **Etkinlik kaydı:** panelde ve API'de yapılan her değişiklik (ayarla her okuma ve açılan her sayfa da) kim, ne,
+  ne zaman, nereden, hangi veriyle ve nasıl sonuçlandığıyla tutulur; gizli alanlar maskelenir. Varsayılan:
+  değişiklikler, 180 gün. Yönetim → Denetim → Etkinlik.
+- **Konsol kayıtları:** Ayarlar → Erişim → Kayıt ve izleme altından açılır (varsayılan kapalı). Oturumlar gzip ile
+  sıkıştırılmış olarak yeni `console_recordings` Docker biriminde tutulur ve panelde oynatılır; istenirse klavye ve
+  fare de. Varsayılan saklama 30 gün. Ayrıntı: [logging.md](logging.md).
+- **Çıkış** artık denetim kaydına yazılır (`auth.logout`).
+- Migration `099` kendiliğinden uygulanır. `compose.yaml` yeni bir birim ekler; `install.sh update` onu kendisi
+  oluşturur. Kayıt dosyaları veritabanı yedeğine girmez, gerekiyorsa birimi ayrıca yedekleyin. İsteğe bağlı yeni
+  ortam değişkeni: `CONSOLE_RECORDING_MAX_MB` (varsayılan 1024).
+
 ## 0.14.0 (beta): paket sihirbazı, kapasite ve dengeli boyut (2026-12-03)
 
 - **Paket formu:** seçili havuzlarda bu boyuttan kaç sunucu daha sığdığı ve ilk biten kaynak canlı görünür. Havuzun
@@ -278,7 +291,7 @@ otomasyonundan çağıran ya da çıktısını okuyan işletmeci şunlara bakmal
 | `get.sh` seçtiği dili `install.sh`'e her zaman `--lang` ile geçirir; iletileri iki dillidir (uçbirim olmayan İngilizce çıktıda `OK    source at vX.Y.Z` satırı aynı kaldı); `install.sh`'in standart girdisi `/dev/null`'dır | `get.sh` çıktısını okuyanlar | — |
 | Paneldeki sürüm etiketi "Erken sürüm / Early build" yerine "Beta" yazar; paketlerin `package.json` sürümü `0.4.0` | — | — |
 
-**Sürüm numarası.** Yayımlanan sürümler `v0.1.0`, `v0.4.0`, `v0.5.0`, `v0.5.1`, `v0.6.0`, `v0.7.0`, `v0.8.0`, `v0.9.0`, `v0.10.0`, `v0.11.0`, `v0.12.0`, `v0.13.0`, `v0.13.1`, `v0.13.2` ve `v0.14.0`'dır. `0.1.1`-`0.3.0` numaraları yalnızca iç test
+**Sürüm numarası.** Yayımlanan sürümler `v0.1.0`, `v0.4.0`, `v0.5.0`, `v0.5.1`, `v0.6.0`, `v0.7.0`, `v0.8.0`, `v0.9.0`, `v0.10.0`, `v0.11.0`, `v0.12.0`, `v0.13.0`, `v0.13.1`, `v0.13.2`, `v0.14.0` ve `v0.15.0`'dır. `0.1.1`-`0.3.0` numaraları yalnızca iç test
 kurulumlarında kullanıldı ve yayımlanmadı; depoyu GitHub'dan alan bir kurulumda bu etiketler yoktur. `v0.1.0`'dan
 yükseltenler bu sayfanın **tamamını** okumalıdır: aşağıdaki bütün turlar bu sürümün içindedir.
 

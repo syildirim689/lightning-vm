@@ -1,6 +1,8 @@
 import { Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Req, Res, UseGuards } from '@nestjs/common';
 import type { FastifyReply } from 'fastify';
+import { randomUUID } from 'node:crypto';
 import { pool, redis } from './db';
+import { getSettings } from './settings-store';
 import { apiError } from './errors';
 import { audit, type AuthedRequest } from './auth';
 import { Can, PermissionGuard } from './rbac';
@@ -43,14 +45,25 @@ export async function openConsole(req: AuthedRequest, reply: FastifyReply, conne
   }
   const token = newToken();
   const key = sha256(token).toString('hex');
+  // Recorded sessions (logging settings): the gateway writes the screen, and with recordInput the keyboard and mouse
+  // too, to a compressed file named by this id; the row says whose session it was (console-recordings.ts).
+  const logging = await getSettings('logging');
+  const record = logging.recordConsole ? { id: randomUUID(), input: logging.recordInput } : null;
+  if (record) {
+    const serverId = /^lvm-([0-9a-f-]{36})$/.exec(bound.expectName ?? '')?.[1] ?? null;
+    await pool.query('INSERT INTO console_recordings (id, user_id, connection_id, server_id, vm, vm_name, input) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+      [record.id, req.user.id, connectionId, serverId, vm, ticket.vmName ?? '', record.input]);
+  }
   await redis.set(`console:session:${key}`, JSON.stringify({
     url: ticket.url, sha1: ticket.sha1 ?? '', sha256: ticket.sha256 ?? [], certPem: ticket.certPem ?? '', ...(ticket.headers && { headers: ticket.headers }),
-    userId: req.user.id, authHash: authHash(req), vm, vmName: ticket.vmName, connectionId, issuedAt,
+    userId: req.user.id, authHash: authHash(req), vm, vmName: ticket.vmName, connectionId, issuedAt, ...(record && { record }),
   }), 'EX', sessionSeconds, 'NX');
   reply.setCookie(consoleCookie, token, { path: '/console/ws', httpOnly: true, sameSite: 'strict', secure: req.protocol === 'https', maxAge: sessionSeconds });
-  await audit(req, 'console.session_issued', 'success', req.user.id, { connectionId, vm, vmName: ticket.vmName });
-  // Proxmox's VNC proxy asks for a one-time password; it opens only this proxy, for this session.
-  return { vmName: ticket.vmName, expiresInSeconds: sessionSeconds, path: '/console/ws', ...(ticket.password && { password: ticket.password }) };
+  await audit(req, 'console.session_issued', 'success', req.user.id, { connectionId, vm, vmName: ticket.vmName, ...(record && { recordingId: record.id, recordInput: record.input }) });
+  // Proxmox's VNC proxy asks for a one-time password; it opens only this proxy, for this session. recorded: the page
+  // says so to the person (unless the settings turned that notice off).
+  return { vmName: ticket.vmName, expiresInSeconds: sessionSeconds, path: '/console/ws', ...(ticket.password && { password: ticket.password }),
+    ...(record && logging.notifyUser && { recorded: { input: record.input } }) };
 }
 
 @Controller('admin') @UseGuards(PermissionGuard)

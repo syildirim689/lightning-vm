@@ -1,13 +1,13 @@
 {
   "name": "@lightning-vm/worker",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "start": "node index.mjs",
     "test": "node --test test/*.test.mjs",
-    "check": "node --check index.mjs && node --check operations.mjs && node --check iso.mjs && node --check power.mjs && node --check abuse.mjs && node --check traffic.mjs && node --check placement.mjs && node --check lock.mjs && node --check anomalies.mjs && node --check anomaly-rules.mjs && node --test test/*.test.mjs"
+    "check": "node --check index.mjs && node --check operations.mjs && node --check iso.mjs && node --check power.mjs && node --check abuse.mjs && node --check traffic.mjs && node --check placement.mjs && node --check lock.mjs && node --check anomalies.mjs && node --check anomaly-rules.mjs && node --check logs.mjs && node --test test/*.test.mjs"
   },
   "dependencies": {
     "bullmq": "6.4.0",

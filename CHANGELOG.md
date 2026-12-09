@@ -14,6 +14,25 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-09
+
+Sixteenth public release, still **beta**. Migration `099`; a new Docker volume (`console_recordings`).
+
+### Added
+
+- Activity log (Admin -> Audit -> Activity): every request people make, as a readable row: who (account, API token or
+  nobody signed in), what (the API reference's summary of the route), the path, status and error code, duration, IP,
+  browser and system, and the input with every secret masked (passwords, keys, tokens, codes, card and IBAN numbers,
+  PEM and SSH keys). Writes only (default), everything including reads and the pages opened, or off. Filters by
+  person, kind, result and dates; server-side CSV export (audited).
+- Console recording: sessions recorded by the console gateway, gzip-compressed (`LVMREC1` format), optionally with
+  keyboard and mouse input; a session that should be recorded but cannot be is not opened. Played back in the panel
+  through noVNC with speed, seeking and idle skipping, with the typed keys, clicks and pastes alongside; every viewing
+  and deletion audited. The console page tells the person they are recorded (can be turned off).
+- Settings -> Access -> Logging: request logging level, bodies, retention of the activity log, the audit log and the
+  recordings (0 keeps forever; the worker prunes daily), console and input recording, the notice to the person.
+- `auth.logout` in the audit log; the audit log has tabs for the audit, activity and recordings.
+
 ## [0.14.0] - 2026-12-03
 
 Fifteenth public release, still **beta**. No migrations; the API is unchanged.
@@ -775,7 +794,8 @@ First tagged version.
 - Settings: branding, SMTP, CAPTCHA, SMS providers, payment methods and notification rules.
 - Updates and backups from the panel, monitoring and alerts.
 
-[Unreleased]: https://github.com/syildirim689/lightning-vm/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/syildirim689/lightning-vm/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/syildirim689/lightning-vm/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/syildirim689/lightning-vm/compare/v0.13.2...v0.14.0
 [0.13.2]: https://github.com/syildirim689/lightning-vm/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/syildirim689/lightning-vm/compare/v0.13.0...v0.13.1

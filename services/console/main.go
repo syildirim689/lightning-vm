@@ -62,7 +62,8 @@ func main() {
 	}
 	g := &Gateway{store: &redisStore{rdb: rdb, ns: ns}, guard: newNetGuard(), allowedOrigins: origins, originHosts: originHosts, active: map[*conn]struct{}{},
 		maxPerUser: envInt("CONSOLE_MAX_PER_USER", 3), maxTotal: envInt("CONSOLE_MAX_TOTAL", 100),
-		maxDuration: time.Duration(envInt("CONSOLE_MAX_MINUTES", 60)) * time.Minute, idle: time.Duration(envInt("TERMINAL_IDLE_MINUTES", 15)) * time.Minute}
+		maxDuration: time.Duration(envInt("CONSOLE_MAX_MINUTES", 60)) * time.Minute, idle: time.Duration(envInt("TERMINAL_IDLE_MINUTES", 15)) * time.Minute,
+		recordDir: envOr("CONSOLE_RECORDINGS_DIR", "/recordings"), recordMax: int64(envInt("CONSOLE_RECORDING_MAX_MB", 1024)) << 20}
 	if ns == "terminal" {
 		g.maxPerUser, g.maxTotal = envInt("TERMINAL_MAX_PER_USER", 1), envInt("TERMINAL_MAX_TOTAL", 3)
 	}

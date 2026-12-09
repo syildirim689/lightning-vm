@@ -885,4 +885,14 @@ export default {
     returns: { tr: 'Prometheus metin biçimi (JSON değil).', en: 'Prometheus text format (not JSON).' },
     internal: true,
   },
+  'POST /activity/view': {
+    tag: 'account',
+    summary: { tr: 'Panelde açılan sayfayı etkinlik kaydına bildirir.', en: 'Reports a page opened in the panel to the activity log.' },
+    details: { tr: 'Panelin kendisi gönderir; yalnız kayıt ayarı "hepsi" iken yazılır.', en: 'Sent by the panel itself; written only while logging is set to "all".' },
+    body: [
+      { name: 'path', type: 'string', required: true, text: { tr: 'Açılan sayfanın yolu, / ile başlar.', en: 'The opened page\'s path, starting with /.' } },
+      { name: 'title', type: 'string', text: { tr: 'Sayfanın başlığı.', en: 'The page title.' } },
+    ],
+    errors: ['VALIDATION_FAILED'],
+  },
 } satisfies Docs;

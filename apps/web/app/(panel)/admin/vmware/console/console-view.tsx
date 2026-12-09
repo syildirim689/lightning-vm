@@ -19,7 +19,7 @@ type State = 'requesting' | 'connecting' | 'reconnecting' | 'connected' | 'close
 const gatewayUrl = () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/console/ws`;
 // Close reasons the gateway sends; anything else is shown as a generic disconnect.
 const knownReasons = ['CONSOLE_SESSION_INVALID', 'CONSOLE_REVOKED', 'CONSOLE_EXPIRED', 'CONSOLE_LIMIT', 'CONSOLE_UNREACHABLE',
-  'CONSOLE_TLS_MISMATCH', 'CONSOLE_TICKET_REJECTED', 'CONSOLE_ENDPOINT_BLOCKED', 'CONSOLE_CLOSED'];
+  'CONSOLE_TLS_MISMATCH', 'CONSOLE_TICKET_REJECTED', 'CONSOLE_ENDPOINT_BLOCKED', 'CONSOLE_CLOSED', 'CONSOLE_RECORDING_FAILED'];
 // A dropped link is retried (with a fresh ticket) only when it may be a passing network problem.
 const retryable = (reason: string) => !reason || reason === 'CONSOLE_CLOSED' || reason === 'CONSOLE_UNREACHABLE';
 const maxRetries = 3;
@@ -34,7 +34,7 @@ function keysym(cp: number) {
 }
 
 // Each request issues a fresh one-time console session (HttpOnly cookie, 60 s) for this VM.
-const requestSession = (sessionPath: string) => apiFetch<{ vmName: string; password?: string }>(sessionPath, { method: 'POST' });
+const requestSession = (sessionPath: string) => apiFetch<{ vmName: string; password?: string; recorded?: { input: boolean } }>(sessionPath, { method: 'POST' });
 
 // sessionPath: the admin route for any inventory VM, or the customer route for an owned server.
 export default function ConsoleView({ sessionPath, title }: { sessionPath: string; title: string }) {
@@ -45,6 +45,8 @@ export default function ConsoleView({ sessionPath, title }: { sessionPath: strin
   const [vmName, setVmName] = useState<string>();
   const [desktop, setDesktop] = useState<string>();
   const [probe, setProbe] = useState<string>();
+  // The session is recorded (logging settings); the person is told so, and whether their keystrokes are too.
+  const [recorded, setRecorded] = useState<{ input: boolean }>();
   const [attempt, setAttempt] = useState(0);
   const [fit, setFit] = useState(true);
   const [viewOnly, setViewOnly] = useState(false);
@@ -78,6 +80,7 @@ export default function ConsoleView({ sessionPath, title }: { sessionPath: strin
       const session = await requestSession(sessionPath);
       if (stale()) return;
       setVmName(session.vmName);
+      setRecorded(session.recorded);
       setState(retries.current ? 'reconnecting' : 'connecting');
       const RFB = (await import('@novnc/novnc')).default as unknown as RfbClass;
       if (stale() || !box.current) return;
@@ -198,6 +201,7 @@ export default function ConsoleView({ sessionPath, title }: { sessionPath: strin
   return <div className="flex flex-col gap-4">
     <PageHeader title={t('title', { name: vmName ?? title })}/>
     <Notice tone="warning">{t('osLogin')}</Notice>
+    {recorded && <Notice tone="accent" title={t('recordedTitle')}>{t(recorded.input ? 'recordedInput' : 'recordedScreen')}</Notice>}
     <div ref={shell} className={fullscreen ? 'flex h-dvh flex-col gap-2 bg-background p-2' : 'flex flex-col gap-2'}>
       <div role="toolbar" aria-label={t('toolbar')} className="flex flex-wrap items-center gap-2">
         <StatusChip tone={tone}><span role="status">{label}</span></StatusChip>

@@ -92,6 +92,7 @@ export type BillingSettings = { enabled: boolean; requirePayment: boolean; order
 // values: the integrator's plain fields (and an endpoint override); its secrets are encrypted together in credentialsEnc.
 export type EinvoiceSettings = { provider: string; mode: 'test' | 'live'; values: Record<string, string>; credentialsEnc: string | null; efaturaSeries: string; earsivSeries: string;
   profile: 'TEMELFATURA' | 'TICARIFATURA'; senderAlias: string; check: { ok: boolean; message: string; at: string } | null };
+export type LoggingSettings = { requests: 'off' | 'writes' | 'all'; bodies: boolean; requestDays: number; auditDays: number; recordConsole: boolean; recordInput: boolean; recordingDays: number; notifyUser: boolean };
 export type RdnsSettings = { provider: 'none' | 'powerdns'; apiUrl: string; apiKeyEnc: string | null; serverId: string; template: string; ttl: number;
   customerEdit: boolean; forwardCheck: boolean };
 
@@ -127,6 +128,9 @@ const defaults = {
   statusPage: { enabled: true } as { enabled: boolean },
   // API tokens for integrations (api-access.ts): longest life, rate limit per token and minute, addresses, request log.
   api: { maxDays: 0, staffExpiry: false, rateLimit: 600, networks: [], log: true, logDays: 14 } as { maxDays: number; staffExpiry: boolean; rateLimit: number; networks: string[]; log: boolean; logDays: number },
+  // The activity log and console recordings (request-log.ts, console-recordings.ts). requests: which requests are logged
+  // (writes: everything that changes something; all: also reads and page views; off). Days: 0 keeps forever.
+  logging: { requests: 'writes', bodies: true, requestDays: 180, auditDays: 0, recordConsole: false, recordInput: false, recordingDays: 30, notifyUser: true } as LoggingSettings,
   // Network discovery of ESXi / vCenter (vmware-scan.ts): the blocks the automatic scan covers.
   vmwareScan: { targets: '', port: 443, auto: 'off', notify: true } as { targets: string; port: number; auto: 'off' | 'daily' | 'weekly'; notify: boolean },
   // Server types (server-types.ts): the one of packages made without one and of imported servers; whether the order page shows them.
