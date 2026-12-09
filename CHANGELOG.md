@@ -14,6 +14,15 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-09
+
+Eighteenth public release, still **beta**. No migrations.
+
+### Fixed
+
+- Activity log: the operation time estimates read on every page, the saved views' read and the support ticket's
+  presence heartbeat are no longer written.
+
 ## [0.15.1] - 2026-12-09
 
 Seventeenth public release, still **beta**. No migrations.
@@ -805,7 +814,8 @@ First tagged version.
 - Settings: branding, SMTP, CAPTCHA, SMS providers, payment methods and notification rules.
 - Updates and backups from the panel, monitoring and alerts.
 
-[Unreleased]: https://github.com/syildirim689/lightning-vm/compare/v0.15.1...HEAD
+[Unreleased]: https://github.com/syildirim689/lightning-vm/compare/v0.15.2...HEAD
+[0.15.2]: https://github.com/syildirim689/lightning-vm/compare/v0.15.1...v0.15.2
 [0.15.1]: https://github.com/syildirim689/lightning-vm/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/syildirim689/lightning-vm/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/syildirim689/lightning-vm/compare/v0.13.2...v0.14.0

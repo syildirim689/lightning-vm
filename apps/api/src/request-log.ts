@@ -23,6 +23,8 @@ function maskQuery(q: unknown) {
 // Requests that are not somebody doing something: health and metrics probes, the live event stream, the page-view
 // beacon itself (it is written as a VIEW row) and the log's own polling of the console's state.
 const skipped = /^\/(health|healthz|ready|metrics|live|activity\/view)(\/|$)/;
+// Heartbeats the panel sends by itself while a page is open: who is looking at a support ticket.
+const heartbeats = new Set(['POST /admin/support/tickets/:id/presence']);
 const reads = new Set(['GET', 'HEAD']);
 
 type Row = [Date, string | null, string, string, string | null, string, number, number, string | null, string | null, string, object];
@@ -53,7 +55,7 @@ export async function logRequest(req: FastifyRequest, reply: FastifyReply) {
   if (req.method === 'OPTIONS') return;
   const route = req.routeOptions?.url ?? null;
   const path = (req.url ?? '').split('?')[0];
-  if (skipped.test(path)) return;
+  if (skipped.test(path) || heartbeats.has(`${req.method} ${route}`)) return;
   let s: LoggingSettings;
   try { s = await getSettings('logging'); } catch { return; }
   if (s.requests === 'off' || (s.requests === 'writes' && reads.has(req.method))) return;

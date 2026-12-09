@@ -9,7 +9,7 @@ import { apiFetch } from '../lib/api';
 
 export function useEstimates() {
   // An API without the route (older version) simply has no estimates: no retry, nothing shown.
-  return useQuery<{ estimates: Estimates }>({ queryKey: ['tasks', 'estimates'], queryFn: ({ signal }) => apiFetch('/operations/estimates', { signal }), staleTime: 600_000, retry: false }).data?.estimates;
+  return useQuery<{ estimates: Estimates }>({ queryKey: ['tasks', 'estimates'], queryFn: ({ signal }) => apiFetch('/operations/estimates', { signal, headers: { 'x-lvm-background': '1' } }), staleTime: 600_000, retry: false }).data?.estimates;
 }
 
 export function useSpoken() {

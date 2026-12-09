@@ -57,7 +57,8 @@ export function SavedViews({ list, keys, className = '' }: { list: string; keys:
     retry: (failures, e) => failures < 1 && !routeMissing(e),
     refetchOnWindowFocus: (q) => !routeMissing(q.state.error),
     queryFn: async ({ signal }) => {
-      const server = await fetchViews(apiFetch, list, keys, signal);
+      // The list's own read, not the person's: left out of the activity log.
+      const server = await fetchViews(((p: string, i?: Parameters<typeof apiFetch>[1]) => apiFetch(p, { ...i, headers: { ...i?.headers, 'x-lvm-background': '1' } })) as typeof apiFetch, list, keys, signal);
       return readOnly ? server : moveLocalViews(apiFetch, uid!, list, keys, server);
     },
   });
