@@ -176,6 +176,18 @@ girmeniz gerekmez. Özelliklerin tamamı yalnızca VMware'de vardır; diğer alt
 - **Katalog:** kaynak havuzları, fazla tahsis oranları, paketler, imajlar, konumlar (bakım modundaki konum yeni
   sunucu almaz), IPv4 havuzları. IPv6 ayrı bir havuz değildir: IPv4 havuzuna isteğe bağlı bir önek eklenir ve her
   sunucu o önekten **tek** adres alır
+- **Paket sihirbazı ve kapasiteye göre boyut (0.14.0):** paket formunda seçili havuzlara bu boyuttan kaç sunucu daha
+  sığdığı ve ilk biten kaynak canlı görünür; havuzun boş CPU, RAM ve diskinin birlikte bittiği **dengeli boyut** tek
+  tıkla uygulanır, aylık fiyat havuzun birim fiyatlarından kendiliğinden hesaplanır. Sihirbaz bir havuzun boş
+  kapasitesinden 1, 2, 4, 8… vCPU'luk paket dizisi önerir, her birinden tek başına ve birlikte kaç adet sığdığını
+  gösterir, seçilenleri tek seferde oluşturur ([docs/catalog.md](docs/catalog.md))
+- **Disk yerleşimi ve yük dengeleme (0.12.0):** konumun veri depolarının doluluğu, söz verilen alan ve üzerindeki
+  sunucular; yeni diskin nereye gideceği kurala bağlı (en çok yer, en iyi uyum, sırayla); veri deposu yeni sunuculara
+  kapatılabilir ya da (vCenter'da) sunucular çalışırken boşaltılabilir. Host sınırları (CPU/RAM %90, disk %80) aşılınca
+  personel uyarılır ve başka yeri olmayan konum satışı durdurur; vCenter'da sınır aşan sunucu durmadan taşınır ya da
+  taşıma önerilir
+- **IP geçmişi ve ad kalıbı (0.12.0):** hangi müşterinin hangi adresi hangi sunucuda ne zamandan ne zamana kullandığı;
+  yeni sunucular `{brand}-{location}-vm-[a-z0-9]{6}` gibi bir kalıptan adlanır ve vSphere'de sunucunun adıyla görünür
 - **Mevcut VM'leri devralma:** panel dışında oluşturulmuş bir VM, bir müşterinin sunucusu olur (çalışmaya devam eder)
 - **Taşıma ve host boşaltma** (yalnız VMware): sunucuyu çalışırken başka hosta ya da veri deposuna taşıma, bakım
   öncesi bir hosttaki tüm sunucuları taşıma
@@ -218,6 +230,15 @@ girmeniz gerekmez. Özelliklerin tamamı yalnızca VMware'de vardır; diğer alt
   WebGL 2 olmayan ya da yazılımla çizen cihazda aynı rakamlarla tasarlanmış bir 2B ekran devreye girer; three.js
   yalnızca bu sayfalarda yüklenir. Yalnızca GPU'suz bir makinede, yazılım çizicisiyle ölçüldü; gerçek bir GPU'da ve
   TV'de denenmedi ([docs/live-walls.md](docs/live-walls.md))
+- **Kayıt ve izleme (0.15.0):** Yönetim → Denetim üç sekmedir. **Denetim**: giriş, çıkış, yetki, ayar, ödeme ve
+  sunucu işlemleri gibi anlamlı olaylar (yaklaşık 270 tür). **Etkinlik**: kullanıcıların yaptığı her istek okunur bir
+  cümle olarak: kim (hesap, API anahtarı ya da giriş yapmamış biri), ne (rotanın API başvurusundaki açıklaması), hangi
+  adreste, sonuç ve hata kodu, süre, IP, tarayıcı ve işletim sistemi, gönderilen veri (parola, anahtar, jeton, kod,
+  kart, IBAN ve özel anahtarlar **maskeli**); ayarla okumalar ve açılan her sayfa da. Kişi, tür, sonuç ve tarih
+  süzgeçleri, sunucuda üretilen CSV. **Konsol kayıtları**: VNC oturumları gzip ile sıkıştırılmış olarak kaydedilir,
+  istenirse klavye ve fareyle; panelde hız, konum ve boşluk atlamayla oynatılır, yazılanlar ve tıklamalar yanda akar;
+  her izleme ve silme denetlenir, kişiye kaydedildiği söylenir. Düzeyler, saklama süreleri (etkinlik, denetim,
+  kayıtlar) ve kayıt seçenekleri Ayarlar → Erişim → **Kayıt ve izleme** altındadır ([docs/logging.md](docs/logging.md))
 - **Denetim kaydı**, duyuru bandı, toplu sunucu işlemleri (satır başındaki kutularla seçilen sunuculara ya da,
   açıkça seçilirse, süzgecin gösterdiklerinin tümüne; bir seferde en çok 200)
 - **Destek sistemi:** öncelik ve SLA, departmanlar, iç notlar, değişkenli hazır yanıtlar, puanlama ve kapanışta memnuniyet isteği; müşteri yanıtlarında hız sınırı, art arda yanıtlar için tek bildirim; bir sunucuyla açılan talepte sunucunun **talep açıldığı andaki durumu** (veritabanındaki haliyle; yalnızca personel görür)
@@ -305,6 +326,9 @@ girmeniz gerekmez. Özelliklerin tamamı yalnızca VMware'de vardır; diğer alt
   sipariş silinir
 - Proxmox'ta her istek VM'in beklenen adını taşır: yeniden kullanılan bir VM numarası başka bir sunucuya işlem yaptırmaz
 - İptalden (çıkış, yasak, devir) önce alınmış konsol ve terminal biletleri de reddedilir
+- **Her şeyin izi:** kullanıcıların her değişikliği (isteğe bağlı her okuma ve sayfa) IP ve tarayıcısıyla etkinlik
+  kaydına, gizli alanlar maskelenerek yazılır; çıkış da denetlenir; konsol oturumları kaydedilebilir ve kayda
+  alınamayan bir oturum açılmaz ([docs/logging.md](docs/logging.md))
 - **Mükerrer işlem koruması:** Idempotency-Key, sunucu başına tek açık işlem ve çift tıklamada ikinci isteğin reddi
 - Kullanıcının verdiği webhook ve tarayıcı bildirimi adresleri yalnızca herkese açık HTTPS olabilir (iç ağa istek
   atılamaz); tarayıcı bildirimi adresi bir DNS adı olmalıdır
@@ -391,6 +415,11 @@ sunucunun kopyası çıkarılamaz (kopya yalnızca şablondan). Her platformun a
 
 | Ne | Nerede |
 |---|---|
+| **0.15.0 (beta) sürümü (2026-12-09): kayıt ve izleme.** On altıncı yayımlanan sürüm. **Etkinlik kaydı**: kullanıcıların panelde ve API'de yaptığı her değişiklik (ayarla her okuma ve açılan her sayfa da) kim, ne, nerede, ne zaman, hangi veriyle ve nasıl sonuçlandığıyla okunur biçimde tutulur; gizli alanlar maskelenir; süzgeç ve CSV. **Konsol kayıtları**: VNC oturumları gzip ile sıkıştırılmış olarak (isteğe bağlı klavye ve fareyle) kaydedilir ve panelde oynatılır; izleme ve silme denetlenir. Saklama süreleri ve seçenekler panelden. Migration `099`, yeni Docker birimi `console_recordings` | Yönetim → Denetim (Denetim · Etkinlik · Konsol kayıtları) · Ayarlar → Erişim → Kayıt ve izleme · [docs/logging.md](docs/logging.md) · [docs/upgrade-notes.md](docs/upgrade-notes.md) |
+| **0.14.0 (beta) sürümü (2026-12-03): paket sihirbazı.** Paket formunda havuza kaç sunucu daha sığdığı ve ilk biten kaynak; havuzun kaynaklarını birlikte bitiren dengeli boyut; birim fiyattan otomatik aylık fiyat; bir havuzdan paket dizisi öneren ve seçilenleri tek seferde oluşturan sihirbaz. Migration yok | Katalog → Paketler · [docs/catalog.md](docs/catalog.md) |
+| **0.13.0–0.13.2 (beta) sürümleri (2026-12-02/03): ek IPv4, ekipler, Proxmox konsolu.** Çalışan sunucuya aynı havuzdan ek IPv4 ekleme ve geri verme (VMware'de Linux sunucuya cloud-init ile yazılır); bir projeyi başka hesaplarla izleyici ya da operatör olarak paylaşma; Proxmox VM'leri için tarayıcı konsolu; ESXi'de ISO'dan açılış düzeltmesi; KVM (libvirt) 10.0'da disk okuma düzeltmesi. KVM ve Incus sanal makineleri gerçek hostta denendi | Sunucu sayfası → Ağ · Hesabım → Projeler → Ekip · [docs/proxmox.md](docs/proxmox.md) · [docs/libvirt.md](docs/libvirt.md) · [docs/incus.md](docs/incus.md) |
+| **0.12.0 (beta) sürümü (2026-12-02): disk yerleşimi, host sınırları, root parolası.** Veri depoları boş alana göre seçilir, dolu hostlar yeni satışı durdurur, vCenter'da yük dengeleme, IP geçmişi, kalıptan sunucu adı; her sunucunun görülebilen ve acil durumda sıfırlanabilen root parolası; yeni Linux sunucularının konsolu root olarak açık gelir (ayardan kapatılır). İki migration | Katalog → Havuzlar · Yönetim → VMware · Ayarlar → Sunucular · sunucu sayfası · [docs/upgrade-notes.md](docs/upgrade-notes.md) |
+| **0.11.0 (beta) sürümü (2026-12-01): vCenter'sız ESXi, hazır konsol.** Tek başına ESXi'de sunucu oluşturma; tarayıcı konsolu indirilecek dosya olmadan noVNC ile (yeniden bağlanma, Ctrl+Alt+Del, metin yazdırma); müşteri için SSH anahtarı üretme; kurulmakta olan sunucunun kendi sayfası. Bir migration | Yönetim → VMware · sunucu sayfası → Konsol · [docs/console.md](docs/console.md) |
 | **0.10.0 (beta) sürümü (2026-12-01): sunucu türleri.** Dokuzuncu yayımlanan sürüm. VPS, VDS ve kendi türleriniz: paket ve özel kaynak kuralında tür, sipariş sayfasında türe göre seçim, listelerde ve süzgeçte etiket. Ayrılmış tür (VDS) kapasiteden 1:1 düşülür ve yalnızca sözün tutulabildiği yerde satılır: vCenter ve Hyper-V'de hipervizör rezervasyonu (vCenter'da okunup doğrulanır), ötekilerde fazla satış yapılmayan konum. Çekirdek sabitleme vaat edilmez; gerçek vCenter ve Hyper-V ile denenmedi | [docs/catalog.md](docs/catalog.md#sunucu-türleri), [docs/provisioning.md](docs/provisioning.md) |
 | **0.9.0 (beta) sürümü (2026-12-01).** Sekizinci yayımlanan sürüm. Alan adı olmadan yalnızca iç ağda çalışma (`--lan`, `install.sh lan`), kısıtlı `umask` ile kurulum, kendini onaran sunucu ajanı, chrony ile zaman sunucuları, temiz kapanan worker; tek başına ESXi'de yetkiler ve konsol. Migration yok | [CHANGELOG.md](CHANGELOG.md), [docs/upgrade-notes.md](docs/upgrade-notes.md), [docs/domain-https.md](docs/domain-https.md) |
 | **0.8.0 (beta) sürümü (2026-11-24).** Yedinci yayımlanan sürüm; 0.7.0'dan sonra eklenen tek iş, aşağıdaki kararlılık, erişilebilirlik ve yeni yardımcılar (kullanım incelemesinin ikinci turu). Bir migration (`092_away_seen`, boş olabilen bir sütun; güncellemede kendiliğinden çalışır), yeni ayar ve yeni çalışma zamanı bağımlılığı yok; açık temanın bazı renkleri bir ton koyu. Ekran okuyucu, gerçek telefonlar ve dokunmatik ekranlar denenmedi; Firefox ve WebKit'te yalnız duman testleri koştu | [CHANGELOG.md](CHANGELOG.md) · [docs/upgrade-notes.md](docs/upgrade-notes.md) · [docs/validation.md](docs/validation.md) |

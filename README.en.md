@@ -53,7 +53,8 @@ warning before the session ends, pasted SSH keys checked at once; in 0.8.0: "wha
 hourly), resellers, support desk, 17 notification channels (in-app, browser push, e-mail, SMS and 13 messaging
 apps and webhooks), customer webhooks, LDAP / OIDC sign-in, passkeys and two-factor, e-mail address verification
 for registered accounts (a mailed code, entered while signed in; an optional rule that only verified accounts may
-order, off by default), an API reference whose requests can be run from the browser (shown first, confirmed when
+order, off by default), an activity log of everything people do and compressed, replayable console recordings
+(both set from the panel), a package wizard that cuts packages from a pool's free capacity, an API reference whose requests can be run from the browser (shown first, confirmed when
 they change something, secrets hidden), quotas per account and per project (with what is used shown to staff and on the order page), live state of the panel host
 (CPU, memory, disk, services with their version, detail and a restart from the panel, logs), **live walls** (full-screen,
 real-time 3D views of Admin → System, Statistics and Energy for a TV or a second screen, with a designed 2D wall
@@ -82,6 +83,15 @@ are in [`docs/screenshots/walls`](docs/screenshots/walls).
 
 What is not the same everywhere (the table under "Platform kapsamı" above has every platform):
 
+- **Logging (0.15.0):** Admin → Audit has three tabs: the audit log (meaningful events), the **activity log** (every
+  request people make as a readable row: who, what in words, where, result and error code, time, IP, browser, and
+  the input with passwords, keys, tokens, codes, card and IBAN numbers masked; optionally every read and page
+  opened; filters and CSV) and **console recordings** (VNC sessions gzip-compressed, optionally with keyboard and
+  mouse, played back in the panel with speed, seeking and idle skipping and the typed input alongside; watching and
+  deleting audited; the person is told). Levels, retention and recording are set under Settings → Access →
+  Logging ([docs/logging.md](docs/logging.md), Turkish).
+- **Package wizard (0.14.0):** the package form shows how many more servers of a size fit in the chosen pools and
+  the balanced size; the wizard proposes a ladder of packages from a pool's free capacity and creates the chosen ones.
 - **Browser console:** VMware and Proxmox. **Only on VMware:** firewalls, private networks, backups and restore, personal images, ISO
   library, live migration and host evacuation, throttling a server that used up its traffic allowance. The six newer
   adapters answer these with "not supported on this platform".
