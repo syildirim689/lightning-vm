@@ -17,7 +17,10 @@ Ayar **Etkinlik kaydı** üç düzeydedir:
 - **Kapalı:** istek kaydı tutulmaz; denetim kaydı yine çalışır.
 - **Değişiklikler** (varsayılan): bir şeyi değiştiren her istek (`POST`, `PUT`, `PATCH`, `DELETE`). Giriş
   yapmamış birinin giriş, kayıt ve parola sıfırlama denemeleri de buna girer.
-- **Her şey:** ayrıca her okuma (`GET`) ve panelde açılan her sayfa (`VIEW` satırı, sayfa başlığıyla).
+- **Her şey:** ayrıca panelde açılan her sayfa (`VIEW` satırı, sayfanın adıyla) ve API anahtarıyla ya da indirerek
+  yapılan her okuma (`GET`). Panelin kendi arka plan okumaları (listelerin yüklenmesi ve yenilenmesi, menü sayaçları,
+  oturum yoklaması) yazılmaz: tarayıcı bunları `x-lvm-background` başlığıyla işaretler. Bu yalnız okumalar için ve
+  yalnız panel oturumu için geçerlidir; değişiklikler ve API anahtarıyla yapılan okumalar her zaman yazılır.
 
 Her satır okunur bir cümle olarak gösterilir: *"ayse@ornek.com · Sunucuyu yeniden başlatır · Tamam ·
 POST /servers/…/reboot · 142 ms · 203.0.113.7 · Chrome · Windows"*. Kişiye tıklamak yalnız onun

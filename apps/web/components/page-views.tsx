@@ -8,6 +8,12 @@ let up = true;
 let last = '';
 if (typeof window !== 'undefined') window.addEventListener('lvm:api', (e) => { up = (e as CustomEvent<boolean>).detail; });
 
+// The page's own name (its heading), not the tab title (that is the panel's name with the unread count).
+function pageName() {
+  const h = document.querySelector('main h1')?.textContent?.trim();
+  return (h || document.title.replace(/^\(\d+\+?\)\s*/, '')).slice(0, 200);
+}
+
 export default function PageViews() {
   const path = usePathname();
   const search = useSearchParams().toString();
@@ -19,7 +25,7 @@ export default function PageViews() {
       if (!up || where === last) return;
       last = where;
       void fetch('/api/activity/view', { method: 'POST', keepalive: true, headers: { 'x-lightning-csrf': '1', 'content-type': 'application/json' },
-        body: JSON.stringify({ path: where, title: document.title }) }).catch(() => undefined);
+        body: JSON.stringify({ path: where, title: pageName() }) }).catch(() => undefined);
     }, 800);
     return () => clearTimeout(t);
   }, [path, search]);

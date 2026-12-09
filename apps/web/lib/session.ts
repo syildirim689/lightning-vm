@@ -16,7 +16,8 @@ const apiUrl = process.env.API_INTERNAL_URL || 'http://api:4000';
 
 async function serverGet(path: string) {
   const cookie = (await cookies()).toString();
-  return fetch(`${apiUrl}${path}`, { headers: { cookie }, cache: 'no-store' });
+  // The page being drawn, not a person's read: the activity log leaves it out (it keeps the page view).
+  return fetch(`${apiUrl}${path}`, { headers: { cookie, 'x-lvm-background': '1' }, cache: 'no-store' });
 }
 
 // Once per request: the panel layout, the admin layout and pages all ask, the API is asked once.

@@ -4277,7 +4277,7 @@
       "levelHelp": {
         "off": "No request log; the audit log still works.",
         "writes": "Every request that changes something (create, edit, delete, sign-in attempts). Recommended.",
-        "all": "Also every read and every page opened. The most detailed; the database grows faster."
+        "all": "Also every page opened and every read made with an API token or a download (the panel's own background refreshes are left out). The most detailed."
       },
       "bodies": "Keep the data sent too (request body)",
       "masked": "Passwords, keys, tokens, codes, card and IBAN numbers and private keys are never written: they show as *** in the log.",

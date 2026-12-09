@@ -4277,7 +4277,7 @@
       "levelHelp": {
         "off": "İstek kaydı tutulmaz; denetim kaydı yine çalışır.",
         "writes": "Bir şeyi değiştiren her istek (oluşturma, düzenleme, silme, giriş denemeleri). Önerilen.",
-        "all": "Ayrıca her okuma ve açılan her sayfa. En ayrıntılısı; veritabanı daha hızlı büyür."
+        "all": "Ayrıca açılan her sayfa ve API anahtarıyla ya da indirerek yapılan her okuma (panelin kendi arka plan yenilemeleri yazılmaz). En ayrıntılısı."
       },
       "bodies": "Gönderilen veriyi (istek gövdesi) de kaydet",
       "masked": "Parolalar, anahtarlar, jetonlar, kodlar, kart ve IBAN numaraları, özel anahtarlar hiçbir zaman yazılmaz: kayıtta *** olarak görünür.",

@@ -5,6 +5,10 @@ import { apiFetch, useErrorText } from './api';
 import type { Attention } from './attention';
 import { sameKey, useOnce } from './once';
 
+// GET through the API with React Query: shared cache per key, optional polling for live state. These are the page's
+// own reads and refreshes, not something the person did: the activity log leaves them out (x-lvm-background) and
+// keeps the page they opened instead (components/page-views.tsx).
+const background = { 'x-lvm-background': '1' };
 // GET through the API with React Query: shared cache per key, optional polling for live state.
 // keep: a list whose key holds its filters keeps showing the last answer while the next one loads (no flash of "…"
 // and no jump on every typed letter); isPlaceholderData says it is the old one.
@@ -13,7 +17,7 @@ export function useApiQuery<T>(key: QueryKey, path: string | null, opts: { refet
     ...(opts.keep && { placeholderData: keepPreviousData }),
     // A disabled caller (no path) gets its own entry: sharing the key would hand its path-less fetch to the real query.
     queryKey: path === null ? [...key, 'off'] : key,
-    queryFn: ({ signal }) => apiFetch<T>(path!, { signal }),
+    queryFn: ({ signal }) => apiFetch<T>(path!, { signal, headers: background }),
     enabled: path !== null && opts.enabled !== false,
     refetchInterval: typeof opts.refetchInterval === 'function' ? ((f) => (query) => f(query.state.data as T | undefined))(opts.refetchInterval) : opts.refetchInterval,
   });
@@ -32,7 +36,7 @@ export const attentionKey = ['notifications', 'attention'] as const;
 export function useAttention(staff: boolean) {
   return useQuery<Attention>({
     queryKey: staff ? attentionKey : [...attentionKey, 'off'],
-    queryFn: ({ signal }) => apiFetch<Attention>('/admin/attention', { signal }),
+    queryFn: ({ signal }) => apiFetch<Attention>('/admin/attention', { signal, headers: background }),
     enabled: staff,
     retry: false,
     refetchInterval: (query) => (query.state.status === 'error' ? 300_000 : 60_000),

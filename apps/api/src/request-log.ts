@@ -62,6 +62,9 @@ export async function logRequest(req: FastifyRequest, reply: FastifyReply) {
   // Somebody not signed in: their sign-in, sign-up and password-reset attempts and the like (any write); reads
   // without a person are the public pages and are left out.
   if (!userId && reads.has(req.method)) return;
+  // The panel's own background reads (lists loading and refreshing, the menu's counts): what the person opened is the
+  // page (a VIEW row), not each read behind it. Only for the panel's own sessions; API tokens are logged as they are.
+  if (reads.has(req.method) && req.headers['x-lvm-background'] === '1' && !r.sessionId?.startsWith('token:')) return;
   const via = !userId ? 'anonymous' : r.sessionId?.startsWith('token:') ? 'token' : 'session';
   const body = s.bodies && !reads.has(req.method) && req.body && typeof req.body === 'object' ? maskInput(req.body) : undefined;
   let details: Record<string, unknown> = { ...(maskQuery(req.query) && { query: maskQuery(req.query) }), ...(body !== undefined && { body }),

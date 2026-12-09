@@ -14,6 +14,17 @@ Türkçe [docs/upgrade-notes.md](docs/upgrade-notes.md) sayfasını okuyun.*
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-09
+
+Seventeenth public release, still **beta**. No migrations.
+
+### Fixed
+
+- Activity log, "everything" level: the panel's own background reads (lists loading and refreshing, menu counts,
+  session checks; marked `x-lvm-background` by the browser and the web server) are no longer written, so the log
+  shows what people did; page views, reads with an API token and downloads still are. Page views carry the page's
+  own name instead of the tab title.
+
 ## [0.15.0] - 2026-12-09
 
 Sixteenth public release, still **beta**. Migration `099`; a new Docker volume (`console_recordings`).
@@ -794,7 +805,8 @@ First tagged version.
 - Settings: branding, SMTP, CAPTCHA, SMS providers, payment methods and notification rules.
 - Updates and backups from the panel, monitoring and alerts.
 
-[Unreleased]: https://github.com/syildirim689/lightning-vm/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/syildirim689/lightning-vm/compare/v0.15.1...HEAD
+[0.15.1]: https://github.com/syildirim689/lightning-vm/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/syildirim689/lightning-vm/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/syildirim689/lightning-vm/compare/v0.13.2...v0.14.0
 [0.13.2]: https://github.com/syildirim689/lightning-vm/compare/v0.13.1...v0.13.2
